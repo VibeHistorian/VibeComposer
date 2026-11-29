@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('./support/project-fixture.cjs');
+const { multiSectionFixture } = require('./support/project-fixture.cjs');
 
 test('role copy freezes present tracks into a local phrase and enables the target in one undo', () => {
-  const { service, phrase } = fixture();
+  const { service, phrase } = multiSectionFixture();
   const p = JSON.parse(JSON.stringify(service.project()));
   const source = p.arrangement[1], target = p.arrangement[2], a = p.tracks.find(t => t.role === 'chords');
   const b = { ...a, id: 'copy-second', name: 'Second' }, absent = { ...a, id: 'copy-absent', name: 'Absent' };
@@ -32,7 +32,7 @@ test('role copy freezes present tracks into a local phrase and enables the targe
 });
 
 test('individual copy leaves unrelated notes intact and rejects absent and self sources', () => {
-  const { service } = fixture();
+  const { service } = multiSectionFixture();
   const p = JSON.parse(JSON.stringify(service.project())), source = p.arrangement[0], target = p.arrangement[1], track = p.tracks[0];
   source.trackPresence[track.id] = true;
   source.trackPhrases = { [track.id]: [{ id: 'n', midi: 60, startBeat: 0, durationBeats: 1, velocity: 100 }] };

@@ -34,10 +34,9 @@ function loadProject(file) {
 function template() {
   const { copyDefaultProject } = loadMusic('../project/project-defaults.ts');
   const { FACTORY_PROJECT_SETTINGS } = loadMusic('../project/project-settings.ts');
-  const { DEFAULT_SECTION_TYPE_CHANCES } = loadMusic('../project/section-type-chances.ts');
   const { formatProjectJson } = loadMusic('../project/project-json.ts');
   return formatProjectJson({
-    ...copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5, FACTORY_PROJECT_SETTINGS),
+    ...copyDefaultProject(FACTORY_PROJECT_SETTINGS),
     arrangementManual: true,
     randomizeTempoOnCompose: false,
     randomizeTransposeOnCompose: false,

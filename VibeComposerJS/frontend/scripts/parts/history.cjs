@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Midi } = require('@tonejs/midi');
-const { fixture } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('../support/project-fixture.cjs');
 
 test('instrument tone edits round-trip, retain independent settings and reset with instrument identity', () => {
   const { service, load } = fixture();
@@ -54,7 +54,7 @@ test('instrument tone edits round-trip, retain independent settings and reset wi
 
 test('note removal clears track presence in one or all sections with one undo, preserving notes and other tracks', () => {
   for (const local of [true, false]) {
-    const { service } = fixture();
+    const { service } = multiSectionFixture();
     const track = service.project().tracks[0];
     // Clearing presence must be a real edit, regardless of randomized initial presence.
     service.setSectionTrackPresence(1, track.id, true);
@@ -75,7 +75,7 @@ test('note removal clears track presence in one or all sections with one undo, p
 
 test('score track creation rerolls each role, targets section/global presence and undoes in one step', () => {
   for (const scope of ['section', 'global']) for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) {
-    const { service, load } = fixture();
+    const { service, load } = multiSectionFixture();
     const sectionId = service.project().arrangement[1].id;
     if (role !== 'drums') service.updatePartSettings({ kind: 'section-role', sectionId, role }, { transpose: -12 });
     const before = service.exportProjectJson();
@@ -85,7 +85,7 @@ test('score track creation rerolls each role, targets section/global presence an
     const track = project.tracks.find(track => track.id === id);
     assert.equal(track.editedPhrase, undefined);
     assert.equal(project.trackRerollCounts[role], 1);
-    const expected = fixture().service;
+    const expected = multiSectionFixture().service;
     expected.generateRoleTracks(role, 1);
     const withoutTranspose = settings => { const { transpose, ...rest } = settings; return rest; };
     assert.deepEqual(withoutTranspose(track.generatorSettings), withoutTranspose(expected.project().tracks.at(-1).generatorSettings));
@@ -594,7 +594,7 @@ test('middle-click solos only the selected track/group, unmutes it, and ignores 
 });
 
 test('track movement stays within its role and ignores unavailable moves without consuming history', () => {
-  const { service, workspace } = fixture();
+  const { service, workspace } = multiSectionFixture();
   const original = service.project();
   for (const track of original.tracks) {
     for (const offset of [-1, 1]) {
@@ -662,7 +662,7 @@ test('role totals shrink highest numbers first, preserve locks and references, a
 });
 
 test('role totals preserve the final track and enforce capacity without consuming redo', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   for (const role of ['melody', 'bass', 'chords', 'arpeggio']) assert.equal(service.setRoleTrackCount(role, 0), 'changed');
   const before = service.exportProjectJson();
   assert.equal(service.setRoleTrackCount('drums', 0), 'unchanged');
@@ -1023,7 +1023,7 @@ test('popup painting commits one gesture in audible coordinates and rejects stal
 });
 
 test('overview reset restores globals and generated notes locally, preserves siblings, and is one undo entry', () => {
-  const { service, settings, phrase, load } = fixture();
+  const { service, settings, phrase, load } = multiSectionFixture();
   const trackId = 'track-bass-1', siblingId = service.duplicateTrack(trackId);
   const sectionId = service.project().arrangement[0].id;
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
@@ -1146,7 +1146,7 @@ test('overview reroll removes an empty track override instead of retaining a fro
 });
 
 test('overview header shortcuts edit the clicked section and undo duplication/removal individually', () => {
-  const { service, workspace } = fixture();
+  const { service, workspace } = multiSectionFixture();
   const clicked = service.project().arrangement[1].id;
   const before = service.exportProjectJson();
   workspace.duplicateSection(clicked);
@@ -1221,7 +1221,7 @@ test('toolbar reroll replaces structure and presence in one undo, independent of
 
 
 test('arrangement inspector shares values, preserves other section fields and commits once', () => {
-  const { service, load, ui } = fixture();
+  const { service, load, ui } = multiSectionFixture();
   const { SectionContextEditorComponent } = load('features/arrangement/section-context-editor.component.ts');
   const editor = new SectionContextEditorComponent();
   editor.allSections.set(true);
@@ -1280,7 +1280,7 @@ test('consecutive section inspector edits preserve current state before its inpu
 });
 
 test('section inspector ignores edits to a removed section while its input is stale', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   const editor = new (load('features/arrangement/section-context-editor.component.ts').SectionContextEditorComponent)();
   editor.section.set(service.project().arrangement[0]);
   service.removeSection(0);
@@ -1393,7 +1393,7 @@ test('appended duplicates selectively copy track-owned events in one transaction
 });
 
 test('preview loop selection preserves inspector scopes and tolerates removed sections', () => {
-  const { service, workspace } = fixture();
+  const { service, workspace } = multiSectionFixture();
   const ui = workspace.workspaceUi;
   const [first, second] = service.project().arrangement;
   const track = service.project().tracks[0];

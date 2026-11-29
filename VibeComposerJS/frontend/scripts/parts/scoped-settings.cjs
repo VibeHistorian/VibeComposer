@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Midi } = require('@tonejs/midi');
-const { fixture, projectData, setGeneratorSettings } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture, projectData, setGeneratorSettings } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
 test('arp editor freezes the seeded direction without changing generated notes', () => {
@@ -217,7 +217,7 @@ test('melody tracks prepare targets with independent directions and preserve loc
 });
 
 test('relocated melody inputs isolate track and section generation and agree with exported MIDI', () => {
-  const { service, phrase, midi } = fixture({ contextualMelody: false });
+  const { service, phrase, midi } = multiSectionFixture({ contextualMelody: false });
   service.updateSettings({ seed: '42' });
   const first = 'track-melody-1', second = service.duplicateTrack(first);
   service.project().arrangement.forEach((_, index) => {
@@ -407,7 +407,7 @@ test('contextual Melody settings persist, undo, and filter controls by algorithm
 });
 
 test('P5f durations share chord boundaries across all roles, score ranges, tempo events and persisted history', () => {
-  const { service, load, phrase, midi, ui, workspace, stored } = fixture({ contextualMelody: false });
+  const { service, load, phrase, midi, ui, workspace, stored } = multiSectionFixture({ contextualMelody: false });
   const timing = load('core/music/section-context.ts');
   const project = JSON.parse(service.exportProjectJson());
   project.tracks = project.tracks.map(track => ({ ...track, generatorSettings: { ...track.generatorSettings,
@@ -932,7 +932,7 @@ test('right-click combobox resets remember enabled defaults and emit one value c
 });
 
 test('P5 dependencies use section melody settings, manual ownership and absent source presence through MIDI', () => {
-  const { service, phrase, midi } = fixture({ contextualMelody: false });
+  const { service, phrase, midi } = multiSectionFixture({ contextualMelody: false });
   const project = JSON.parse(service.exportProjectJson());
   project.arrangement = project.arrangement.slice(0, 2).map(section => ({ ...section, measures: 4,
     trackPresence: { ...section.trackPresence, melody: [], drums: [1], arpeggio: [1] } }));
@@ -979,7 +979,7 @@ test('P5 dependencies use section melody settings, manual ownership and absent s
 });
 
 test('P5c/P5d controls resolve mixed scopes, snapshots, independent arrays, resets and strict imports', () => {
-  const { service, settings, load, stored } = fixture({ contextualMelody: false });
+  const { service, settings, load, stored } = multiSectionFixture({ contextualMelody: false });
   const first = service.project().arrangement[0], second = service.project().arrangement[1];
   for (const [role, patch] of [
     ['arpeggio', { pattern: 'custom', arpPatternRotate: 3, arpPatternCustom: [-1, 0, 4], arpContour: [0, 2, -1],
@@ -1023,7 +1023,7 @@ test('P5c/P5d controls resolve mixed scopes, snapshots, independent arrays, rese
 });
 
 test('P5d Multiply Hits transforms mixed drums atomically at global/local scopes and preserves ownership', () => {
-  const { service, phrase } = fixture({ contextualMelody: false });
+  const { service, phrase } = multiSectionFixture({ contextualMelody: false });
   const first = service.project().arrangement[0];
   const id = service.duplicateTrack('track-drums-1');
   service.updatePartSettings({ kind: 'global-track', trackId: id }, { hitsPerPattern: 8, rhythm: 'custom', patternShift: 1,
@@ -1073,7 +1073,7 @@ test('P5 editor supports empty contour and separates pitch direction from melody
 });
 
 test('chord articulation resolves scopes, mixed values, snapshots, manual ownership and MIDI', () => {
-  const { service, settings, phrase, midi, ui, workspace, load } = fixture({ contextualMelody: false });
+  const { service, settings, phrase, midi, ui, workspace, load } = multiSectionFixture({ contextualMelody: false });
   const id = 'track-chords-1', track = () => service.project().tracks.find(track => track.id === id);
   const [first, second] = service.project().arrangement;
   const cell = { kind: 'section-role', sectionId: first.id, role: 'chords' };
@@ -1150,7 +1150,7 @@ test('copy to globals preserves mixed cell members, track exceptions and local o
 });
 
 test('copy to globals rejects cross-section velocity conflicts atomically and stale targets safely', () => {
-  const { service } = fixture({ contextualMelody: false });
+  const { service } = multiSectionFixture({ contextualMelody: false });
   const [source, destination] = service.project().arrangement;
   const scope = { kind: 'section-track', sectionId: source.id, trackId: 'track-bass-1' };
   service.updatePartSettings(scope, { velocityMin: 80, velocityMax: 100 });
@@ -1183,7 +1183,7 @@ test('global copy ignores inherited defaults and a single-track copy leaves othe
 });
 
 test('bass join articulation resolves at all scopes, persists snapshots and exports sustained MIDI', () => {
-  const { service, settings, phrase, midi, ui, workspace, load } = fixture({ contextualMelody: false });
+  const { service, settings, phrase, midi, ui, workspace, load } = multiSectionFixture({ contextualMelody: false });
   const id = 'track-bass-1', track = () => service.project().tracks.find(track => track.id === id);
   const [first, second] = service.project().arrangement;
   const global = { kind: 'global-track', trackId: id };
@@ -1240,7 +1240,7 @@ test('bass join articulation resolves at all scopes, persists snapshots and expo
 });
 
 test('all-role scoped timing, seeds and arrangement presence survive history, snapshots, JSON and manual replacements', () => {
-  const { service, settings, phrase, midi, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, settings, phrase, midi, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) {
     const id = `track-${role}-1`, track = () => service.project().tracks.find(track => track.id === id);
     service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, id, true));
@@ -1293,7 +1293,7 @@ test('all-role scoped timing, seeds and arrangement presence survive history, sn
 });
 
 test('drum rhythm and dynamics resolve all scopes, mixed values, frozen snapshots and parsed MIDI without changing identity', () => {
-  const { service, settings, ui, workspace, phrase, midi } = fixture({ contextualMelody: false });
+  const { service, settings, ui, workspace, phrase, midi } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-drums-1', second = service.duplicateTrack(first);
   service.updateTrackGeneratorSettings(second, { pitch: 38 });
   const sectionId = service.project().arrangement[1].id;
@@ -1523,7 +1523,7 @@ test('P5e global Melody settings preserve scope ownership, replay, manual notes 
 });
 
 test('melody scope resolution reaches parsed MIDI, isolates sections and survives history and restore', () => {
-  const { service, phrase, midi, load, settings } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, load, settings } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-melody-1', second = service.duplicateTrack(trackId);
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
   const sectionId = service.project().arrangement[1].id;
@@ -1569,7 +1569,7 @@ test('melody scope resolution reaches parsed MIDI, isolates sections and survive
 });
 
 test('melody target/block arrays support mixed groups, snapshots, independent duplication and inherited reset', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-melody-1', second = service.duplicateTrack(trackId);
   const sectionId = service.project().arrangement[1].id;
   const cell = { kind: 'section-role', sectionId, role: 'melody' }, scope = { kind: 'section-track', sectionId, trackId: second };
@@ -1595,7 +1595,7 @@ test('melody target/block arrays support mixed groups, snapshots, independent du
 });
 
 test('P5e part controls resolve every scope, mixed values, copy/freeze and inherited resets', () => {
-  const { service, settings, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, settings, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-melody-1', second = service.duplicateTrack(trackId);
   const sectionId = service.project().arrangement[1].id, destinationId = service.project().arrangement[2].id;
   const role = { kind: 'global-role', role: 'melody' }, global = { kind: 'global-track', trackId };
@@ -1632,7 +1632,7 @@ test('P5e part controls resolve every scope, mixed values, copy/freeze and inher
 });
 
 test('melody integer-list editors commit once and reject invalid or stale drafts', () => {
-  const { service, settings, load } = fixture({ contextualMelody: false });
+  const { service, settings, load } = multiSectionFixture({ contextualMelody: false });
   const { PartSettingsEditorComponent } = load('features/part-settings/part-settings-editor.component.ts');
   const editor = new PartSettingsEditorComponent();
   const scope = { kind: 'section-track', sectionId: service.project().arrangement[1].id, trackId: 'track-melody-1' };
@@ -1840,7 +1840,7 @@ test('melody duration drawing and validation stay in the draft, save once, and r
 });
 
 test('cell patches, individual exceptions, zero/false, and resets preserve inheritance', () => {
-  const { service, settings } = fixture({ contextualMelody: false });
+  const { service, settings } = multiSectionFixture({ contextualMelody: false });
   const id = service.duplicateTrack('track-bass-1');
   const sectionId = service.project().arrangement[1].id;
   const cell = { kind: 'section-role', sectionId, role: 'bass' };
@@ -1860,7 +1860,7 @@ test('cell patches, individual exceptions, zero/false, and resets preserve inher
 });
 
 test('a patch affects only its section while MIDI export uses the same resolved notes', () => {
-  const { service, phrase, midi } = fixture({ contextualMelody: false });
+  const { service, phrase, midi } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
   const before = phrase.layOutTrackPhrase(service.project(), service.project().tracks.find((track) => track.id === trackId));
@@ -1888,7 +1888,7 @@ test('a patch affects only its section while MIDI export uses the same resolved 
 });
 
 test('cell edits resolve mixed values by replacing member exceptions for edited fields', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const id = service.duplicateTrack('track-chords-1');
   service.updatePartSettings({ kind: 'global-track', trackId: id }, { transpose: 12 });
   const sectionId = service.project().arrangement[1].id;
@@ -1909,7 +1909,7 @@ test('cell edits resolve mixed values by replacing member exceptions for edited 
 });
 
 test('repeating a cell value clears new member exceptions and returning to base preserves unrelated fields', () => {
-  const { service, settings } = fixture({ contextualMelody: false });
+  const { service, settings } = multiSectionFixture({ contextualMelody: false });
   const sectionId = service.project().arrangement[1].id;
   const cell = { kind: 'section-role', sectionId, role: 'chords' };
   const trackId = 'track-chords-1';
@@ -1934,7 +1934,7 @@ test('repeating a cell value clears new member exceptions and returning to base 
 });
 
 test('patches persist through history, JSON, presence rerolls, duplication, and track deletion', () => {
-  const { service } = fixture({ contextualMelody: false });
+  const { service } = multiSectionFixture({ contextualMelody: false });
   const sectionId = service.project().arrangement[1].id;
   const scope = { kind: 'section-track', sectionId, trackId: 'track-arpeggio-1' };
   service.updatePartSettings(scope, { transpose: 12, rate: 'sixteenth' });
@@ -1956,7 +1956,7 @@ test('patches persist through history, JSON, presence rerolls, duplication, and 
 });
 
 test('invalid field resets preserve the valid patch and provide feedback', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   service.updatePartSettings({ kind: 'global-track', trackId }, { velocityMin: 100, velocityMax: 110 });
   const sectionId = service.project().arrangement[1].id;
@@ -1983,7 +1983,7 @@ test('secondary track seeds are applied once and layout matches the editor phras
 });
 
 test('part transpose edits use octave steps at every scope and preserve readable saved values', () => {
-  const { service, settings } = fixture({ contextualMelody: false });
+  const { service, settings } = multiSectionFixture({ contextualMelody: false });
   const sectionId = service.project().arrangement[1].id;
   for (const role of ['bass', 'chords', 'arpeggio']) {
     assert.equal(settings.PART_CONTROLS[role].find((control) => control.key === 'transpose').step, 12);
@@ -2015,7 +2015,7 @@ test('part transpose edits use octave steps at every scope and preserve readable
 });
 
 test('freezing mixed cells preserves each effective track, including omitted defaults, with one undo step', () => {
-  const { service, settings, phrase } = fixture({ contextualMelody: false });
+  const { service, settings, phrase } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-bass-1';
   const second = service.duplicateTrack(first);
   const sectionId = service.project().arrangement[1].id;
@@ -2055,7 +2055,7 @@ test('freezing mixed cells preserves each effective track, including omitted def
 });
 
 test('range override copying merges only its layer, preserves exceptions and presence, and is one undo step', () => {
-  const { service, settings } = fixture({ contextualMelody: false });
+  const { service, settings } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-bass-1';
   const second = service.duplicateTrack(first);
   const [source, destination, another] = service.project().arrangement;
@@ -2088,7 +2088,7 @@ test('range override copying merges only its layer, preserves exceptions and pre
 });
 
 test('track copying distinguishes explicit overrides from effective snapshots and shares parsed MIDI output', () => {
-  const { service, settings, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, settings, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   const sections = service.project().arrangement;
   const source = { kind: 'section-track', sectionId: sections[0].id, trackId };
@@ -2116,7 +2116,7 @@ test('track copying distinguishes explicit overrides from effective snapshots an
 });
 
 test('range conflicts and stale targets reject atomically without losing history or manual phrases', () => {
-  const { service } = fixture({ contextualMelody: false });
+  const { service } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-bass-1';
   const sections = service.project().arrangement;
   const cell = { kind: 'section-role', sectionId: sections[0].id, role: 'bass' };
@@ -2140,7 +2140,7 @@ test('range conflicts and stale targets reject atomically without losing history
 });
 
 test('freezing imported semitone values retains their exact settings; empty and inherited scopes do not fabricate overrides', () => {
-  const { service } = fixture({ contextualMelody: false });
+  const { service } = multiSectionFixture({ contextualMelody: false });
   const saved = JSON.parse(service.exportProjectJson());
   const trackId = 'track-arpeggio-1';
   saved.tracks.find((track) => track.id === trackId).generatorSettings.transpose = 5;
@@ -2159,7 +2159,7 @@ test('freezing imported semitone values retains their exact settings; empty and 
 });
 
 test('workspace applies only to retained header destinations and reports the shared workflow result', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const sections = service.project().arrangement;
   ui.selectSection(sections[1].id);
   ui.selectSection(sections[2].id, { shiftKey: true });
@@ -2187,7 +2187,7 @@ test('workspace applies only to retained header destinations and reports the sha
 });
 
 test('copy previews follow stored patch changes without generation, history or property-order false positives', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const [source, destination, other] = service.project().arrangement;
   const scope = { kind: 'section-role', sectionId: source.id, role: 'bass' };
   ui.selectSection(destination.id);
@@ -2219,7 +2219,7 @@ test('copy previews follow stored patch changes without generation, history or p
 });
 
 test('copy feedback is dismissible, clears for different destinations, and never displays a no-op checkmark', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const [source, destination, other] = service.project().arrangement;
   ui.selectSection(destination.id);
   ui.selectSectionTrack(source.id, 'track-chords-1');
@@ -2242,7 +2242,7 @@ test('copy feedback is dismissible, clears for different destinations, and never
 });
 
 test('fill controls respect mixed scopes, track exceptions, flips and per-field inheritance', () => {
-  const { service, ui, workspace, settings } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, settings } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-arpeggio-1';
   const second = service.duplicateTrack(first);
   const sectionId = service.project().arrangement[1].id;
@@ -2267,7 +2267,7 @@ test('fill controls respect mixed scopes, track exceptions, flips and per-field 
 });
 
 test('ODD repeats over the progression while HALF2 covers the second half of the section', () => {
-  const { service, ui, workspace, phrase, midi } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, phrase, midi } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   const sectionId = service.project().arrangement[1].id;
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
@@ -2305,7 +2305,7 @@ test('ODD repeats over the progression while HALF2 covers the second half of the
 });
 
 test('fill values survive copy/freeze, one-entry history, duplication and session/JSON; manual notes keep masking them', () => {
-  const { service, phrase, load } = fixture({ contextualMelody: false });
+  const { service, phrase, load } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-drums-1';
   const [first, second] = service.project().arrangement;
   const source = { kind: 'section-track', sectionId: first.id, trackId };
@@ -2367,7 +2367,7 @@ test('reset emphasis follows effective differences after global copy, freeze and
 });
 
 test('manually restoring numeric, choice and checkbox defaults removes local overrides and customized UI', () => {
-  const { service, ui, workspace, phrase } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, phrase } = multiSectionFixture({ contextualMelody: false });
   const sectionId = service.project().arrangement[1].id;
   const trackId = 'track-chords-1';
   ui.selectSectionTrack(sectionId, trackId);
@@ -2396,7 +2396,7 @@ test('manually restoring numeric, choice and checkbox defaults removes local ove
 });
 
 test('cell cleanup compares all bases while track cleanup inherits its cell, preserving unrelated exceptions', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-bass-1';
   const second = service.duplicateTrack(first);
   const sectionId = service.project().arrangement[1].id;
@@ -2429,7 +2429,7 @@ test('cell cleanup compares all bases while track cleanup inherits its cell, pre
 });
 
 test('manual cleanup does not normalize untouched frozen or copied snapshot fields', () => {
-  const { service, settings } = fixture({ contextualMelody: false });
+  const { service, settings } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-arpeggio-1';
   const [first, second] = service.project().arrangement;
   const scope = { kind: 'section-track', sectionId: first.id, trackId };
@@ -2451,7 +2451,7 @@ test('manual cleanup does not normalize untouched frozen or copied snapshot fiel
 });
 
 test('chord rhythm controls resolve mixed groups and scoped exceptions, including manual return to inherited defaults', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-chords-1';
   const second = service.duplicateTrack(first);
   const sectionId = service.project().arrangement[1].id;
@@ -2475,7 +2475,7 @@ test('chord rhythm controls resolve mixed groups and scoped exceptions, includin
 });
 
 test('chord rhythm controls share resolved score/MIDI notes and survive history, copy/freeze and session reload', () => {
-  const { service, ui, workspace, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   const sectionId = service.project().arrangement[1].id;
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
@@ -2521,7 +2521,7 @@ test('chord rhythm controls share resolved score/MIDI notes and survive history,
 });
 
 test('Euclidean pulse edits retain mixed values and requested counts across scope inheritance and hit reductions', () => {
-  const { service, ui, workspace } = fixture({ contextualMelody: false });
+  const { service, ui, workspace } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-chords-1';
   const second = service.duplicateTrack(first);
   service.updatePartSettings({ kind: 'global-role', role: 'chords' }, { rhythm: 'euclid' });
@@ -2611,7 +2611,7 @@ test('the chord rhythm preview shares generation masks and shows mixed values on
 });
 
 test('Euclidean settings survive local generation, parsed MIDI, snapshots, duplication, undo and session restore', () => {
-  const { service, phrase, midi, settings, load } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, settings, load } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
   const sectionId = service.project().arrangement[1].id;
@@ -2659,7 +2659,7 @@ test('Euclidean settings survive local generation, parsed MIDI, snapshots, dupli
 });
 
 test('velocity enable and arrays preserve mixed scopes, inherited resets, snapshots and hidden subdivisions', () => {
-  const { service, ui, workspace, settings } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, settings } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   const second = service.duplicateTrack(trackId);
   const sectionId = service.project().arrangement[1].id;
@@ -2698,7 +2698,7 @@ test('velocity enable and arrays preserve mixed scopes, inherited resets, snapsh
 });
 
 test('custom velocities survive section MIDI, history, session and JSON while manual notes keep masking them', () => {
-  const { service, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
   const scope = { kind: 'section-track', sectionId: service.project().arrangement[1].id, trackId };
@@ -2734,7 +2734,7 @@ test('custom velocities survive section MIDI, history, session and JSON while ma
 });
 
 test('custom grid arrays resolve by content, replace whole values, and restore inheritance without losing exceptions', () => {
-  const { service, ui, workspace, settings } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, settings } = multiSectionFixture({ contextualMelody: false });
   const trackId = 'track-chords-1';
   const second = service.duplicateTrack(trackId);
   const sectionId = service.project().arrangement[1].id;
@@ -2774,7 +2774,7 @@ test('custom grid arrays resolve by content, replace whole values, and restore i
 });
 
 test('custom chord grids retain seeded dynamics, hidden cells, section isolation and parsed MIDI across reload', () => {
-  const { service, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const trackId = 'track-chords-1';
   service.project().arrangement.forEach((_, index) => service.setSectionTrackPresence(index, trackId, true));
@@ -2819,7 +2819,7 @@ test('custom chord grids retain seeded dynamics, hidden cells, section isolation
 });
 
 test('drum pattern popup resolves every row in the selected section and edits only its track layer', () => {
-  const { service, load } = fixture({ contextualMelody: false });
+  const { service, load } = multiSectionFixture({ contextualMelody: false });
   service.setRoleTrackCount('drums', 3);
   const tracks = service.project().tracks.filter(track => track.role === 'drums');
   const sectionId = service.project().arrangement[1].id;
@@ -2862,7 +2862,7 @@ test('role sequencer skips non-grid rhythms and keeps the dedicated velocity edi
 });
 
 test('drum sequencer resolves percussion names and multiplies only its selected scope', () => {
-  const { service, load } = fixture({ contextualMelody: false });
+  const { service, load } = multiSectionFixture({ contextualMelody: false });
   const first = 'track-drums-1', second = service.duplicateTrack(first);
   const sectionId = service.project().arrangement[0].id;
   const { PatternSequencerComponent } = load('features/part-settings/pattern-sequencer.component.ts');
@@ -3083,7 +3083,7 @@ test('rejected generation edits do not leave a velocity warning in either settin
 
 
 test('imported member-only overrides highlight group controls and reset both layers atomically', () => {
-  const { service, ui, workspace, load } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, load } = multiSectionFixture({ contextualMelody: false });
   const sectionId = service.project().arrangement[1].id;
   const trackId = 'track-chords-1';
   const part = { kind: 'section-track', sectionId, trackId };

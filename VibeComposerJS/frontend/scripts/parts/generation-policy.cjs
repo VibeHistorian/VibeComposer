@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Midi } = require('@tonejs/midi');
-const { fixture, projectData } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture, projectData } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
 test('Global Harmony On Compose defaults on, uses the composition seed, and commits atomically', () => {
@@ -555,7 +555,7 @@ test('automatic batch failures preserve state, counters and redo', () => {
 });
 
 test('P5e target mode edits reinterpret scoped notes and prepare Chordlet targets only on permitted events', () => {
-  const { service, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   const id = 'track-melody-1', duplicate = service.duplicateTrack(id);
   const sectionId = service.project().arrangement[0].id;
   const track = target => service.project().tracks.find(item => item.id === target);
@@ -627,7 +627,7 @@ test('P5e target mode edits reinterpret scoped notes and prepare Chordlet target
 });
 
 test('P5e target preparation preserves current notes until events, locks, local ownership and MIDI replay', () => {
-  const { service, phrase, midi, load } = fixture({ contextualMelody: false });
+  const { service, phrase, midi, load } = multiSectionFixture({ contextualMelody: false });
   service.updateSettings({ randomizeHarmonyOnCompose: false });
   service.updateTrackGenerationPolicy('melody', { onCompose: false });
   const primary = 'track-melody-1', duplicate = service.duplicateTrack(primary);
@@ -671,7 +671,7 @@ test('P5e target preparation preserves current notes until events, locks, local 
 });
 
 test('P5e forced outline follows the first stored Melody and only copies the production outline fields', () => {
-  const { service, phrase } = fixture({ contextualMelody: false });
+  const { service, phrase } = multiSectionFixture({ contextualMelody: false });
   for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) service.updateTrackGenerationPolicy(role, { onCompose: false });
   service.updateSettings({ randomizeTransposeOnCompose: false, randomizeTempoOnCompose: false });
   const primary = 'track-melody-1', second = service.duplicateTrack(primary), third = service.duplicateTrack(second);
@@ -1167,7 +1167,7 @@ test('Arpeggio policy preserves opted-out fields, shared counts and no-op histor
 });
 
 test('melody has explicit type zero and generated tracks, with stable existing role seeds and channels', () => {
-  const { service, ui, workspace, phrase, load } = fixture({ contextualMelody: false });
+  const { service, ui, workspace, phrase, load } = multiSectionFixture({ contextualMelody: false });
   const { ARRANGED_PARTS, PART_TYPES } = load('core/music/part-role.ts');
   assert.deepEqual(ARRANGED_PARTS, ['melody', 'chords', 'arpeggio', 'bass', 'drums']);
   assert.deepEqual(ARRANGED_PARTS.map((role) => PART_TYPES[role]), [0, 2, 3, 1, 4]);
@@ -1186,7 +1186,8 @@ test('melody has explicit type zero and generated tracks, with stable existing r
   saved.tracks = saved.tracks.filter((track) => track.role !== 'melody');
   for (const section of saved.arrangement) section.trackPresence.melody = [];
   assert.equal(service.importProjectJson(JSON.stringify(saved)), true);
-  assert.deepEqual(JSON.parse(JSON.stringify(service.project().tracks)), existing, 'loading a four-role project preserves its track identities');
+  assert.deepEqual(JSON.parse(JSON.stringify(service.project().tracks)), JSON.parse(JSON.stringify(existing)),
+    'loading a four-role project preserves its track identities');
   for (let index = 0; index < existing.length; index++) {
     assert.deepEqual(phrase.generateTrackPhrase(service.project(), existing[index]), notes[index]);
   }
@@ -1198,7 +1199,7 @@ test('melody has explicit type zero and generated tracks, with stable existing r
 });
 
 test('empty roles can be recreated from their defaults, while the final project track is retained', () => {
-  const { service, workspace, load } = fixture({ contextualMelody: false });
+  const { service, workspace, load } = multiSectionFixture({ contextualMelody: false });
   const { DEFAULT_TRACKS } = load('core/project/project-defaults.ts');
   const { ARRANGED_PARTS } = load('core/music/part-role.ts');
   for (const role of ARRANGED_PARTS) {

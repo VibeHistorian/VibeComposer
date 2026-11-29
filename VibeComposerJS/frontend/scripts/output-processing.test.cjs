@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Midi } = require('@tonejs/midi');
-const { fixture } = require('./support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('./support/project-fixture.cjs');
 
 test('note processing preserves enumerable extension fields and detaches frozen inputs', () => {
   const f = fixture(), project = f.service.project();
@@ -34,7 +34,7 @@ test('note processing preserves enumerable extension fields and detaches frozen 
 });
 
 test('arranged manual notes retain metadata through ownership tagging and section and project transpose', () => {
-  const f = fixture(), base = f.service.project();
+  const f = multiSectionFixture(), base = f.service.project();
   const { resolvedTrackPhrase } = f.load('core/music/phrase.ts');
   const marker = Symbol('manual extension'), extension = Object.freeze({ label: 'source' });
   const note = Object.freeze({ id: 'manual', midi: 60, startBeat: 1, durationBeats: 2, velocity: 90, extension, [marker]: true });

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { loadMusic } = require('./music-loader.cjs');
+const { multiSectionProject } = require('./support/multi-section-project.cjs');
 const { generateMelody } = loadMusic('melody-generator.ts');
 const { generateHarmony } = loadMusic('contextual-harmony.ts');
 const { SCALE_MODES } = loadMusic('scales.ts');
@@ -123,7 +124,7 @@ test('section presence toggles reuse contextual search for melody and dependent 
 });
 
 test('equivalent sections and project snapshots reuse generated phrases for every role', () => {
-  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const base = multiSectionProject();
   const { phraseForTrack, resolvedTrackPhrase } = loadMusic('phrase.ts');
   const generators = [
     ['melody-generator.ts', 'generateMelody'], ['bass-generator.ts', 'generateBassline'],
@@ -141,10 +142,10 @@ test('equivalent sections and project snapshots reuse generated phrases for ever
     return () => { generator[name] = original; };
   });
   try {
-    const section = { ...DEFAULT_PROJECT.arrangement[0], measures: 4,
-      trackPresence: Object.fromEntries(DEFAULT_PROJECT.tracks.map(track => [track.id, true])) };
+    const section = { ...base.arrangement[0], measures: 4,
+      trackPresence: Object.fromEntries(base.tracks.map(track => [track.id, true])) };
     const repeat = { ...section, id: 'repeat', measures: 3, context: { tempoBpm: 95 } };
-    const project = { ...DEFAULT_PROJECT, seed: '-6115251555024971520', arrangement: [section, repeat] };
+    const project = { ...base, seed: '-6115251555024971520', arrangement: [section, repeat] };
     const render = project => Object.fromEntries(project.tracks.map(track => {
       phraseForTrack(project, track);
       return [track.id, resolvedTrackPhrase(project, track)];

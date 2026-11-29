@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { fixture } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
 test('track-only projects preserve MIDI and session state through role edits, rerolls and reload', () => {
@@ -385,7 +385,7 @@ test('drums reject obsolete groove models, invalid identities and malformed musi
 });
 
 test('melody imports and every scope reject malformed core inputs without losing redo', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   const { generateMelody } = load('core/music/melody-generator.ts');
   const sectionId = service.project().arrangement[1].id;
   service.updateSettings({ name: 'later' }); service.undo();
@@ -462,7 +462,7 @@ test('failed project loads warn with property paths and preserve the current pro
 });
 
 test('imports and mutations reject wrong-role fields, unknown tracks, and invalid effective ranges', () => {
-  const { service } = fixture();
+  const { service } = multiSectionFixture();
   const initial = service.exportProjectJson();
   const sectionId = service.project().arrangement[1].id;
   service.updatePartSettings({ kind: 'section-role', sectionId, role: 'bass' }, { voicing: 'open' });
@@ -551,7 +551,7 @@ test('invalid rhythm controls reject edits/imports without discarding older sett
 });
 
 test('velocity grids reject invalid shape, values and unsupported roles at every scope/import', () => {
-  const { service, settings, load } = fixture();
+  const { service, settings, load } = multiSectionFixture();
   const { chordVelocityPattern } = load('core/music/velocity-pattern.ts');
   const trackId = 'track-chords-1';
   const sectionId = service.project().arrangement[1].id;
@@ -578,7 +578,7 @@ test('velocity grids reject invalid shape, values and unsupported roles at every
 });
 
 test('custom grids validate shape and binary slots at all scopes and imports without losing redo', () => {
-  const { service, settings, load } = fixture();
+  const { service, settings, load } = multiSectionFixture();
   const trackId = 'track-chords-1';
   const sectionId = service.project().arrangement[1].id;
   service.updatePartSettings({ kind: 'global-track', trackId }, { rhythm: 'custom' });

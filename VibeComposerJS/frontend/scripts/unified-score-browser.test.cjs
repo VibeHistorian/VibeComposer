@@ -1,3 +1,4 @@
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const { clearWorkspace, readSetting } = require('./support/workspace-browser.cjs');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const assert=require('node:assert/strict');
@@ -5,7 +6,8 @@ const fs=require('node:fs'); const path=require('node:path'); const test=require
 const browser=findBrowser();
 test('unified score keeps the workspace, filters drums and applies contextual harmonic and drum edits', {skip:!browser,timeout:60000},async()=>{
  const root=requireProductionBuild();
- const server=createBrowserServer({ root });
+ const html=withMultiSectionProject(fs.readFileSync(path.join(root,'index.html'),'utf8'));
+ const server=createBrowserServer({ root, html });
  await listen(server);
  const profile=fs.mkdtempSync(path.resolve(__dirname,'../.angular/unified-score-'));
  const child=launchBrowser(browser,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--window-size=1600,1100','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port]);

@@ -79,7 +79,7 @@ Rhythm, arpeggio and harmony vocabulary stays with its existing musical owner (`
 | `project-track-decoder.ts` | Decode tracks, mix values, and manual phrases; validate phrase bounds. |
 | `project-arrangement-decoder.ts` | Decode sections, scoped overrides, track references, and presence; define arrangement limits. |
 | `project-load-diagnostics.ts` | Return field diagnostics after a rejected load; diagnostics do not define acceptance rules. |
-| `project-defaults.ts` | Define stored defaults and construct a fresh default project with explicit section chances/randomness. |
+| `project-defaults.ts` | Define track defaults and construct a fresh project with one four-bar Climax section and every starter track present. |
 | `project-settings.ts` | Resolve and validate project behavior and output settings. |
 | `section-type-chances.ts` | Framework-independent section chance defaults and their type. |
 | `project-arrangement-commands.ts` | Build immutable candidates for section structure, degree overrides, and presence edits. |

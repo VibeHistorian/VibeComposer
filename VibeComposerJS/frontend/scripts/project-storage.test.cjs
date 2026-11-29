@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('./support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('./support/project-fixture.cjs');
 
 test('startup ignores the retired v11 session key', () => {
   const { service, stored, load } = fixture();
@@ -289,7 +289,7 @@ test('malformed role arrays reject atomically with presence diagnostics and pres
 });
 
 test('reorder, duplicate, deletion, undo and session reload preserve track identities through role arrays', () => {
-  const { service, stored, load } = fixture();
+  const { service, stored, load } = multiSectionFixture();
   const first = 'track-drums-1', second = service.addTrack('drums');
   const section = service.project().arrangement[0];
   service.setSectionTrackPresence(0, first, true);

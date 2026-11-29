@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { multiSectionProject } = require('./support/multi-section-project.cjs');
 const { loadMusic } = require('./music-loader.cjs');
 const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
 const { resolveProjectTimeline, withTimelineNotes } = loadMusic('project-timeline.ts');
@@ -7,7 +8,8 @@ const { layOutTrackPhrase, resolvedTrackPhrase } = loadMusic('phrase.ts');
 const { projectTempoMap, sectionDurationBeats } = loadMusic('section-context.ts');
 
 test('one immutable timeline shares resolved notes, tempo and section/chord coordinates', () => {
-  const project = { ...DEFAULT_PROJECT, arrangement: DEFAULT_PROJECT.arrangement.slice(0, 3).map((section, index) => ({
+  const base = multiSectionProject();
+  const project = { ...base, arrangement: base.arrangement.slice(0, 3).map((section, index) => ({
     ...section, measures: 3, customDurations: [1, 3],
     context: { beatDurationMultiplier: [.5, 1, 2][index], tempoBpm: [120, 60, 180][index] },
   })) };

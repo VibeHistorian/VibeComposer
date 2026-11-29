@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('./support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('./support/project-fixture.cjs');
 
 test('section role presets overwrite only present slots in display order and commit once', () => {
   const { service, workspace, uiStored } = fixture();
@@ -442,7 +442,7 @@ test('appending a melodic preset assigns successive free channels and skips perc
 });
 
 test('all-role presets allocate channels freed by removals across roles', () => {
-  const { service } = fixture();
+  const { service } = multiSectionFixture();
   const before = service.project().tracks;
   const bass = before.find(track => track.role === 'bass');
   const chords = before.find(track => track.role === 'chords');

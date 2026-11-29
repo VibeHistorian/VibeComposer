@@ -123,7 +123,7 @@ export function importMidiProject(buffer: ArrayBuffer, filename: string): MidiPr
   const primary = arrangement.find(section => compositionTracks.some(track =>
     track.role !== 'drums' && section.trackPresence[track.id])) ?? arrangement[0];
   const name = (source.name || filename.replace(/\.(mid|midi)$/i, '').trim() || 'Imported MIDI').slice(0, 80);
-  const project: CompositionProject = { ...DEFAULT_PROJECT, name, tempoBpm, arrangementManual: true, arrangement,
+  const project: CompositionProject = { ...DEFAULT_PROJECT, name, tempoBpm, seed: '42', arrangementManual: true, arrangement,
     tracks: compositionTracks, scale: harmony.scale, transposeSemitones: harmony.transpose,
     progression: primary.chordDegrees!, progressionChords: primary.customChords, drumSlots: undefined };
   return { project: reconcileDrumKit(project)!, warnings };

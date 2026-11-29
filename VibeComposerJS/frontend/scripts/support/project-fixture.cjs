@@ -1,12 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { multiSectionProject } = require('./multi-section-project.cjs');
 
 // Cache immutable compiled text only. Evaluated exports, signals, services and storage
 // belong to each fixture, including modules monkey-patched by individual tests.
 const compiledModules = new Map();
 
-function fixture({ compactHistory = false, dialogData = null, reactivity, contextualMelody } = {}) {
+function fixture({ compactHistory = false, dialogData = null, reactivity, contextualMelody, initialProject } = {}) {
   const cache = new Map();
   const effects = [];
   // Tests that exercise effect-driven behavior flush callbacks after changing state.
@@ -119,7 +120,9 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
   trackPresets = new (load('core/ui/track-preset-storage.ts').TrackPresetStorage)();
   clipboard = new (load('core/ui/context-clipboard.service.ts').ContextClipboardService)();
   const { ProjectService } = load('core/project/project.service.ts');
+  if (initialProject) stored.set('vibecomposer.project.v12', JSON.stringify(initialProject));
   service = new ProjectService();
+  if (initialProject) stored.delete('vibecomposer.project.v12');
   if (contextualMelody !== undefined) service.state.set({ ...service.project(), melodyGlobal: { contextualMelody } });
   // Most workflows assert one undo entry per edit; compact-history tests use the app default.
   if (!compactHistory) service.toggleCompactHistory();
@@ -149,4 +152,8 @@ function setGeneratorSettings(service, role, patch) {
     ? { ...track, generatorSettings: { ...track.generatorSettings, ...patch } } : track) }));
 }
 
-module.exports = { fixture, projectData, setGeneratorSettings };
+function multiSectionFixture(options) {
+  return fixture({ ...options, initialProject: multiSectionProject() });
+}
+
+module.exports = { fixture, multiSectionFixture, projectData, setGeneratorSettings };

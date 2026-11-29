@@ -4,18 +4,19 @@ const path = require('node:path');
 const test = require('node:test');
 const { closeBrowser, connectToPage, createBrowserServer, findBrowser, launchBrowser, listen, requireProductionBuild } = require('./support/browser-harness.cjs');
 const { readSessionProject } = require('./support/workspace-browser.cjs');
-const { DEFAULT_PROJECT } = require('./music-loader.cjs').loadMusic('../project/project-defaults.ts');
+const { multiSectionProject } = require('./support/multi-section-project.cjs');
 
 const browser = findBrowser();
 test('phrase lanes draw and save one undoable controller stroke through the score UI', { skip: !browser, timeout: 45000 }, async () => {
   const root = requireProductionBuild();
-  const bass = DEFAULT_PROJECT.tracks.find(track => track.role === 'bass');
+  const base = multiSectionProject();
+  const bass = base.tracks.find(track => track.role === 'bass');
   const volume = value => [{ lane: 'volume', startBeat: 0, endBeat: 8,
     segments: [{ startBeat: 0, endBeat: 8, startValue: value, endValue: value }] }];
   const shared = { ...bass, id: 'shared-channel', name: 'Shared voice', phraseGlides: volume(.25) };
   const unrelated = { ...bass, id: 'different-channel', name: 'Different channel', midiChannel: 16, phraseGlides: volume(.7) };
-  const fixture = { ...DEFAULT_PROJECT, tracks: [...DEFAULT_PROJECT.tracks, shared, unrelated],
-    arrangement: DEFAULT_PROJECT.arrangement.map((section, index) => ({ ...section,
+  const fixture = { ...base, tracks: [...base.tracks, shared, unrelated],
+    arrangement: base.arrangement.map((section, index) => ({ ...section,
       trackPresence: { ...section.trackPresence, [bass.id]: true, [shared.id]: true, [unrelated.id]: true },
       ...(index === 1 ? { trackGlides: { [bass.id]: [{ lane: 'volume', startBeat: 0, endBeat: 4, pickupBeats: 2,
         segments: [{ startBeat: -2, endBeat: 0, startValue: .6, endValue: .6 }] }] } } : {}),

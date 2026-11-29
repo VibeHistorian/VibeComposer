@@ -1,4 +1,5 @@
 const { findBrowser, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -209,7 +210,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   let resolve, reject;
   const result = new Promise((done, fail) => { resolve = done; reject = fail; });
   result.catch(() => {}); // CDP setup can fail before the result is awaited.
-  const server = createBrowserServer({ root, html: index.replace('</body>', script + '</body>'), resolve, reject });
+  const server = createBrowserServer({ root, html: withMultiSectionProject(index.replace('</body>', script + '</body>')), resolve, reject });
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/live-recording-browser-'));
   const child = launchBrowser(browser, ['--headless', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--no-first-run', '--disable-background-networking',

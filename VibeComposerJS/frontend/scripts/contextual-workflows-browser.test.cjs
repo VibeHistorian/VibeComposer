@@ -1,3 +1,4 @@
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const { arrangementPoint, clearWorkspace, readSessionProject, observeSettings } = require('./support/workspace-browser.cjs');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild, readBrowserDownload } = require('./support/browser-harness.cjs');
 const assert = require('node:assert/strict');
@@ -737,7 +738,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
   const result = new Promise((done, fail) => { resolve = done; reject = fail; });
   result.catch(() => {}); // CDP setup can fail before the result is awaited.
   result.catch(() => {}); // Startup failure can precede awaiting the browser result.
-  const server = createBrowserServer({ root, html: index.replace('</body>', script + '</body>'), resolve, reject });
+  const server = createBrowserServer({ root, html: withMultiSectionProject(index.replace('</body>', script + '</body>')), resolve, reject });
   const serve = server.listeners('request')[0];
   const timelineCache = new Map();
   server.removeListener('request', serve);

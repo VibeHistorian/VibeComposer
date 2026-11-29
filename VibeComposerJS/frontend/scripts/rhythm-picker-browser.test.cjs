@@ -1,4 +1,5 @@
 const { findBrowser, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,7 +18,7 @@ test('production Angular controls initialize selects from settings and support r
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
   } }).outputText)(module.exports);
   const expected = module.exports.RHYTHM_PATTERNS;
-  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const index = withMultiSectionProject(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
   const script = `<script>
     (async () => {
       const waitFor = async (read, label = 'initial controls') => {
@@ -29,7 +30,6 @@ test('production Angular controls initialize selects from settings and support r
         throw new Error('Angular UI did not reach expected state: ' + label + '\\n' + caller);
       };
       try {
-        sessionStorage.clear();
         const routingSelects = role => [...document.querySelectorAll('.track-group.' + role + ' :is(.track-instrument, .track-channel)')];
         const initialMidi = await waitFor(() => {
           const selects = routingSelects('bass');

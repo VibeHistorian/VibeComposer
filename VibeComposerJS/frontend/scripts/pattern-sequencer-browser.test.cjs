@@ -1,4 +1,5 @@
 const { findBrowser, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,14 +11,13 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
   skip: browser ? false : 'Set OVERVIEW_TEST_BROWSER to a Chromium executable',
 }, async () => {
   const root = requireProductionBuild();
-  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const index = withMultiSectionProject(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
   const script = `<script>
   (async () => {
     const wait = async (fn, label) => { for(let i=0;i<300;i++){ const value=fn(); if(value) return value; await new Promise(r=>setTimeout(r,30)); } throw Error(label); };
     const read = () => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
     const check = (value, label) => { if(!value) throw Error(label); };
     try {
-      sessionStorage.clear();
       await wait(()=>document.querySelector('.track-group.drums .group-select'), 'initial');
       document.querySelector('.project-tools [aria-label="Settings"]').click();
       (await wait(()=>document.querySelector('button[aria-label="Appearance UI Elements"]'), 'UI Elements menu')).click();

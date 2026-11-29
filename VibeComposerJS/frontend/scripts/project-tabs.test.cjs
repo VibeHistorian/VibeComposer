@@ -2,6 +2,35 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { fixture, projectData } = require('./support/project-fixture.cjs');
 
+test('startup and new empty tabs use the four-bar starter with automatic seed and all tracks present', () => {
+  const { service, uiPreferences } = fixture();
+  const assertStarter = () => {
+    const project = service.project();
+    assert.equal(project.seed, '0');
+    assert.equal(service.seedInput(), '0');
+    assert.equal(project.arrangement.length, 1);
+    const [section] = project.arrangement;
+    assert.equal(section.type, 'CLIMAX');
+    assert.equal(section.measures, 4);
+    assert.deepEqual(project.tracks.map(track => track.role).sort(),
+      ['arpeggio', 'bass', 'chords', 'drums', 'drums', 'drums', 'melody']);
+    assert.deepEqual(section.trackPresence, Object.fromEntries(project.tracks.map(track => [track.id, true])));
+    assert.deepEqual(project.tracks.filter(track => track.role === 'drums').map(track => track.generatorSettings.pitch), [36, 38, 42]);
+    const chord = project.tracks.find(track => track.role === 'chords').generatorSettings;
+    assert.equal(chord.rhythm, 'single');
+    assert.equal(chord.patternJoinMode, 'EXPAND');
+  };
+  assertStarter();
+  const chances = service.behaviorSettings().sectionTypeChances;
+  uiPreferences.updateProjectBehaviorDefaults({
+    sectionTypeChances: { ...chances, CLIMAX: { melody: 0, bass: 0, chords: 0, arpeggio: 0, drums: 0 } },
+  });
+  service.newEmptyProjectTab();
+  assertStarter();
+  for (const tab of service.openProjects()) service.removeProjectTab(tab.id);
+  assertStarter();
+});
+
 test('project tabs isolate edits, undo, redo and automatic seed; checkpoints retain both history directions', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 1, 7, 5).getTime() });
   const { service } = fixture();

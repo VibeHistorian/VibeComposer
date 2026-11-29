@@ -17,7 +17,7 @@ function freeze(value) {
 }
 
 test('compact project exports preserve JSON data and keep numeric arrays and manual notes inline', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   input.name = 'Quotes " and brackets [1, 2] and newline\nwith backslash \\';
   input.seed = '9223372036854775807';
   input.soundbankName = 'My soundbank.sf2';
@@ -53,7 +53,7 @@ test('compact project exports preserve JSON data and keep numeric arrays and man
 });
 
 test('project decoding works without Angular or storage and preserves import defaults and exact seeds', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   input.seed = '9223372036854775807';
   input.schemaVersion = 'informational';
   // Optional metadata is defaulted at the import boundary.
@@ -72,7 +72,7 @@ test('project decoding works without Angular or storage and preserves import def
 });
 
 test('decoded local phrases and settings are detached from input and reject dangling references', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   const trackId = 'track-bass-1';
   input.arrangement[0].rolePartOverrides = { bass: { transpose: 12 } };
   input.arrangement[0].trackPartOverrides = { [trackId]: { transpose: 0 } };
@@ -92,10 +92,11 @@ test('decoded local phrases and settings are detached from input and reject dang
 });
 
 test('decoding uses supplied section preferences while preserving explicitly stored presence', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   const chances = Object.fromEntries(Object.keys(DEFAULT_SECTION_TYPE_CHANCES).map(type => [type,
     { melody: 100, bass: 0, chords: 100, arpeggio: 0, drums: 100 },
   ]));
+  input.arrangement.push({ ...input.arrangement[0], id: 'explicit-presence' });
   delete input.arrangement[0].trackPresence;
   input.arrangement[1].trackPresence = Object.fromEntries(input.tracks.map(track => [track.id, false]));
   const decoded = decodeProject(freeze(input), chances, () => 0.5);
@@ -107,7 +108,7 @@ test('decoding uses supplied section preferences while preserving explicitly sto
 });
 
 test('rejected-project diagnostics return field messages without mutating input', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   input.tempoBpm = 0;
   input.seed = '9223372036854775808';
   assert.equal(decodeProject(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5), undefined);
@@ -117,7 +118,7 @@ test('rejected-project diagnostics return field messages without mutating input'
 });
 
 test('arrangement candidates preserve immutable ownership and can be validated before committing', () => {
-  const input = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const input = copyDefaultProject();
   input.arrangement[0].trackPhrases = {
     'track-bass-1': [{ id: 'manual', midi: 48, startBeat: 0, durationBeats: 1, velocity: 90 }],
   };
@@ -140,7 +141,7 @@ test('energy-aware forms are seeded, bounded, resolve anticipation and retain la
   const { resolveArrangementIntent } = loadMusic('arrangement-intent.ts');
   const forms = new Set();
   for (let seed = 0n; seed < 80n; seed++) {
-    const project = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => .5);
+    const project = copyDefaultProject();
     project.seed = String(9223372036854775807n - seed);
     const result = commands.randomizeArrangement(project, DEFAULT_SECTION_TYPE_CHANCES);
     assert.deepEqual(result, commands.randomizeArrangement(project, DEFAULT_SECTION_TYPE_CHANCES));
@@ -178,7 +179,7 @@ test('energy-aware forms are seeded, bounded, resolve anticipation and retain la
 
 test('context orchestration handles exclusions, empty projects, and independent tracks', () => {
   const { generateContextualPresence } = loadMusic('arrangement-intent.ts');
-  const project = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => .5);
+  const project = copyDefaultProject();
   const sections = ['INTRO', 'BUILDUP1', 'BUILDUP2', 'CLIMAX', 'OUTRO'].map(type => ({ type }));
   assert.deepEqual(generateContextualPresence([], sections, DEFAULT_SECTION_TYPE_CHANCES, () => .5), sections.map(() => ({})));
   const excluded = Object.fromEntries(Object.entries(DEFAULT_SECTION_TYPE_CHANCES).map(([type, weights]) =>
@@ -194,7 +195,7 @@ test('context orchestration handles exclusions, empty projects, and independent 
 
 test('local orchestration follows actual preceding presence and leaves other sections untouched', () => {
   const { generateContextualPresence } = loadMusic('arrangement-intent.ts');
-  const project = copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, () => .5);
+  const project = copyDefaultProject();
   const prior = Object.fromEntries(project.tracks.map(track => [track.id, track.role === 'arpeggio']));
   const untouched = Object.fromEntries(project.tracks.map(track => [track.id, false]));
   const sections = [

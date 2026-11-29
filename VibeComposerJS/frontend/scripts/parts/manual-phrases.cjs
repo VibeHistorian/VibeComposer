@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Midi } = require('@tonejs/midi');
-const { fixture, projectData } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture, projectData } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
 test('workspace publishes sounding draft notes at song positions and clears them when editing ends', () => {
@@ -40,7 +40,7 @@ test('workspace publishes sounding draft notes at song positions and clears them
 });
 
 test('glide-only Apply preserves generated notes, and a local clear masks the inherited curve in one section', () => {
-  const { service, ui, load, midi } = fixture();
+  const { service, ui, load, midi } = multiSectionFixture();
   const id = 'track-bass-1';
   service.updateSection(0, { measures: 1 });
   service.updateSection(1, { measures: 1 });
@@ -86,7 +86,7 @@ test('glide-only Apply preserves generated notes, and a local clear masks the in
 });
 
 test('global range Apply from a short section preserves each longer section continuation through history, reload and MIDI', () => {
-  const { service, ui, phrase, midi, load } = fixture();
+  const { service, ui, phrase, midi, load } = multiSectionFixture();
   const id = 'track-bass-1';
   service.updateSection(0, { measures: 1 });
   service.updateSection(1, { measures: 8 });
@@ -121,7 +121,7 @@ test('global range Apply from a short section preserves each longer section cont
 });
 
 test('global range Apply from a long section excludes later body notes from short sections but retains explicit tails and sustains', () => {
-  const { service, ui, phrase, load } = fixture();
+  const { service, ui, phrase, load } = multiSectionFixture();
   const id = 'track-bass-1';
   service.updateSection(0, { measures: 4 });
   service.updateSection(1, { measures: 1 });
@@ -215,7 +215,7 @@ test('range windows validate atomically and preserve notes sustaining past an in
 });
 
 test('custom-duration range edits use actual beats and anchor explicit margins to each destination boundary', () => {
-  const { service, ui, phrase, load } = fixture();
+  const { service, ui, phrase, load } = multiSectionFixture();
   const id = 'track-bass-1';
   service.updateSection(0, { measures: 1 }); service.updateSection(1, { measures: 4 });
   service.setSectionMusicalState(service.project().arrangement[0].id, { customDurations: [2] });
@@ -329,7 +329,7 @@ test('section allowance follows the first and last custom measure durations', ()
 });
 
 test('Double and Half open the same complete section from either end or Edit notes', () => {
-  const { service, workspace, ui, load } = fixture();
+  const { service, workspace, ui, load } = multiSectionFixture();
   const { EditWorkspaceComponent } = load('features/edit/edit-workspace.component.ts');
   const trackId = 'track-bass-1', sectionId = service.project().arrangement[1].id;
   service.updateSection(1, { measures: 4 });
@@ -482,7 +482,7 @@ test('score phrase sources follow local edits, forced generation and inherited g
 });
 
 test('score combines drums on a shared pitch axis while preserving note ownership and individual visibility', () => {
-  const { service, workspace, ui, load, uiPreferences } = fixture();
+  const { service, workspace, ui, load, uiPreferences } = multiSectionFixture();
   uiPreferences.toggleScoreMixSync();
   const kick = 'track-drums-1', snare = service.addTrack('drums'), otherKick = service.addTrack('drums');
   service.updateTrackGeneratorSettings(snare, { pitch: 38 });
@@ -533,7 +533,7 @@ test('score combines drums on a shared pitch axis while preserving note ownershi
 });
 
 test('drum identities are independent, named, fixed to channel 10 and preserved by history and manual editing', () => {
-  const { service, phrase, workspace, ui, load, settings } = fixture();
+  const { service, phrase, workspace, ui, load, settings } = multiSectionFixture();
   const first = 'track-drums-1', track = id => service.project().tracks.find(track => track.id === id);
   assert.equal(track(first).generatorSettings.pitch, 36);
   assert.ok(phrase.phraseForTrack(service.project(), track(first)).every(note => note.midi === 36));
@@ -592,7 +592,7 @@ test('restoring generated melody in the note editor is a draft until Apply and i
 });
 
 test('manual note edits remain explicit replacements and are not discarded by generator patches', () => {
-  const { service, phrase } = fixture();
+  const { service, phrase } = multiSectionFixture();
   const id = 'track-bass-1';
   const manual = [{ id: 'manual', midi: 40, startBeat: 0, durationBeats: 1, velocity: 91 }];
   service.updateTrackPhrase(id, manual);
@@ -631,7 +631,7 @@ test('manual phrases follow global Mode by degree only when the entire phrase ma
 });
 
 test('manual section phrases inherit Mode while explicit section modes and chromatic phrases retain ownership', () => {
-  const { service } = fixture();
+  const { service } = multiSectionFixture();
   const notes = (midi, id = 'section-mode') => [{ id, midi, startBeat: 0, durationBeats: 1, velocity: 90 }];
   const [a,b,c] = service.project().arrangement;
   service.updateSectionTrackPhrase(a.id, 'track-bass-1', notes(64));
@@ -651,7 +651,7 @@ test('manual section phrases inherit Mode while explicit section modes and chrom
 });
 
 test('section Mode and transpose reach local and shared manual phrases, editor and MIDI', () => {
-  const { service, ui, phrase, midi, load } = fixture();
+  const { service, ui, phrase, midi, load } = multiSectionFixture();
   const bass = 'track-bass-1', chords = 'track-chords-1', drums = 'track-drums-1';
   const notes = (pitch, id = 'manual') => [{ id, midi: pitch, startBeat: 0, durationBeats: 1, velocity: 90 }];
   const [section, other] = service.project().arrangement;
@@ -811,7 +811,7 @@ test('melody duplication keeps independent notes/mix and removing its final role
 });
 
 test('section phrase edits retain independent ownership through export, playback layout, undo and reload', () => {
-  const { service, phrase, midi, load } = fixture();
+  const { service, phrase, midi, load } = multiSectionFixture();
   const id = 'track-bass-1';
   const section = service.project().arrangement[1];
   service.setSectionTrackPresence(1, id, true);
@@ -837,7 +837,7 @@ test('section phrase edits retain independent ownership through export, playback
 });
 
 test('contextual Local Apply preserves other phrase cycles and leaves the global track untouched', () => {
-  const { service, ui, phrase, load } = fixture();
+  const { service, ui, phrase, load } = multiSectionFixture();
   const id = 'track-drums-1';
   const section = service.project().arrangement[1];
   service.setSectionTrackPresence(1, id, true);
@@ -982,7 +982,7 @@ test('local and range manual adjustments preserve ownership, generated continuat
 
 test('restoring generated notes adds manual deltas to original global and effective section settings', () => {
   for (const draftRestore of [false, true]) {
-    const { service, load } = fixture();
+    const { service, load } = multiSectionFixture();
     const id = 'track-bass-1';
     const sections = service.project().arrangement;
     const global = { kind: 'global-track', trackId: id };

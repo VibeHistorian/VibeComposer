@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('../support/project-fixture.cjs');
+const { multiSectionFixture } = require('../support/project-fixture.cjs');
 
 function layeredFixture(counts) {
-  const context = fixture();
+  const context = multiSectionFixture();
   const project = structuredClone(context.service.project());
   for (const [role, count] of Object.entries(counts)) {
     const original = project.tracks.find(track => track.role === role);

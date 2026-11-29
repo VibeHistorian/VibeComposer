@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('./support/project-fixture.cjs');
+const { fixture, multiSectionFixture } = require('./support/project-fixture.cjs');
 
 function drumFillSetup() {
   const f=endFillSetup(), source=f.project.tracks.find(t=>t.role==='drums');
@@ -269,7 +269,7 @@ test('strength edits for timed and settings choices remain detached, pin seeds a
 });
 
 function setup() {
-  const f = fixture({ contextualMelody: false });
+  const f = multiSectionFixture({ contextualMelody: false });
   const project = structuredClone(f.service.project());
   project.arrangement = ['INTRO', 'BUILDUP2', 'CLIMAX', 'OUTRO'].map((type, index) => ({
     id: `section-${index + 1}`, type, measures: 4,

@@ -4,7 +4,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Midi } = require('@tonejs/midi');
-const { fixture, setGeneratorSettings } = require('../support/project-fixture.cjs');
+const { fixture, multiSectionFixture, setGeneratorSettings } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
 test('arpeggio register matches all production Java pitches in the saved bug configuration and exported MIDI', () => {
@@ -743,7 +743,7 @@ for (const role of ['bass', 'chords', 'drums', 'melody']) {
   });
 
   test(`${role} conflicts and unavailable reroll targets preserve history and counters`, () => {
-    const { service } = fixture();
+    const { service } = multiSectionFixture();
     if (role === 'drums') service.updateProjectBehavior({ drumRerollMode: 'legacy' });
     const id = `track-${role}-1`, sectionId = service.project().arrangement[0].id;
     service.updatePartSettings({ kind: 'global-role', role }, { velocityMax: 127 });
@@ -930,7 +930,7 @@ for (const [name, count] of [['core', 80], ['extended', 192], ['global', 192], [
 });
 
 test('P5e Start note delays feed same-section melody dependency grids before swing', () => {
-  const { service, phrase } = fixture();
+  const { service, phrase } = multiSectionFixture();
   const section = service.project().arrangement[1];
   const before = phrase.sectionMelodyContext(service.project(), section);
   service.updatePartSettings({ kind: 'section-track', sectionId: section.id, trackId: 'track-melody-1' },
@@ -1045,7 +1045,7 @@ test('static rhythm rotation matches Java before truncation, including short and
 });
 
 test('chord rhythm hits, shift and flip affect note onsets/durations while retaining every grid-step velocity draw', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const { JavaRandom } = load('core/music/java-random.ts');
   const seed = 9223372036854775807n;
@@ -1094,7 +1094,7 @@ test('Euclidean grids match production Java for all supported hits, pulse counts
 });
 
 test('Euclidean chord generation uses shifted/flipped subdivisions and preserves velocity draws for rests', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const { chordRhythmMask } = load('core/music/rhythm-pattern.ts');
   const { JavaRandom } = load('core/music/java-random.ts');
@@ -1119,7 +1119,7 @@ test('Euclidean chord generation uses shifted/flipped subdivisions and preserves
 });
 
 test('rhythm catalogue options agree with every scope, import decoder and supported generator', () => {
-  const { load, service, settings } = fixture();
+  const { load, service, settings } = multiSectionFixture();
   const catalogue = load('core/music/rhythm-patterns.ts');
   const { chordRhythmMask } = load('core/music/rhythm-pattern.ts');
   const { generateBassline } = load('core/music/bass-generator.ts');
@@ -1173,7 +1173,7 @@ test('velocity patterns match Java stored subdivision selection and retain zero,
 });
 
 test('custom velocities replace dynamics without changing rhythm timing and zero hits remain silent', () => {
-  const { service, load } = fixture();
+  const { service, load } = multiSectionFixture();
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const { chordRhythmMask } = load('core/music/rhythm-pattern.ts');
   const base = service.project().tracks.find(track => track.role === 'chords').generatorSettings;

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { DEFAULT_PROJECT } = require('./music-loader.cjs').loadMusic('../project/project-defaults.ts');
+const { DEFAULT_PROJECT, DEFAULT_TRACKS } = require('./music-loader.cjs').loadMusic('../project/project-defaults.ts');
 const browser = findBrowser();
 
 for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
@@ -17,8 +17,8 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
   const root = requireProductionBuild();
   const sf2Base64 = sampler ? fs.readFileSync(path.join(__dirname, '../../Super_Nintendo_Unofficial_update.sf2')).toString('base64') : '';
   const trackId = 'track-bass-1';
-  const presence = Object.fromEntries(DEFAULT_PROJECT.tracks.map(track => [track.id, true]));
-  const project = { ...DEFAULT_PROJECT, name: 'Export: test', transposeSemitones: 7, tracks: DEFAULT_PROJECT.tracks.map(track => ({
+  const presence = Object.fromEntries(DEFAULT_TRACKS.map(track => [track.id, true]));
+  const project = { ...DEFAULT_PROJECT, name: 'Export: test', seed: '42', transposeSemitones: 7, tracks: DEFAULT_TRACKS.map(track => ({
     ...track, mix: { ...track.mix, program: chiptune ? 13 : 19, solo: track.id === trackId, panPercent: -100 },
   })), arrangement: [
     { id: 'first', type: 'VERSE1', measures: 1, trackPresence: presence, context: { tempoBpm: 120 },

@@ -1,29 +1,8 @@
 import { PROJECT_SCHEMA_VERSION, type CompositionProject } from './project.model';
 import type { CompositionTrack, MixChannelSettings } from './track.model';
-import type { ArrangementSection, SectionType } from './arrangement.model';
 import type { ArrangedPart } from '../music/part-role';
 import type { MelodySettings, BassSettings, ChordSettings, ArpeggioSettings, DrumSettings } from '../music/part-settings.model';
-import { generateContextualPresence } from '../music/arrangement-intent';
-import type { SectionTypeChanceSettings } from './section-type-chances';
 import type { ProjectSoundSettings } from './project-settings';
-
-function defaultSection(id: string, type: SectionType, measures: number): ArrangementSection {
-  return {
-    id,
-    type,
-    measures,
-    trackPresence: {},
-  };
-}
-
-export const DEFAULT_ARRANGEMENT: readonly ArrangementSection[] = [
-  defaultSection('section-1', 'INTRO', 2),
-  defaultSection('section-2', 'VERSE1', 4),
-  defaultSection('section-3', 'CHORUS1', 4),
-  defaultSection('section-4', 'VERSE2', 4),
-  defaultSection('section-5', 'CHORUS2', 4),
-  defaultSection('section-6', 'OUTRO', 2),
-];
 
 export const DEFAULT_MELODY_SETTINGS: MelodySettings = { algorithm: 'block' };
 
@@ -68,37 +47,38 @@ export const DEFAULT_TRACKS: readonly CompositionTrack[] = [
   { id: 'track-drums-1', role: 'drums', name: 'D1', midiChannel: 10, generatorSettings: DEFAULT_DRUM_SETTINGS, mix: DEFAULT_MIX.drums },
 ];
 
+const starterTracks: readonly CompositionTrack[] = [
+  ...DEFAULT_TRACKS.map<CompositionTrack>(track => track.role === 'chords'
+    ? { ...track, generatorSettings: { ...track.generatorSettings, rhythm: 'single', patternJoinMode: 'EXPAND' } }
+    : track),
+  { id: 'track-drums-2', role: 'drums', name: 'D2', midiChannel: 10, generatorSettings: { ...DEFAULT_DRUM_SETTINGS, pitch: 38 }, mix: DEFAULT_MIX.drums },
+  { id: 'track-drums-3', role: 'drums', name: 'D3', midiChannel: 10, generatorSettings: { ...DEFAULT_DRUM_SETTINGS, pitch: 42 }, mix: DEFAULT_MIX.drums },
+];
+
 export const DEFAULT_PROJECT: CompositionProject = {
-  drumSlots: { 36: 37 },
+  drumSlots: { 36: 37, 38: 39, 42: 43 },
   schemaVersion: PROJECT_SCHEMA_VERSION,
   name: 'Untitled vibe',
   scale: 'major',
   transposeSemitones: 0,
   tempoBpm: 120,
-  seed: '42',
+  seed: '0',
   progression: [1, 5, 6, 4],
-  arrangement: DEFAULT_ARRANGEMENT,
+  arrangement: [{
+    id: 'section-1',
+    type: 'CLIMAX',
+    measures: 4,
+    trackPresence: Object.fromEntries(starterTracks.map(track => [track.id, true])),
+  }],
   editedPhrases: {},
-  tracks: DEFAULT_TRACKS,
+  tracks: starterTracks,
 };
 
-export function copyDefaultProject(chances: SectionTypeChanceSettings, random: () => number,
-  settings: ProjectSoundSettings & Pick<CompositionProject, 'behaviorSettings'> = {}): CompositionProject {
-  const tracks = DEFAULT_TRACKS.map((track) => ({ ...track, mix: { ...track.mix }, generatorSettings: { ...track.generatorSettings } } as CompositionTrack));
+export function copyDefaultProject(
+  settings: ProjectSoundSettings & Pick<CompositionProject, 'behaviorSettings'> = {},
+): CompositionProject {
   return {
-    ...DEFAULT_PROJECT,
+    ...structuredClone(DEFAULT_PROJECT),
     ...settings,
-    progression: [...DEFAULT_PROJECT.progression],
-    arrangement: copyDefaultArrangement(tracks, settings.behaviorSettings?.sectionTypeChances ?? chances, random),
-    tracks,
   };
-}
-
-function copyDefaultArrangement(tracks: readonly CompositionTrack[], chances: SectionTypeChanceSettings, random: () => number): ArrangementSection[] {
-  const presence = generateContextualPresence(tracks, DEFAULT_ARRANGEMENT, chances, random);
-  return DEFAULT_ARRANGEMENT.map((section, index) => ({
-    ...section,
-    chordDegrees: section.chordDegrees ? [...section.chordDegrees] : undefined,
-    trackPresence: presence[index],
-  }));
 }

@@ -1945,7 +1945,7 @@ export class ProjectService {
   }
 
   private createDefaultProject(): CompositionProject {
-    return copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, Math.random, this.uiPreferences.newProjectSettings());
+    return copyDefaultProject(this.uiPreferences.newProjectSettings());
   }
 
   private decodeStoredProject(value: unknown, applyLegacySettings: boolean): CompositionProject | undefined {

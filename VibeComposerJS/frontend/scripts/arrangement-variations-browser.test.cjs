@@ -1,3 +1,4 @@
+const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const { clearWorkspace, readSessionProject, observeSettings } = require('./support/workspace-browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -347,7 +348,7 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
   let resolve, reject;
   const result = new Promise((done, fail) => { resolve = done; reject = fail; });
   result.catch(() => {});
-  const server = createBrowserServer({ root, html: index.replace('</body>', script + '</body>'), resolve, reject });
+  const server = createBrowserServer({ root, html: withMultiSectionProject(index.replace('</body>', script + '</body>')), resolve, reject });
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/variation-browser-'));
   const child = launchBrowser(browser, ['--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking', '--no-default-browser-check',
