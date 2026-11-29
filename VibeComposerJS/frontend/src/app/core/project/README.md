@@ -80,6 +80,7 @@ Rhythm, arpeggio and harmony vocabulary stays with its existing musical owner (`
 | `project-defaults.ts` | Define stored defaults and construct a fresh default project with explicit section chances/randomness. |
 | `section-type-chances.ts` | Framework-independent section chance defaults and their type. |
 | `project-arrangement-commands.ts` | Build immutable candidates for section structure, degree overrides, and presence edits. |
+| `project-accompaniment-reroll.ts` | Choose complementary Chords and Arp settings for a batch of at least three eligible generated tracks. |
 | `project-history.ts` | Compare history content and preserve audition state during restoration. |
 
 Codecs, defaults, and arrangement commands receive section chances and any presence random source as explicit inputs. They do not access Angular, storage, the DOM, or Wails. `ProjectService` supplies current preferences and `Math.random` for presence work; seeded music generation retains its existing Java random streams and draw order.
@@ -109,6 +110,10 @@ Section context owns an optional per-role velocityPercent map, inheriting neutra
 Project-owned MIDI padding defaults to zero per role, accepts integer minima 0–32 and only affects composition MIDI export. Export retains every independent track in role order and appends named empty fillers after each role, including empty roles. Fillers have no notes or mix CCs; channels are 1 for pitched roles and 10 for drums. Counts exceeding a requested minimum are never truncated. This follows Java's minimum output-track padding concept while including empty roles explicitly.
 
 Compose BPM bounds belong to UI preferences (default 60–100, supported 30–240, ordered inclusive integers). Equal bounds still consume nextInt(1). Compose draws tempo after transpose even when tempo randomization is disabled; disabled tempo preserves the explicit project value. Preference edits never commit musical history; Compose records the resulting tempo normally.
+
+Chords and Arp batches of three or more unlocked generated tracks use seeded accompaniment planning. Chords can sustain the harmony, comp on the beat grid, or add accents. Arps can establish a recurring pulse, answer the melody, or play pickups. The planner scores notes from the shared phrase resolver over representative arrangement sections and the recurring harmony cycle. It fits attacks and register around existing layers, including locked tracks and manual phrases. Track and instrument locks, locked parameters, existing section overrides, and role generation rules still apply. Batches of one or two use the existing seeded reroll. The chosen patterns, fills, and registers use ordinary saved part settings.
+
+Compose prepares Melody, Bass, section presence and timing, and the drum kit before fitting grouped Chords. Grouped Arps then hear the chosen Chords. New arrangement variations are planned after these groups, and Compose commits the whole result together. The same accompaniment planner is used for grouped track rerolls, batch additions, and section-local rerolls. Settings → Behavior → General → Accompaniment Fitting defaults on. Turning it off selects independent rerolls for these commands. The preference applies to future generation and is saved with UI preferences.
 
 ## Arrangement intent and orchestration
 

@@ -137,6 +137,11 @@
         @case ('behavior') {
           <section aria-labelledby="behavior-title">
             <h2 id="behavior-title">Behavior</h2>
+            <div class="setting-row" vcSettingRow label="Accompaniment Fitting" scope="compose" descriptionId="accompaniment-fitting-description"
+              description="Coordinate batches of three or more generated Chords or Arp tracks with the other parts. Turn off to generate each track independently. Applies to future rerolls and Compose.">
+              <div class="setting-controls"><button type="button" aria-label="Accompaniment Fitting" class="appearance-toggle" [attr.aria-pressed]="preferences.accompanimentFitting()"
+                aria-describedby="accompaniment-fitting-description" (click)="preferences.toggleAccompanimentFitting()">{{ preferences.accompanimentFitting() ? 'On' : 'Off' }}</button></div>
+            </div>
             <div class="setting-row" vcSettingRow label="Drum reroll mode" scope="compose" descriptionId="drum-reroll-mode-description"
               description="Kit fits drum sounds, rhythms and stereo placement together. Legacy uses the original seeded drum reroll. Applies to future rerolls and Compose.">
               <div class="setting-controls"><vc-select aria-label="Drum reroll mode" aria-describedby="drum-reroll-mode-description"

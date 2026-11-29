@@ -27,6 +27,10 @@ export class UiPreferencesService {
   setDrumRerollMode(value: string): void {
     if (value === 'kit' || value === 'legacy') this.commit({ ...this.state(), drumRerollMode: value });
   }
+  readonly accompanimentFitting = computed(() => this.state().accompanimentFitting);
+  toggleAccompanimentFitting(): void {
+    this.commit({ ...this.state(), accompanimentFitting: !this.accompanimentFitting() });
+  }
   readonly sectionTypeChances = computed(() => this.state().sectionTypeChances);
   setSectionTypeChance(type: SectionType, role: ArrangedPart, chance: number): void {
     if (!SECTION_TYPES.includes(type) || !ARRANGED_PARTS.includes(role) || !validSectionChance(chance)) return;

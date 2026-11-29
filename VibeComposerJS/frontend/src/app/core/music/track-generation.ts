@@ -10,6 +10,7 @@ import { STATIC_RHYTHM_DEFINITIONS, type StaticRhythm, type RhythmPattern } from
 import { bakeDrumPattern, bakeRerollPauses, growRerollPattern, type DrumRerollContext } from './drum-reroll';
 import { DRUM_REROLL_STYLE_OPTIONS } from './drum-reroll-styles';
 import type { StrumType } from './chord-strum';
+import { chordInstrumentArticulation } from './instrument-generation';
 
 export const DEFAULT_CHORD_POLICY_EXTENSION = Object.freeze({ strum: true, struminess: 50, split: false,
   maxSplit: 25, maxStrumPause: 35, expandChance: 70 });
@@ -252,11 +253,8 @@ function rerollBass(random: JavaRandom, seed: bigint, source: BassSettings, orde
 
 function rerollChords(random: JavaRandom, policy: TrackGenerationPolicies['chords'], source: ChordSettings, program: number,
   pool?: CompositionTrack['instrumentPool']): ChordSettings {
-  // Rerolled identities retain their pool, including overlapping acoustic bass and LONG_PAD.
-  // Manually chosen/imported programs without a pool retain the P6b program-based fallback.
-  const identified = pool !== undefined && pool !== 'ALL';
-  const pluck = identified ? pool === 'PLUCK' : [1,3,5,8,10,11,12,13,15,25,27,33,34,35,36,45,46,88].includes(program);
-  const pad = identified ? pool === 'LONG_PAD' : program >= 89 && program <= 95;
+  const articulation = chordInstrumentArticulation(program, pool);
+  const pluck = articulation === 'pluck', pad = articulation === 'pad';
   const next = { ...source, velocityMin: policy.velocityMin, velocityMax: policy.velocityMax };
   let selectedPattern = false;
   if (policy.transpose) Object.assign(next, { transpose: (random.nextInt(3) - 1) * 12 });

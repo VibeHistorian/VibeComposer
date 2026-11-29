@@ -137,7 +137,7 @@ Historical Arpeggio contour pitches use C-major intervals and snapping even in o
 | Project imports, validation and atomic rejection | `pnpm run test:parts:imports` | `parts/imports-validation.cjs`, `project-codec.test.cjs` |
 | History, gestures, audition and arrangement commands | `pnpm run test:parts:history` | `parts/history.cjs` |
 | Scoped settings, inheritance, copy/freeze and editors | `pnpm run test:parts:scopes` | `parts/scoped-settings.cjs` |
-| Compose/reroll policies, representative drum styles and Java generation parity | `pnpm run test:parts:generation` | `parts-generation.test.cjs` loads `parts/generation-policy.cjs`, `parts/generation-parity.cjs` and `parts/drum-kit-rerolls.cjs` |
+| Compose/reroll policies, accompaniment groups, representative drum styles and Java generation parity | `pnpm run test:parts:generation` | `parts-generation.test.cjs` loads `parts/generation-policy.cjs`, `parts/generation-parity.cjs`, `parts/accompaniment-rerolls.cjs` and `parts/drum-kit-rerolls.cjs` |
 | Exhaustive drum-kit reroll matrices | `pnpm run test:parts:drum-kit:full` | `parts/drum-kit-reroll-matrices.test.cjs` |
 | Manual phrase ownership, drafts and local Apply | `pnpm run test:parts:phrases` | `parts/manual-phrases.cjs` |
 | UI preferences, appearance and control placement | `pnpm run test:parts:preferences` | `parts/preferences.cjs` |

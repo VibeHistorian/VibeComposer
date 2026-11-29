@@ -2,6 +2,7 @@ import { transferManualParameters } from '../music/manual-phrase-processing';
 import { followHarmonyMode } from '../music/harmony-mode';
 import { MAX_DRUM_SOUNDS } from '../music/drum-instruments';
 import { projectDrumPitches, reconcileDrumKit } from './project-drum-kit';
+import { ACCOMPANIMENT_ROLES, accompanimentSectionPatch, accompanimentTargets, planAccompanimentReroll } from './project-accompaniment-reroll';
 import { drumKitSectionPatch, rerollDrumKit, type DrumKitRerollScope } from './project-drum-reroll';
 import { copyArrangementPhrase, type ArrangementPhraseCopy } from './arrangement-phrase-copy';
 import { samePhraseInputs, sameProjectExceptVolume } from '../music/phrase-inputs';
@@ -37,6 +38,7 @@ import { historyContent, preserveAudition, projectDiff } from './project-history
 import { BASE_KEY, getDiatonicChords, progressionChords, validProgressionChords, type ProgressionChord } from '../music/harmony';
 import { generateTrackPresence } from '../music/arrangement-generator';
 import type { ArpeggioSettings, BassSettings, ChordSettings, DrumSettings, PartSettingsPatch, MelodySettings, MelodyGlobalSettings } from '../music/part-settings.model';
+import type { AccompanimentRole, AccompanimentTrack } from '../music/accompaniment-pattern';
 import { type ArrangedPart, ARRANGED_PARTS } from '../music/part-role';
 import type { ArrangementSection, SectionType, SectionMusicalContext } from './arrangement.model';
 import { clearInstrumentTone, type CompositionTrack, type MixChannelSettings } from './track.model';
@@ -45,7 +47,7 @@ import type { PartSettingsScope, LocalPartSettingsScope, PartWorkflowResult } fr
 import type { InstrumentGenerationPolicy, ArpeggioGenerationPolicy, TrackGenerationPolicyPatch } from '../music/generation-policy.model';
 import type { CompositionProject } from './project.model';
 import { SectionTypeSettingsService } from './section-type-settings.service';
-import { copyPartSettings, decodePartPatch, resolvePartTrack, sectionTrackSettingsDifferences, settingsValues, partPatchesEqual, partValuesEqual, type PartSettingValue, PART_CONTROLS, MANUAL_PARAMETER_TARGETS } from '../music/part-settings';
+import { copyPartSettings, decodePartPatch, preserveLockedPartSettings, resolvePartTrack, sectionTrackSettingsDifferences, settingsValues, partPatchesEqual, partValuesEqual, type PartSettingValue, PART_CONTROLS, MANUAL_PARAMETER_TARGETS } from '../music/part-settings';
 import { JavaRandom } from '../music/java-random';
 import { DRUM_HIT_MULTIPLIERS, multiplyDrumHits } from '../music/drum-hit-multiplier';
 import { chooseMelodyTargets, forceMelodyOutline } from '../music/melody-targets';
@@ -412,14 +414,9 @@ export class ProjectService {
   }
 
   private preserveParameterLocks(source: CompositionTrack, candidate: CompositionTrack): CompositionTrack {
-    if (!source.parameterLocks?.length) return candidate;
-    const settings = { ...candidate.generatorSettings } as unknown as Record<string, unknown>;
-    const original = source.generatorSettings as unknown as Record<string, unknown>;
-    for (const key of source.parameterLocks) {
-      if (original[key] === undefined) delete settings[key];
-      else settings[key] = original[key];
-    }
-    return { ...candidate, generatorSettings: settings } as unknown as CompositionTrack;
+    if (source === candidate) return candidate;
+    const settings = preserveLockedPartSettings(source.generatorSettings, candidate.generatorSettings, source.parameterLocks);
+    return settings === candidate.generatorSettings ? candidate : { ...candidate, generatorSettings: settings } as CompositionTrack;
   }
 
   setTrackRerollLock(trackId: string, locked: boolean): void {
@@ -538,8 +535,8 @@ export class ProjectService {
     const presenceRandom = new JavaRandom(BigInt.asIntN(64, seed ^ 0x50524553454e4345n));
     const arrangement = current.arrangement.map(section => ({ ...section, trackPresence: { ...section.trackPresence,
       ...generateTrackPresence(created, this.sectionTypeSettings.chances()[section.type], () => presenceRandom.nextDouble()) } }));
+    const staged = { ...current, tracks, arrangement };
     if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
-      const staged = { ...current, tracks, arrangement };
       const candidate = this.buildDrumKitReroll(staged, created, count);
       return this.commitPartWorkflow({ ...candidate, trackRerollCounts: { ...current.trackRerollCounts, drums: count + 1 } });
     }
@@ -547,6 +544,12 @@ export class ProjectService {
     const drumContext = { onlyAdd: true, totalTracks: members.length, reservedPitches: projectDrumPitches(current),
       remaining: current.tracks.filter(track => track.role === 'drums').map(track => track.generatorSettings as DrumSettings) };
     const instrumentTracks = rerollInstruments(seed, role, current.instrumentGenerationPolicies?.[role] ?? DEFAULT_INSTRUMENT_POLICIES[role], created, false, drumContext);
+    const group = this.accompanimentTargets(staged, role, created);
+    if (group.length) {
+      const planned = planAccompanimentReroll(staged, group[0].role, instrumentTracks as AccompanimentTrack[], seed);
+      return this.commitPartWorkflow({ ...staged, tracks: [...current.tracks, ...planned],
+        trackRerollCounts: { ...current.trackRerollCounts, [role]: count + 1 } });
+    }
     const settings = rerollRoleSettings(seed, role, policy, instrumentTracks, created.map(track => members.indexOf(track) + 1), drumContext);
     const generated = instrumentTracks.map((track, index) => ({ ...track, generatorSettings: settings[index] } as CompositionTrack));
     const replacements = new Map(generated.map(track => [track.id, track]));
@@ -602,13 +605,20 @@ export class ProjectService {
 
   rerollAllTracks(instrumentsOnly = false, overrideRoleToggles = false): PartWorkflowResult {
     const current = this.state();
+    const groups = instrumentsOnly ? [] : this.accompanimentRerollRoles(current, overrideRoleToggles);
     let next = current;
     for (const role of ARRANGED_PARTS) {
+      if (groups.some(group => group === role)) continue;
       const enabled = instrumentsOnly
         ? (current.instrumentGenerationPolicies?.[role] ?? DEFAULT_INSTRUMENT_POLICIES[role]).randomize
         : (current.trackGenerationPolicies?.[role] ?? DEFAULT_TRACK_POLICIES[role]).onCompose;
       if (!overrideRoleToggles && !enabled) continue;
       const candidate = instrumentsOnly ? this.buildInstrumentReroll(next, role) : this.buildRoleReroll(next, role, undefined, overrideRoleToggles);
+      if (!candidate) return 'invalid';
+      next = candidate;
+    }
+    if (groups.length) {
+      const candidate = this.buildAccompanimentRerolls(next, groups, overrideRoleToggles);
       if (!candidate) return 'invalid';
       next = candidate;
     }
@@ -655,6 +665,19 @@ export class ProjectService {
         if (!sources.length) continue;
         const count = counts[role] ?? 0;
         if (count >= 2147483647) return 'invalid';
+        const group = this.accompanimentTargets(current, role, selected, section);
+        if (group.length) {
+          const draft = { ...section, rolePartOverrides, trackPartOverrides };
+          const plans = planAccompanimentReroll(current, group[0].role, group, this.trackRerollSeed(current, role, count), draft);
+          for (const [index, track] of plans.entries()) {
+            const patch = accompanimentSectionPatch(current, draft, group[index], track);
+            if (partPatchesEqual(patch, trackPartOverrides[track.id])) continue;
+            if (Object.keys(patch).length) trackPartOverrides[track.id] = patch;
+            else delete trackPartOverrides[track.id];
+            counts[role] = count + 1;
+          }
+          continue;
+        }
         if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
           const policy = current.trackGenerationPolicies?.drums ?? DEFAULT_TRACK_POLICIES.drums;
           const plans = this.planDrumKit(current, sources, count, { sectionId: section.id });
@@ -699,9 +722,12 @@ export class ProjectService {
       arrangement: current.arrangement.map(item => item === section ? nextSection : item) });
   }
 
-  private buildRoleReroll(current: CompositionProject, role: ArrangedPart, trackId?: string, forceInstruments = false): CompositionProject | undefined {
+  private buildRoleReroll(current: CompositionProject, role: ArrangedPart, trackId?: string, forceInstruments = false,
+    pendingTrackIds: readonly string[] = []): CompositionProject | undefined {
     const roleTracks = current.tracks.filter(track => track.role === role);
-    const sources = roleTracks.filter(track => !track.rerollLocked && (trackId === undefined || track.id === trackId));
+    const selected = roleTracks.filter(track => !track.rerollLocked && (trackId === undefined || track.id === trackId));
+    const group = this.accompanimentTargets(current, role, selected);
+    const sources = group.length ? group : selected;
     if (!sources.length) return current;
     const policy = current.trackGenerationPolicies?.[role] ?? DEFAULT_TRACK_POLICIES[role];
     const count = current.trackRerollCounts?.[role] ?? 0;
@@ -713,11 +739,36 @@ export class ProjectService {
     const drumContext = { totalTracks: roleTracks.length, reservedPitches: projectDrumPitches(current, sources.map(track => track.id)),
       remaining: roleTracks.filter(track => !sources.includes(track)).map(track => track.generatorSettings as DrumSettings) };
     const instrumentTracks = rerollInstruments(seed, role, current.instrumentGenerationPolicies?.[role] ?? DEFAULT_INSTRUMENT_POLICIES[role], sources, forceInstruments, drumContext);
-    const settings = rerollRoleSettings(seed, role, policy, instrumentTracks, sources.map(track => roleTracks.indexOf(track) + 1), drumContext);
-    if (sources.every((track, index) => track === instrumentTracks[index] && partPatchesEqual(track.generatorSettings, settings[index]))) return current;
-    const replacements = new Map(instrumentTracks.map((track, index) => [track.id, this.preserveParameterLocks(sources[index], { ...track, generatorSettings: settings[index] } as CompositionTrack)]));
-    const next = { ...current, tracks: current.tracks.map(track => replacements.get(track.id) ?? track),
+    const planned = group.length
+      ? planAccompanimentReroll(current, group[0].role, instrumentTracks as AccompanimentTrack[], seed, undefined, pendingTrackIds)
+      : rerollRoleSettings(seed, role, policy, instrumentTracks, sources.map(track => roleTracks.indexOf(track) + 1), drumContext)
+        .map((settings, index) => this.preserveParameterLocks(sources[index], { ...instrumentTracks[index], generatorSettings: settings } as CompositionTrack));
+    const replacements = new Map(planned.filter((track, index) => sources[index] !== instrumentTracks[index]
+      || !partPatchesEqual(sources[index].generatorSettings, track.generatorSettings)).map(track => [track.id, track]));
+    if (!replacements.size) return current;
+    return { ...current, tracks: current.tracks.map(track => replacements.get(track.id) ?? track),
       trackRerollCounts: { ...current.trackRerollCounts, [role]: count + 1 } };
+  }
+
+  private accompanimentTargets(project: CompositionProject, role: ArrangedPart, tracks: readonly CompositionTrack[],
+    section?: ArrangementSection): AccompanimentTrack[] {
+    return this.uiPreferences.accompanimentFitting() ? accompanimentTargets(project, role, tracks, section) : [];
+  }
+
+  private accompanimentRerollRoles(project: CompositionProject, force = false): AccompanimentRole[] {
+    return ACCOMPANIMENT_ROLES.filter(role => (force || project.trackGenerationPolicies?.[role]?.onCompose !== false)
+      && this.accompanimentTargets(project, role, project.tracks).length >= 3);
+  }
+
+  private buildAccompanimentRerolls(project: CompositionProject, roles: readonly AccompanimentRole[],
+    forceInstruments = false): CompositionProject | undefined {
+    const pendingArps = roles.includes('arpeggio') ? this.accompanimentTargets(project, 'arpeggio', project.tracks).map(track => track.id) : [];
+    let next = project;
+    for (const role of roles) {
+      const candidate = this.buildRoleReroll(next, role, undefined, forceInstruments, role === 'chords' ? pendingArps : []);
+      if (!candidate) return undefined;
+      next = candidate;
+    }
     return next;
   }
 
@@ -775,14 +826,16 @@ export class ProjectService {
     if ((next.melodyGlobal?.contextualMelody ?? true) && next.melodyGlobal?.rangeRandomizeOnCompose
       && next.tracks.some(track => track.role === 'melody' && !track.rerollLocked && !hasManualPhrase(track))) {
       next = { ...next, tracks: next.tracks.map((track, index) => track.role === 'melody' && !track.rerollLocked && !hasManualPhrase(track)
-        ? { ...track, generatorSettings: { ...track.generatorSettings, ...contextualRange(BigInt(seed) + BigInt(index)) } } : track) };
+        ? this.preserveParameterLocks(track, { ...track,
+          generatorSettings: { ...track.generatorSettings, ...contextualRange(BigInt(seed) + BigInt(index)) } }) : track) };
     }
     const composeKit = this.uiPreferences.drumRerollMode() === 'kit'
       && (current.trackGenerationPolicies?.drums ?? DEFAULT_TRACK_POLICIES.drums).onCompose !== false
       && current.tracks.some(track => track.role === 'drums' && !track.rerollLocked);
+    const groups = this.accompanimentRerollRoles(next);
     for (const role of ARRANGED_PARTS) {
       if ((current.trackGenerationPolicies?.[role] ?? DEFAULT_TRACK_POLICIES[role]).onCompose === false) continue;
-      if (role === 'drums' && composeKit) continue;
+      if ((role === 'drums' && composeKit) || groups.some(group => group === role)) continue;
       const candidate = this.buildRoleReroll(next, role);
       if (!candidate) return 'invalid';
       next = candidate;
@@ -801,16 +854,16 @@ export class ProjectService {
         if (policy.patternsOnCompose ?? true) settings.melodyPatternOffsets = chooseMelodyPattern(patternSeed);
         if (policy.targetsOnCompose ?? true) settings.chordNoteChoices = chooseMelodyTargets(patternSeed, next.progression, next.melodyGlobal,
           BASE_KEY, next.scale, next.progressionChords, settings);
-        if (partPatchesEqual(track.generatorSettings, settings)) return track;
-        return { ...track, generatorSettings: settings };
+        const candidate = this.preserveParameterLocks(track, { ...track, generatorSettings: settings });
+        return partPatchesEqual(track.generatorSettings, candidate.generatorSettings) ? track : candidate;
       });
       if (!(next.melodyGlobal?.contextualMelody ?? true) && next.melodyGlobal?.forceFirstOutline) {
         const first = tracks.find(track => track.role === 'melody');
         if (first?.role === 'melody') tracks = tracks.map(track => {
           if (track.role !== 'melody' || track === first || track.rerollLocked) return track;
           const settings = forceMelodyOutline(first.generatorSettings, track.generatorSettings);
-          if (partPatchesEqual(track.generatorSettings, settings)) return track;
-          return { ...track, generatorSettings: settings };
+          const candidate = this.preserveParameterLocks(track, { ...track, generatorSettings: settings });
+          return partPatchesEqual(track.generatorSettings, candidate.generatorSettings) ? track : candidate;
         });
       }
       // Forced outline can erase intermediate per-track preparation changes.
@@ -818,31 +871,33 @@ export class ProjectService {
       if (changed) next = { ...next, tracks,
         trackRerollCounts: { ...next.trackRerollCounts, melody: count + 1 } };
     }
+    const deferVariations = composeKit || groups.length > 0;
     if (next.randomizeArrangementOnCompose) {
       // Plan after track preparation; orchestration and variations own independent streams.
       const random = new JavaRandom(BigInt(next.seed));
       if (next.arrangementManual) {
         next = arrangementCommands.randomizeArrangementPresence(next, undefined,
           this.sectionTypeSettings.chances(), () => random.nextDouble())!;
-        if (!composeKit && this.uiPreferences.generateArrangementVariations()) next = arrangementCommands.randomizeArrangementVariations(next,
+        if (!deferVariations && this.uiPreferences.generateArrangementVariations()) next = arrangementCommands.randomizeArrangementVariations(next,
           BigInt(next.seed), undefined, next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, this.uiPreferences.variationRerolls())!;
       } else next = arrangementCommands.randomizeArrangement(next, this.sectionTypeSettings.chances(), BigInt(next.seed),
-        !composeKit && this.uiPreferences.generateArrangementVariations(), this.uiPreferences.variationRerolls());
+        !deferVariations && this.uiPreferences.generateArrangementVariations(), this.uiPreferences.variationRerolls());
       next = arrangementCommands.randomizeArrangementBeatDuration(next, BigInt(next.seed));
     }
     if (composeKit) {
       const candidate = this.buildRoleReroll(next, 'drums');
       if (!candidate) return 'invalid';
       next = candidate;
-      if (next.randomizeArrangementOnCompose && this.uiPreferences.generateArrangementVariations()) {
-        next = arrangementCommands.randomizeArrangementVariations(next, BigInt(next.seed), undefined,
-          next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, this.uiPreferences.variationRerolls())!;
-      }
     }
-    next = { ...next, tracks: next.tracks.map(track => {
-      const source = current.tracks.find(source => source.id === track.id);
-      return source ? this.preserveParameterLocks(source, track) : track;
-    }) };
+    if (groups.length) {
+      const candidate = this.buildAccompanimentRerolls(next, groups);
+      if (!candidate) return 'invalid';
+      next = candidate;
+    }
+    if (deferVariations && next.randomizeArrangementOnCompose && this.uiPreferences.generateArrangementVariations()) {
+      next = arrangementCommands.randomizeArrangementVariations(next, BigInt(next.seed), undefined,
+        next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, this.uiPreferences.variationRerolls())!;
+    }
     if (next === current) return 'unchanged';
     // Rendering also asks for the global phrase (note counts) and for section
     // layouts/dependencies. Resolve both before publishing any candidate state.

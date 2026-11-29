@@ -2,3 +2,4 @@
 require('./parts/generation-policy.cjs');
 require('./parts/generation-parity.cjs');
 require('./parts/drum-kit-rerolls.cjs');
+require('./parts/accompaniment-rerolls.cjs');

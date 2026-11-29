@@ -230,6 +230,18 @@ export function partPatchesEqual(left: PartSettingsPatch | undefined, right: Par
     && Object.entries(leftValues ?? {}).every(([key, value]) => partValuesEqual(value, rightValues?.[key]));
 }
 
+/** An omitted locked value must continue using the existing default. */
+export function preserveLockedPartSettings<T extends PartSettingsPatch>(original: T, candidate: T, locks?: readonly string[]): T {
+  if (!locks?.length) return candidate;
+  const source = original as Record<string, unknown>;
+  const settings: Record<string, unknown> = { ...candidate };
+  for (const key of locks) {
+    if (source[key] === undefined) delete settings[key];
+    else settings[key] = source[key];
+  }
+  return settings as T;
+}
+
 /** Array-valued settings belong to their copied track/snapshot, including melody target lists. */
 export function copyPartSettings<T extends PartSettingsPatch>(settings: T): T {
   return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key,

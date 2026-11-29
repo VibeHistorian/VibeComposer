@@ -45,6 +45,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
       if (sessionStorage.getItem('ui-preferences-reloaded')) {
         ensure(JSON.parse(storedSetting(key)).scoreNoteShape==='instrument-log','note shape restored after reload');
         ensure(JSON.parse(storedSetting(key)).drumRerollMode==='legacy','Legacy drum reroll restored after reload');
+        ensure(JSON.parse(storedSetting(key)).accompanimentFitting===false,'Accompaniment Fitting restored after reload');
         ensure(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).trackGenerationPolicies.drums.rerollStyle==='dnb',
           'Kit style restored with project after reload');
         ensure(button('Harmony On Compose').getAttribute('aria-pressed')==='false','harmony Compose toggle restored after reload');
@@ -660,6 +661,11 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await wait(()=>pan.getAttribute('aria-pressed')===pressed,'pan readout toggles back');
         button('Settings').click();
         const rerollMode = await wait(()=>document.querySelector('vc-select[aria-label="Drum reroll mode"]'),'Drum reroll combobox');
+        const fitting = button('Accompaniment Fitting');
+        ensure(fitting?.getAttribute('aria-pressed')==='true','Accompaniment Fitting defaults on in Behavior General');
+        fitting.click();
+        await wait(()=>JSON.parse(storedSetting(key)).accompanimentFitting===false && fitting.getAttribute('aria-pressed')==='false',
+          'Accompaniment Fitting switched off and saved');
         ensure(rerollMode.getAttribute('value')==='kit','Kit defaults on');
         ensure(JSON.stringify((await selectOptions(rerollMode)).map(option=>option.value))===JSON.stringify(['kit','legacy']),'Drum reroll modes');
         await changeControl(rerollMode,'legacy');

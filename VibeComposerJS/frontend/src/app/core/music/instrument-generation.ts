@@ -25,6 +25,14 @@ export const DEFAULT_INSTRUMENT_POLICIES: Readonly<Record<ArrangedPart, Instrume
   arpeggio: { randomize: true, pool: 'PLUCK', sameInstrument: false },
   drums: { randomize: true, pool: 'DRUM' },
 };
+
+/** Pool identity disambiguates programs that can serve as either plucks or sustained sounds. */
+export function chordInstrumentArticulation(program: number, pool: CompositionTrack['instrumentPool']): 'pluck' | 'pad' | 'other' {
+  if (pool !== undefined && pool !== 'ALL') return pool === 'PLUCK' ? 'pluck' : pool === 'LONG_PAD' ? 'pad' : 'other';
+  if ([1, 3, 5, 8, 10, 11, 12, 13, 15, 25, 27, 33, 34, 35, 36, 45, 46, 88].includes(program)) return 'pluck';
+  return program >= 89 && program <= 95 ? 'pad' : 'other';
+}
+
 export function instrumentPoolOptions(role: ArrangedPart): readonly InstrumentPool[] {
   return role === 'drums' ? ['DRUM', 'DRUM_FULL', 'DRUM_ACOUSTIC', 'DRUM_HAND'] : [...(role === 'chords' ? ['AUTO' as const] : []),
     'ALL', 'MELODY', 'BASS', 'CHORD', 'PLUCK', 'LONG_PAD'];
