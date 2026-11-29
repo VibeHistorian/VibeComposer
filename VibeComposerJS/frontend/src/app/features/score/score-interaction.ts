@@ -1,6 +1,7 @@
 import { dragPhraseNotes, scalePhraseNotes, scalePhraseVelocities, snapMidiToScale, type PhraseDragMode } from '../../core/music/phrase-edit';
 import type { PhraseNote } from '../../core/music/phrase-note';
 import type { ScorePoint, ScoreTimeGeometry } from './score-geometry';
+import { includeNoteBounds } from '../../core/music/phrase-bounds';
 
 /** The renderer reads this snapshot; only pointer handlers own gesture state and edits. */
 export interface ScoreInteractionPreview {
@@ -44,17 +45,20 @@ export function previewScoreDrag(drag: ScoreDrag, delta: ScorePoint, context: Sc
     return scalePhraseVelocities(drag.originals, drag.note, drag.velocityAnchor, -Math.round(delta.y));
   }
   const rawDelta = delta.x / (context.time.width * context.time.horizontalScale) * context.time.totalBeats;
+  const bounds = drag.duplicate ? context : includeNoteBounds(context, drag.originals);
   if (drag.timeScale) {
     const { anchor, edge } = drag.timeScale;
     const target = edge + rawDelta;
     return scalePhraseNotes(drag.originals, anchor, edge, context.snapSelectionEdge?.(target) ?? target,
-      context.startBeat, context.endBeat);
+      bounds.startBeat, bounds.endBeat);
   }
   const grid = context.shiftKey ? 0 : context.snapBeats;
   const anchor = drag.mode === 'duration' ? drag.note.durationBeats : drag.note.startBeat;
   const beatDelta = grid ? Math.round((anchor + rawDelta) / grid) * grid - anchor : rawDelta;
   const pitchDelta = drag.lockPitch || ((context.retainPitch ?? context.shiftKey) && drag.mode === 'move') ? 0 : -Math.round(delta.y / context.laneHeight);
-  let preview = dragPhraseNotes(drag.originals, drag.mode, beatDelta, pitchDelta, -Math.round(delta.y), context.startBeat, context.endBeat);
+  let preview = dragPhraseNotes(drag.originals, drag.mode, beatDelta, pitchDelta, -Math.round(delta.y), bounds.startBeat, bounds.endBeat);
+  if (drag.duplicate && preview.some(note => note.startBeat < bounds.startBeat || note.startBeat >= bounds.endBeat
+    || note.durationBeats > bounds.endBeat - note.startBeat)) return [];
   if ((drag.mode === 'pitch' || drag.mode === 'move') && pitchDelta !== 0 && !drag.lockPitch) {
     preview = preview.map(note => ({ ...note, midi: snapMidiToScale(note.midi, context.scalePitchClasses) }));
   }

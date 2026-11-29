@@ -1,5 +1,6 @@
 import type { PhraseNote } from './phrase-note';
 import type { CompositionTrack } from '../project/track.model';
+import { includeNoteBounds } from './phrase-bounds';
 
 /** A section-relative replacement window. Margins are explicitly owned pickups/tails,
  * independent of body notes that may fall outside a shorter destination section. */
@@ -21,12 +22,17 @@ export function applyPhraseRangeEdits(source: readonly PhraseNote[], edits: read
   sectionEnd: number, bounds = { startBeat: -4, endBeat: sectionEnd + 4 },
   transform: (note: PhraseNote) => readonly PhraseNote[] = note => [note]): PhraseNote[] {
   let notes = [...source];
+  // A replacement can reach an existing pickup or tail that falls outside the current measure allowance.
+  const overflow = source.filter(note => note.startBeat < bounds.startBeat || note.startBeat >= bounds.endBeat);
+  const marginBounds = includeNoteBounds(bounds, overflow);
+  const canReplaceOverflow = (note: PhraseNote, beat: number) => overflow.some(original =>
+    original.startBeat === beat || original.id === note.id);
   const replacements = new Set<PhraseNote>();
   const insert = (note: PhraseNote) => { replacements.add(note); notes.push(note); };
   for (const edit of edits ?? []) {
     const bodyEnd = Math.min(edit.endBeat, sectionEnd);
-    const pickupStart = Math.max(-(edit.pickupBeats ?? 0), bounds.startBeat);
-    const tailEnd = Math.min(sectionEnd + (edit.tailBeats ?? 0), bounds.endBeat);
+    const pickupStart = Math.max(-(edit.pickupBeats ?? 0), marginBounds.startBeat);
+    const tailEnd = Math.min(sectionEnd + (edit.tailBeats ?? 0), marginBounds.endBeat);
     const replaced = (beat: number) => beat >= edit.startBeat && beat < bodyEnd
       || edit.pickupBeats !== undefined && beat >= pickupStart && beat < 0
       || edit.tailBeats !== undefined && beat >= sectionEnd && beat < tailEnd;
@@ -34,10 +40,13 @@ export function applyPhraseRangeEdits(source: readonly PhraseNote[], edits: read
     for (const note of edit.notes) {
       const beat = note.startBeat;
       if (beat >= edit.startBeat && beat < bodyEnd
-        || edit.pickupBeats !== undefined && beat >= pickupStart && beat < 0) insert({ ...note });
+        || edit.pickupBeats !== undefined && beat >= pickupStart && beat < 0
+        && (beat >= bounds.startBeat || canReplaceOverflow(note, beat))) insert({ ...note });
       else if (edit.tailBeats !== undefined && beat >= edit.endBeat) {
         const startBeat = sectionEnd + beat - edit.endBeat;
-        if (startBeat < tailEnd) insert({ ...note, startBeat });
+        if (startBeat < tailEnd && (startBeat < bounds.endBeat || canReplaceOverflow(note, startBeat))) {
+          insert({ ...note, startBeat });
+        }
       }
     }
   }

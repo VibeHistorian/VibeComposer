@@ -10,8 +10,17 @@ export function sectionPhraseBounds(project: CompositionProject, section: Arrang
     + durations[(section.measures - 1) % durations.length] };
 }
 
+export function includeNoteBounds(bounds: { startBeat: number; endBeat: number },
+  notes: readonly PhraseNote[]): { startBeat: number; endBeat: number } {
+  let { startBeat, endBeat } = bounds;
+  for (const note of notes) {
+    startBeat = Math.min(startBeat, note.startBeat);
+    endBeat = Math.max(endBeat, note.startBeat + note.durationBeats);
+  }
+  return { startBeat, endBeat };
+}
+
 /** Song coordinates stay anchored at bar 01, even when a pickup precedes it. */
 export function noteTimelineBounds(notes: readonly PhraseNote[], songEnd: number): { startBeat: number; endBeat: number } {
-  return notes.reduce((bounds, note) => ({ startBeat: Math.min(bounds.startBeat, note.startBeat),
-    endBeat: Math.max(bounds.endBeat, note.startBeat + note.durationBeats) }), { startBeat: 0, endBeat: songEnd });
+  return includeNoteBounds({ startBeat: 0, endBeat: songEnd }, notes);
 }

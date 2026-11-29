@@ -102,7 +102,6 @@ test('arrangement scrollbar layout settles after local edits, zoom, and resizing
     const dependencies = { '@angular/core': angular, '@angular/cdk/overlay': {},
       '../../shared/tooltip.directive': {},
       '../../shared/context-menu.component': { ContextMenuComponent: class ContextMenuComponent {} },
-      '../../core/music/phrase-range-edit': (() => { const module={exports:{}}; const exports=module.exports; ${rangeCode}; return module.exports; })(),
       '../../core/music/phrase-glides': (() => { const module={exports:{}}; const exports=module.exports; ${glideCode}; return module.exports; })(),
       '../../core/music/phrase-inputs': (() => { const module={exports:{}}; const exports=module.exports; ${phraseInputsCode}; return module.exports; })(),
       '../../core/ui/modifier-keys.service': { ModifierKeysService: class ModifierKeysService {} },
@@ -115,6 +114,11 @@ test('arrangement scrollbar layout settles after local edits, zoom, and resizing
       '../../core/music/phrase': { resolvedTrackPhrase: () => [] } };
     const module = { exports: {} }; const exports = module.exports;
     const require = name => dependencies[name];
+    dependencies['../../core/music/phrase-range-edit'] = (() => {
+      const module = { exports: {} }; const exports = module.exports;
+      const require = () => dependencies['../../core/music/phrase-bounds'];
+      ${rangeCode}; return module.exports;
+    })();
     dependencies['../../core/music/project-timeline'] = (() => {
       const module = { exports: {} }; const exports = module.exports;
       const require = name => dependencies['../../core/music/' + name.slice(2)];

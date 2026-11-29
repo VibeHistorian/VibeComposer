@@ -544,6 +544,23 @@ test('phrase drafts replace only their track and absolute window on start, seek,
   assert.equal(JSON.stringify({ ...project, tracks: project.tracks.slice(0, 1) }), saved, 'preview does not mutate the project');
 });
 
+test('an overflow draft replaces its own section notes without silencing overlapping sections', async () => {
+  const { playback, project } = fixture();
+  project.arrangement = [
+    { id: 'shortened', measures: 2, customDurations: [3], trackPresence: {} },
+    { id: 'next', measures: 2, trackPresence: {} },
+  ];
+  project.tracks[0].notes = [
+    { id: 'overflow', sectionId: 'shortened', midi: 48, startBeat: 10.5, durationBeats: 1.5, velocity: 100 },
+    { id: 'next-section', sectionId: 'next', midi: 50, startBeat: 10.5, durationBeats: 1, velocity: 100 },
+  ];
+  playback.setPhrasePreview(project, { startBeat: -3, endBeat: 9, trackIds: ['bass'], notes: [],
+    noteRange: { startBeat: -3, endBeat: 12, sectionId: 'shortened' } });
+  await playback.start(project);
+  assert.deepEqual(playback.notes.map(note => note.id), ['next-section']);
+  playback.stop();
+});
+
 test('playback includes pickups and post-end notes without shifting the song origin', async () => {
   const { playback, project, context, sources } = fixture();
   project.arrangement = [{ measures: 1, trackPresence: {} }];

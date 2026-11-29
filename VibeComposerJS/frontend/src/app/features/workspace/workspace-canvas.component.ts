@@ -509,7 +509,7 @@ export class WorkspaceCanvasComponent {
     this.collapsedGroups.set(new Set(ARRANGED_PARTS.filter(role => role !== selected)));
   });
   readonly scoreSectionFocus = computed<ScoreTimeFocus>(() => {
-    if (this.editing()) return this.scoreEditBounds();
+    if (this.editing()) return this.scoreDraftBounds();
     this.projects.projectActivation();
     this.workspaceUi.sectionFocusRevision();
     this.selectedSectionIds();
@@ -527,6 +527,12 @@ export class WorkspaceCanvasComponent {
       : { startBeat: -4, endBeat: this.editPhraseLength() + 4 });
     return { startBeat: this.editStartBeat() + bounds.startBeat, endBeat: this.editStartBeat() + bounds.endBeat };
   });
+  readonly scoreDraftBounds = computed(() => {
+    const bounds = this.editor()?.draftBounds();
+    if (!bounds) return this.scoreEditBounds();
+    const origin = this.editStartBeat();
+    return { startBeat: origin + bounds.startBeat, endBeat: origin + bounds.endBeat };
+  });
   private readonly glidePreview = computed<GlideReplacement | null>(() => {
     const editor = this.editing() ? this.editor() : undefined;
     if (!editor?.draftReady()) return null;
@@ -542,6 +548,7 @@ export class WorkspaceCanvasComponent {
     const editor = this.editing() ? this.editor() : undefined;
     return editor?.draftReady() ? {
       ...this.scoreEditBounds(),
+      noteRange: { ...this.scoreDraftBounds(), sectionId: this.editSectionId() ?? undefined },
       trackIds: editor.editedTrackIds(),
       notes: editor.notes().map(note => ({ ...note, startBeat: note.startBeat + this.editStartBeat() })),
       glides: this.glidePreview()?.glides ?? [],
@@ -555,7 +562,7 @@ export class WorkspaceCanvasComponent {
   readonly scoreTimelineBounds = computed(() => {
     const bounds = this.timeline().soundingBounds;
     if (!this.editing()) return bounds;
-    const edit = this.scoreEditBounds();
+    const edit = this.scoreDraftBounds();
     return { startBeat: Math.min(bounds.startBeat, edit.startBeat), endBeat: Math.max(bounds.endBeat, edit.endBeat) };
   });
   readonly scoreTimelineBeats = computed(() => this.scoreTimelineBounds().endBeat - this.scoreTimelineBounds().startBeat);
@@ -716,7 +723,7 @@ export class WorkspaceCanvasComponent {
     const editor = this.editor();
     if (!this.editing() || !editor || !this.preferences.scoreGhostNotes()) return [];
     const editedIds = new Set(editor.editedTracks().map(track => track.id));
-    const { startBeat: start, endBeat: end } = this.scoreEditBounds();
+    const { startBeat: start, endBeat: end } = this.scoreDraftBounds();
     return this.scoreNotes().filter(note => !editedIds.has(note.part)
       && note.startBeat < end && note.startBeat + note.durationBeats > start);
   });

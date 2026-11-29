@@ -365,6 +365,91 @@ test('section pickups and late notes survive editing, local apply, history, relo
   assert.ok(exported.some(note => note.midi === 52 && note.ticks / parsed.header.ppq === 11));
 });
 
+test('shortening a section keeps its existing pickups, sustains and late onsets editable', () => {
+  const { service, ui, load } = fixture();
+  const trackId = 'track-bass-1';
+  service.updateSection(0, { measures: 2 });
+  const sectionId = service.project().arrangement[0].id;
+  service.setSectionTrackPresence(0, trackId, true);
+  const notes = [
+    { id: 'pickup', midi: 48, startBeat: -4, durationBeats: 1, velocity: 90 },
+    { id: 'sustain', midi: 50, startBeat: 8.5, durationBeats: 2, velocity: 90 },
+    { id: 'late', midi: 52, startBeat: 10.5, durationBeats: 1.5, velocity: 90 },
+  ];
+  assert.equal(service.updateSectionTrackPhrase(sectionId, trackId, notes), true);
+  service.setSectionMusicalState(sectionId, { customDurations: [3] });
+  ui.selectedTrackId.set(trackId);
+  const Editor = load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent;
+  const editor = new Editor();
+  editor.sectionId.set(sectionId);
+  editor.initialNoteId.set('late');
+  editor.ngOnInit();
+
+  assert.deepEqual(editor.editBounds(), { startBeat: -3, endBeat: 9 });
+  assert.deepEqual(editor.draftBounds(), { startBeat: -4, endBeat: 12 });
+  const draft = () => editor.draftNotes().map(({ trackId, ...note }) => note);
+  assert.deepEqual(draft(), notes);
+  assert.equal(editor.selectedNote().id, 'late');
+
+  editor.addNoteAt({ midi: 54, startBeat: 9 });
+  editor.addNoteAt({ midi: 54, startBeat: -3.5 });
+  editor.replaceNotes([editor.selectedNote()], true);
+  editor.splitNotes({ id: 'late', beat: 11 });
+  assert.deepEqual(draft(), notes);
+  editor.addNoteAt({ midi: 54, startBeat: 8.75, durationBeats: 1 });
+  assert.equal(editor.selectedNote().durationBeats, .25);
+  editor.deleteSelected();
+
+  editor.selectNote('late');
+  editor.deleteSelected();
+  editor.undo();
+  assert.deepEqual(draft(), notes);
+  editor.redo();
+  editor.selectNote('sustain');
+  editor.updateSelected('durationBeats', { target: { value: '1.75' } });
+  editor.applyLocalChanges();
+  assert.equal(editor.applyError(), null);
+  assert.deepEqual(service.project().arrangement[0].trackPhrases[trackId],
+    [notes[0], { ...notes[1], durationBeats: 1.75 }]);
+  service.undo();
+  assert.deepEqual(service.project().arrangement[0].trackPhrases[trackId], notes);
+});
+
+test('global Apply can change and remove an existing overflow note from its track phrase', () => {
+  const { service, ui, phrase, load } = fixture();
+  const trackId = 'track-bass-1';
+  service.updateSection(0, { measures: 1 });
+  const sectionId = service.project().arrangement[0].id;
+  service.setSectionTrackPresence(0, trackId, true);
+  service.updateTrackPhrase(trackId, [{ id: 'late', midi: 48, startBeat: 7, durationBeats: 1, velocity: 90 }]);
+  service.setSectionMusicalState(sectionId, { customDurations: [3] });
+  ui.selectedTrackId.set(trackId);
+  const Editor = load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent;
+  const open = () => {
+    const editor = new Editor();
+    editor.sectionId.set(sectionId);
+    editor.initialNoteId.set('late');
+    editor.ngOnInit();
+    return editor;
+  };
+  const layout = () => {
+    const project = service.project();
+    return phrase.layOutTrackPhrase({ ...project, arrangement: [project.arrangement[0]] },
+      project.tracks.find(track => track.id === trackId));
+  };
+  const editor = open();
+  assert.equal(editor.selectedNote().startBeat, 7);
+  editor.updateSelected('velocity', { target: { value: '110' } });
+  editor.applyChanges();
+  assert.equal(editor.applyError(), null);
+  assert.equal(layout()[0].velocity, 110);
+  const reopened = open();
+  reopened.deleteSelected();
+  reopened.applyChanges();
+  assert.equal(reopened.applyError(), null);
+  assert.deepEqual(layout(), []);
+});
+
 test('section allowance follows the first and last custom measure durations', () => {
   const { service, ui, load } = fixture();
   service.updateSection(0, { measures: 2 });

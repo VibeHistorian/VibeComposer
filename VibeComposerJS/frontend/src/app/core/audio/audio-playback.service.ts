@@ -35,6 +35,7 @@ export interface RecordingBackingSession { readonly ready: Promise<void>; beat()
 export interface PlaybackRange { readonly startBeat: number; readonly endBeat: number; }
 export interface PlaybackPhrasePreview extends PlaybackRange, GlideReplacement {
   readonly trackIds: readonly string[];
+  readonly noteRange?: PlaybackRange & { readonly sectionId?: string };
   /** Absolute song beats and sounding pitches, matching the editor canvas. */
   readonly notes: readonly (PhraseNote & { readonly trackId: string })[];
 }
@@ -670,12 +671,14 @@ export class AudioPlaybackService {
 
   private createSchedule(project: CompositionProject): ScheduledNote[] {
     const preview = this.phrasePreview;
+    const range = preview?.noteRange ?? preview;
     const timeline = resolveProjectTimeline(project);
     return project.tracks.flatMap((track) => {
       if (this.recordingBacking?.excluded.has(track.id)) return [];
       const notes = timeline.notesByTrack[track.id];
-      const audible = preview?.trackIds.includes(track.id)
-        ? [...notes.filter(note => note.startBeat < preview.startBeat || note.startBeat >= preview.endBeat),
+      const audible = range && preview?.trackIds.includes(track.id)
+        ? [...notes.filter(note => note.startBeat < range.startBeat || note.startBeat >= range.endBeat
+          || preview.noteRange?.sectionId !== undefined && note.sectionId !== preview.noteRange.sectionId),
           ...preview.notes.filter(note => note.trackId === track.id)] : notes;
       const constrained = track.voiceMode && track.voiceMode !== 'poly' && !this.midi.selectedOutput();
       const planned = constrained ? planVoices(audible, track, this.recordingBacking

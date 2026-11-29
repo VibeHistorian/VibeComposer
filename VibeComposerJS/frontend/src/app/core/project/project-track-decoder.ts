@@ -9,7 +9,7 @@ import { decodeMelody, decodeBass, decodeChords, decodeArpeggio, decodeDrums } f
 import { decodePhraseGlideEdits } from './project-glide-decoder';
 import { validTrackVoicing } from '../music/track-voicing';
 import { decodeTrackInstrumentTone } from '../audio/instrument-tone';
-import { MAX_PHRASE_NOTES, MAX_PROJECT_TRACKS } from './project-limits';
+import { MAX_LOCAL_PHRASE_END_BEAT, MAX_PHRASE_NOTES, MAX_PROJECT_TRACKS } from './project-limits';
 
 export function decodeTracks(value: unknown): CompositionTrack[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_PROJECT_TRACKS) return undefined;
@@ -141,8 +141,9 @@ export function isPhraseRangeEdits(value: unknown): value is readonly PhraseRang
     if (!Number.isFinite(edit.startBeat) || !Number.isFinite(edit.endBeat)
       || edit.startBeat < 0 || edit.endBeat <= edit.startBeat || edit.endBeat > 2048
       || edit.pickupBeats !== undefined && (edit.startBeat !== 0 || !Number.isFinite(edit.pickupBeats) || edit.pickupBeats <= 0 || edit.pickupBeats > 64)
-      || edit.tailBeats !== undefined && (!Number.isFinite(edit.tailBeats) || edit.tailBeats <= 0 || edit.tailBeats > 64)
-      || !isPhrase(edit.notes, 2112, -(edit.pickupBeats ?? 0))) return false;
+      || edit.tailBeats !== undefined && (!Number.isFinite(edit.tailBeats) || edit.tailBeats <= 0
+        || edit.endBeat + edit.tailBeats > MAX_LOCAL_PHRASE_END_BEAT)
+      || !isPhrase(edit.notes, MAX_LOCAL_PHRASE_END_BEAT, -(edit.pickupBeats ?? 0))) return false;
     count += edit.notes.length;
     return count <= MAX_PHRASE_NOTES && edit.notes.every(note => note.startBeat < edit.endBeat + (edit.tailBeats ?? 0)
       && (note.startBeat >= edit.startBeat || edit.pickupBeats !== undefined && note.startBeat < 0));

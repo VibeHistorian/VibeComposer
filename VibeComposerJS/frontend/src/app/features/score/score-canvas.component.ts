@@ -1086,7 +1086,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const rawBeat = scoreBeat(x, this.timeGeometry);
     const startBeat = grid ? Math.round(rawBeat / grid) * grid : rawBeat;
     const range = this.editBounds();
-    if (range && (startBeat < range.startBeat || startBeat >= range.endBeat)) return null;
+    if (range && (rawBeat < range.startBeat || rawBeat >= range.endBeat
+      || startBeat < range.startBeat || startBeat >= range.endBeat)) return null;
     const drum = y >= this.harmonicHeight && this.drumPitches.length > 0;
     const row = drum ? this.drumRows[Math.min(this.drumRows.length - 1,
       Math.floor((y - this.harmonicHeight) / this.drumHeight * this.drumRows.length))] : undefined;

@@ -95,7 +95,7 @@ test('phrase ghosts preserve crossing note durations from other tracks', () => {
     { id: 'outside', midi: 64, startBeat: 5, durationBeats: 1, velocity: 90 },
   ]);
   ui.selectedTrackId.set(bass.id);
-  workspace.editor = () => ({ editedTracks: () => [bass], editBounds: () => ({ startBeat: 0, endBeat: 2 }) });
+  workspace.editor = () => ({ editedTracks: () => [bass], draftBounds: () => ({ startBeat: 0, endBeat: 2 }) });
   assert.deepEqual(workspace.ghostNotes(), [], 'overview has no ghosts');
   workspace.editing.set(true);
   workspace.editStartBeat.set(1); workspace.editPhraseLength.set(2);

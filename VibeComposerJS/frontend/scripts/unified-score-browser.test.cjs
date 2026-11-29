@@ -1,4 +1,4 @@
-const { withMultiSectionProject } = require('./support/multi-section-project.cjs');
+const { multiSectionProject, withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const { clearWorkspace, readSetting } = require('./support/workspace-browser.cjs');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const assert=require('node:assert/strict');
@@ -864,6 +864,81 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   })()`);
   assert.deepEqual(scaledVelocities, [[0, 110], [4.125, 104], [13, 90], [13, 90]]);
  } finally {
+    await closeBrowser({ child, server, socket });
+  }
+});
+
+test('the piano roll fits a saved note beyond the shortened section margin and blocks placement there', { skip: !browser, timeout: 25000 }, async () => {
+  const root = requireProductionBuild();
+  const project = multiSectionProject();
+  const trackId = project.tracks.find(track => track.role === 'bass').id;
+  project.arrangement = [{ ...project.arrangement[0], customDurations: [3], measures: 2, trackPresence: { [trackId]: true },
+    trackPhrases: { [trackId]: [
+      { id: 'body', midi: 52, startBeat: 1, durationBeats: 1, velocity: 90 },
+      { id: 'overflow', midi: 52, startBeat: 10.5, durationBeats: 1.5, velocity: 90 },
+    ] } }];
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('</head>',
+    `<script>if (!sessionStorage.getItem('vibecomposer.project.v12')) sessionStorage.setItem('vibecomposer.project.v12', ${JSON.stringify(JSON.stringify(project))});</script></head>`);
+  const server = createBrowserServer({ root, html });
+  await listen(server);
+  const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/score-overflow-'));
+  const child = launchBrowser(browser, ['--headless', '--disable-gpu', '--window-size=1600,1100',
+    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port]);
+  let socket;
+  try {
+    const connection = await connectToPage(child);
+    socket = connection.socket;
+    const { command } = connection;
+    const evaluate = async expression => {
+      const result = await command('Runtime.evaluate', { expression: `(async () => {
+        const wait = async find => {
+          for (let i = 0; i < 160; i++) {
+            const result = find();
+            if (result) return result;
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          throw Error('Timed out waiting for phrase overflow workflow');
+        };
+        const point = beat => {
+          const section = document.querySelector('.score-ruler-section').getBoundingClientRect();
+          const pitch = document.querySelector('.pitch-key[data-midi="52"]').getBoundingClientRect();
+          return { x: section.left + section.width * beat / 6, y: pitch.top + pitch.height / 2 };
+        };
+        const apply = () => [...document.querySelectorAll('.score-display-header button')]
+          .find(button => button.textContent.trim() === 'Local Apply');
+        ${expression}
+      })()`, awaitPromise: true, returnByValue: true });
+      assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));
+      return result.result.value;
+    };
+    const click = async (point, modifiers = 0) => {
+      await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, modifiers, clickCount: 1 });
+      await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', modifiers, clickCount: 1 });
+    };
+    await click(await evaluate(`
+      await wait(() => document.querySelector('vc-score-canvas canvas') && document.querySelector('.pitch-key[data-midi="52"]'));
+      return point(11);
+    `));
+    const points = await evaluate(`
+      await wait(() => Number(document.querySelector('#note-start')?.value) === 11.5);
+      await wait(() => point(11.75).x < document.querySelector('vc-score-canvas canvas').getBoundingClientRect().right);
+      return { empty: point(9.75), tail: point(11.75) };
+    `);
+    await click(points.empty, 2);
+    assert.equal(await evaluate('return apply().disabled;'), true);
+    await click(points.tail);
+    const savedIds = await evaluate(`
+      await wait(() => Number(document.querySelector('#note-start')?.value) === 11.5);
+      document.querySelector('.remove-note').click();
+      (await wait(() => !apply().disabled && apply())).click();
+      const saved = await wait(() => {
+        const notes = JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).arrangement[0].trackPhrases[${JSON.stringify(trackId)}];
+        return notes.length === 1 && notes;
+      });
+      return saved.map(note => note.id);
+    `);
+    assert.deepEqual(savedIds, ['body']);
+  } finally {
     await closeBrowser({ child, server, socket });
   }
 });
