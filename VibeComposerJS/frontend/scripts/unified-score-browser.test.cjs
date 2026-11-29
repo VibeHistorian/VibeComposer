@@ -50,7 +50,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await wait(() => live.getAttribute('aria-pressed') === 'true');
     const track = document.querySelector('.track-group.bass .track-select');
     track.click();
-    const seed = await wait(() => document.querySelector('#part-inspector [data-control-key="patternSeed"] input'));
+    const seed = await wait(() => document.querySelector('.part-settings-panel [data-control-key="patternSeed"] input'));
     const value = seed.value === '8675309' ? '8675310' : '8675309';
     await settle();
     const fitted = viewport();
@@ -203,7 +203,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const rowsAfter=async button=>{button.click();await settle();return pitchRows();};
     role.click();await wait(()=>!document.querySelector('.drum-label'));
-    (await openScore()).click();
+    if (!(await openScore()).checked) throw Error('Highlight audible should default to on');
     if(shrink().checked)throw Error('Piano-roll shrinking should default to off');
     closeSettings();
     if(project()!==original)throw Error('Score preference changed mix');

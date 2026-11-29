@@ -1234,7 +1234,7 @@ test('bass join articulation resolves at all scopes, persists snapshots and expo
   const { PartSettingsEditorComponent } = load('features/part-settings/part-settings-editor.component.ts');
   const editor = new PartSettingsEditorComponent(); editor.scope.set({ kind: 'global-role', role: 'bass' }); setGeneratorSettings(service, 'bass', { rhythm: 'full' });
   assert.ok(editor.controls().some(control => control.key === 'patternJoinMode'));
-  editor.advanced.set(false); assert.equal(editor.controls().some(control => control.key === 'patternJoinMode'), false);
+  editor.advanced.set(false); assert.equal(editor.controls().some(control => control.key === 'patternJoinMode'), true);
   editor.advanced.set(true); setGeneratorSettings(service, 'bass', { rhythm: 'bass1' });
   assert.equal(editor.controls().some(control => control.key === 'patternJoinMode'), false);
 });
@@ -2564,15 +2564,16 @@ test('quick access and inspector partition musical controls across roles and rhy
       assert.deepEqual([...quickKeys, ...inspectorKeys].sort(), complete.controls().map(control => control.key).sort());
       for (const key of ['noteLengthMultiplier', 'noteLengthPercent', 'exceptionChance', 'offset']) {
         const inQuick = (role === 'bass' && key === 'noteLengthMultiplier')
-          || (role === 'chords' && key === 'noteLengthPercent');
+          || (role === 'chords' && key === 'noteLengthPercent') || (role === 'bass' && key === 'offset')
+          || ((role === 'arpeggio' || role === 'drums') && key === 'exceptionChance');
         assert.equal(quickKeys.includes(key), inQuick, `${role} ${key} quick placement`);
         if (settings.PART_CONTROLS[role].some(control => control.key === key)) {
           assert.equal(inspectorKeys.includes(key), !inQuick, `${role} ${key} inspector placement`);
         }
       }
       assert.equal(quick.controlGroups()[0].id, 'rhythm');
-      assert.equal(quick.seedControl(), undefined);
-      assert.equal(inspector.seedControl().key, 'patternSeed');
+      assert.equal(quick.seedControl().key, 'patternSeed');
+      assert.equal(inspector.seedControl(), undefined);
       assert.equal(inspector.controlGroups().some(group => group.controls.some(control => control.key === 'patternSeed')), false);
     }
   }

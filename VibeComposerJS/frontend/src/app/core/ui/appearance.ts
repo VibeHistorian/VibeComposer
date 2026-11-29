@@ -48,7 +48,7 @@ export const COLOR_ADJUSTMENT_SCOPE_OPTIONS = [
 ] as const;
 export type ColorAdjustmentScope = typeof COLOR_ADJUSTMENT_SCOPE_OPTIONS[number]['value'];
 type ColorAdjustmentScopes = Readonly<Record<ColorAdjustment, ColorAdjustmentScope>>;
-export const DEFAULT_COLOR_ADJUSTMENT_SCOPES: ColorAdjustmentScopes = { brightness: 'all', hueShift: 'app', saturation: 'all' };
+export const DEFAULT_COLOR_ADJUSTMENT_SCOPES: ColorAdjustmentScopes = { brightness: 'all', hueShift: 'all', saturation: 'all' };
 
 export interface AppearancePreferences {
   readonly arrangementCellBrightness: number;
@@ -82,7 +82,7 @@ export function defaultAppearance(): AppearancePreferences {
     themeColors: { ...DEFAULT_THEME_COLORS },
     uiColors: { ...DEFAULT_UI_COLORS },
     fonts: { ui: FONT_CHOICES[0].value, heading: FONT_CHOICES[0].value, mono: FONT_CHOICES[1].value },
-    roleColors: { melody: '#d44040', chords: '#28b82b', arpeggio: '#ed55bf', bass: '#8ca9ba', drums: '#e4b74e' },
+    roleColors: { melody: '#d200fb', chords: '#43e043', arpeggio: '#fe7301', bass: '#00c2ff', drums: '#ffc600' },
   };
 }
 

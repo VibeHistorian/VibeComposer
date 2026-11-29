@@ -472,14 +472,14 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       await wait(() => !document.querySelector('.placement-target'), 'quick customization saved');
       document.querySelector('.track-group.chords .group-select').click();
       await wait(() => document.querySelector('#part-inspector [data-control-role="chords"]'), 'chord inspector');
-      const join = await wait(() => document.querySelector('#part-inspector [aria-label="JOIN"]'), 'chord join');
+      const join = await wait(() => document.querySelector('.part-settings-panel [aria-label="JOIN"]'), 'chord join');
       await change(join, 'EXPAND');
       await wait(() => join.getAttribute('value') === 'EXPAND', 'chord join selection');
       const strum = await wait(() => document.querySelector('.part-settings-panel [aria-label="Strum"]'), 'chord strum');
       await change(strum, '333');
       await change(document.querySelector('.part-settings-panel [aria-label="STRUM↗"]'), 'ARP_D');
-      await change(document.querySelector('#part-inspector [aria-label="Transition chance"]'), '100');
-      await change(document.querySelector('#part-inspector [aria-label="Transition split"]'), '750');
+      await change(document.querySelector('.part-settings-panel [aria-label="Transition chance"]'), '100');
+      await change(document.querySelector('.part-settings-panel [aria-label="Transition split"]'), '750');
       await change(document.querySelector('.part-settings-panel [aria-label="Strum pause"]'), '20');
       await wait(() => {
         const settings = read().tracks.find(track => track.role === 'chords').generatorSettings;
@@ -593,7 +593,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       const extended = [ ['Split long', 'splitChance', 60],
         ['Start note', 'startNoteChance', 0] ];
       for (const [label, , value] of extended) {
-        await change(await wait(() => document.querySelector('#part-inspector [aria-label="' + label + '"]'), label), String(value));
+        await change(await wait(() => document.querySelector('vc-part-settings-editor [aria-label="' + label + '"]'), label), String(value));
       }
       result.melodyExtended = await wait(() => read().tracks.filter(track => track.role === 'melody').every(track =>
         extended.every(([, key, value]) => track.generatorSettings[key] === value)), 'saved group Melody controls');
@@ -884,9 +884,12 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       await wait(() => harmony.querySelector('[aria-label="Flatten voicing"]').value === '37','flatten redo rendered');
       await change(harmony.querySelector('[aria-label="Flatten voicing"]'),'100');
       await wait(() => read().harmonySettings?.flattenVoicingChance === 100,'flatten reset');
+      await wait(() => read().harmonySettings?.progressiveVoicing,'factory progressive voicing');
       harmony.querySelector('[aria-label="Flatten large chords"]').click();
       harmony.querySelector('[aria-label="Progressive voicing"]').click();
-      await wait(() => read().harmonySettings?.flattenLargeChords && read().harmonySettings?.progressiveVoicing,'global voicing toggles');
+      await wait(() => read().harmonySettings?.flattenLargeChords && !read().harmonySettings?.progressiveVoicing,'global voicing toggles');
+      harmony.querySelector('[aria-label="Progressive voicing"]').click();
+      await wait(() => read().harmonySettings?.progressiveVoicing,'progressive voicing restored');
       harmony.querySelector('[aria-label="Close project settings"]').click();
       const canvas = document.querySelector('.arrangement-panel canvas[tabindex]');
       canvas.focus();
@@ -1076,8 +1079,8 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       star.click(); eye.click(); manual.click();
       await wait(()=>read().randomizeArrangementOnCompose && read().arrangementPreview && star.getAttribute('aria-pressed')==='true' && eye.getAttribute('aria-pressed')==='true');
       const before=JSON.stringify(read().arrangement);
-      const structure=project=>JSON.stringify(project.arrangement.map(({trackPresence,...section})=>{
-        // Compose may choose a shared beat multiplier while manual mode keeps structure.
+      const structure=project=>JSON.stringify(project.arrangement.map(({trackPresence,variations,...section})=>{
+        // Compose can change presence, variations and shared beat timing while keeping the manual structure.
         const {beatDurationMultiplier,...context}=section.context??{};
         return {...section,context:Object.keys(context).length?context:undefined};
       }));

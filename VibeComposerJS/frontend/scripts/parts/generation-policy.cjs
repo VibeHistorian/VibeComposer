@@ -317,7 +317,8 @@ test('instrument dropdown pool filtering follows policy and preserves the curren
   const { INSTRUMENT_POOLS } = load('core/music/instrument-generation.ts');
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const preferences = workspace.preferences;
-  assert.equal(preferences.limitInstrumentsToPool(), false);
+  assert.equal(preferences.limitInstrumentsToPool(), true);
+  preferences.toggleLimitInstrumentsToPool();
   const track = service.project().tracks.find(track => track.role === 'bass');
   service.updateTrack(track.id, { mix: { program: 127 } });
   assert.equal(workspace.trackInstrumentOptions()[track.id].length, 128);

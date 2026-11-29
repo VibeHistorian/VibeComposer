@@ -167,6 +167,8 @@ test('score brightness adjustments round-trip and independently affect rows and 
   const base = themeColorTokens(original.themeColors);
   const rows = themeColorTokens(original.themeColors, 40, 0);
   const grid = themeColorTokens(original.themeColors, 0, -40);
+  assert.equal(original.scoreGridBrightness, 0);
+  assert.equal(base['--grid-beat'], '#2e3947');
   assert.ok(luminance(rows['--score-row-even']) > luminance(base['--score-row-even']));
   assert.equal(rows['--grid-beat'], base['--grid-beat']);
   assert.ok(luminance(grid['--grid-beat']) < luminance(base['--grid-beat']));

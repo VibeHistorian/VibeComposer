@@ -381,7 +381,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         button('Random dark mode').click();
         const randomized = await wait(()=>{
           const appearance = JSON.parse(storedSetting(key)).appearance;
-          return appearance.themeColors.background !== '#080e16' && appearance;
+          return appearance.themeColors.background !== '#161919' && appearance;
         },'random palette saved');
         const brightness = color => [1,3,5].reduce((sum,offset)=>sum+parseInt(color.slice(offset,offset+2),16),0)/3;
         ensure(brightness(randomized.themeColors.background)<80,'dark button produces dark background');
@@ -397,7 +397,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await wait(()=>brightness(JSON.parse(storedSetting(key)).appearance.themeColors.background)>220,'light button produces light background');
         ensure(sessionStorage.getItem('vibecomposer.project.v12')===projectBeforeRandomize,'randomizer preserves musical project');
         button('Reset appearance to defaults').click();
-        await wait(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent-primary').trim()==='#32d7f4','reset randomized palette');
+        await wait(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent-primary').trim()==='#3ee3fa','reset randomized palette');
         button('Appearance Score').click();
         const noteShape = await wait(()=>document.querySelector('vc-select[aria-label="Note shape"]'),'note shape combobox');
         ensure(JSON.stringify((await selectOptions(noteShape)).map(option=>option.value))===JSON.stringify(['classic','triangle','instrument','instrument-log']),'note shape choices');
@@ -434,8 +434,9 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await wait(()=>JSON.parse(storedSetting(key)).restartPlaybackOnCompose===false,'restart preference persisted');
         const poolToggle=button('Limit instrument options to selected pool');
         const bassInstrument=()=>document.querySelector('.track-group.bass vc-menu-select.track-instrument');
-        ensure(poolToggle?.getAttribute('aria-pressed')==='false','instrument pool filtering defaults off');
-        ensure((await selectOptions(bassInstrument())).length===128,'all GM instruments available by default');
+        ensure(poolToggle?.getAttribute('aria-pressed')==='true','instrument pool filtering defaults on');
+        poolToggle.click();
+        await wait(async()=>(await selectOptions(bassInstrument())).length===128,'all GM instruments available when filtering is off');
         const selectedProgram=bassInstrument().getAttribute("value");
         const projectBeforePoolToggle=sessionStorage.getItem('vibecomposer.project.v12');
         poolToggle.click();
@@ -463,10 +464,10 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         const textInput=dialog.querySelector('[aria-label="Text theme color"]');
         surfaceInput.value='#ffffff'; surfaceInput.dispatchEvent(new Event('input',{bubbles:true}));
         textInput.value='#000000'; textInput.dispatchEvent(new Event('input',{bubbles:true}));
-        await wait(()=>style().getPropertyValue('--role-bass-header').trim()==='#cbd8e0','role header follows light surface');
-        ensure(getComputedStyle(document.querySelector('.track-group.bass .group-heading')).backgroundColor==='rgb(203, 216, 224)','light role header rendered');
+        await wait(()=>style().getPropertyValue('--role-bass-header').trim()==='#8ce4ff','role header follows light surface');
+        ensure(getComputedStyle(document.querySelector('.track-group.bass .group-heading')).backgroundColor==='rgb(140, 228, 255)','light role header rendered');
         ensure(style().getPropertyValue('--role-bass-cell-surface')===originalCellSurface,'arrangement cell retains its background blend when surface changes');
-        ensure(style().getPropertyValue('--role-bass-text').trim()==='#1f2529','role text follows dark theme text');
+        ensure(style().getPropertyValue('--role-bass-text').trim()==='#002b38','role text follows dark theme text');
         button('Reset appearance to defaults').click();
         await wait(()=>style().getPropertyValue('--surface-base')===originalSurface,'restore dark surface');
         const changeAdjustment=async(label,value)=>{
@@ -474,7 +475,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
           ensure(knob && knob.min==='-50' && knob.max==='50','adjustment knob range');
           await changeControl(knob, String(value));
         };
-        for (const [label,defaultScope] of [['Brightness','all'],['Hue shift','app'],['Saturation','all']]) {
+        for (const [label,defaultScope] of [['Brightness','all'],['Hue shift','all'],['Saturation','all']]) {
           const scope=scopeControl(label);
           ensure(scope?.getAttribute('role')==='combobox' && scope.getAttribute('value')===defaultScope,label+' scope default');
           const knob=scope.parentElement.querySelector('vc-compact-knob');
@@ -503,39 +504,40 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await changeControl(scopeControl('Brightness'), 'all');
         await changeControl(master, '100');
         await changeAdjustment('Brightness',50);
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#4bffff','brightness scales and clamps');
-        ensure(style().getPropertyValue('--role-melody').trim()==='#ff6060','brightness adjusts role colors');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#5dffff','brightness scales and clamps');
+        ensure(style().getPropertyValue('--role-melody').trim()==='#ff00ff','brightness adjusts role colors');
         await changeAdjustment('Brightness',0);
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#32d7f4','brightness returns to original');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#3ee3fa','brightness returns to original');
+        await changeControl(scopeControl('Hue shift'), 'app');
         await changeAdjustment('Hue shift',50);
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()!=='#32d7f4','hue shifts main theme');
-        ensure(style().getPropertyValue('--role-melody').trim()==='#d44040','default hue shift excludes role colors');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()!=='#3ee3fa','hue shifts main theme');
+        ensure(style().getPropertyValue('--role-melody').trim()==='#d200fb','App hue shift excludes role colors');
         await changeControl(scopeControl('Hue shift'), 'all');
-        await wait(()=>style().getPropertyValue('--role-melody').trim()==='#40d4d4','All shifts role hues too');
+        await wait(()=>style().getPropertyValue('--role-melody').trim()==='#29fb00','All shifts role hues too');
         await changeControl(scopeControl('Hue shift'), 'role');
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#32d7f4','Role scope restores main theme hue');
-        ensure(style().getPropertyValue('--role-melody').trim()==='#40d4d4','Role scope retains shifted role hue');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#3ee3fa','Role scope restores main theme hue');
+        ensure(style().getPropertyValue('--role-melody').trim()==='#29fb00','Role scope retains shifted role hue');
         await changeControl(scopeControl('Brightness'), 'app');
         await changeAdjustment('Brightness',50);
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#4bffff','App brightness adjusts the main theme');
-        ensure(style().getPropertyValue('--role-melody').trim()==='#40d4d4','App brightness excludes role colors');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#5dffff','App brightness adjusts the main theme');
+        ensure(style().getPropertyValue('--role-melody').trim()==='#29fb00','App brightness excludes role colors');
         await changeAdjustment('Saturation',-50);
-        await wait(()=>style().getPropertyValue('--role-melody').trim()==='#8ad4d4','saturation combines with scoped role hue');
+        await wait(()=>style().getPropertyValue('--role-melody').trim()==='#92fb7e','saturation combines with scoped role hue');
         await wait(()=>JSON.parse(storedSetting(key)).appearance.colorAdjustments.saturation===-50,'adjustment persisted');
-        ensure(JSON.parse(storedSetting(key)).appearance.roleColors.melody==='#d44040','chosen color retained');
+        ensure(JSON.parse(storedSetting(key)).appearance.roleColors.melody==='#d200fb','chosen color retained');
         const adjustedAccent=style().getPropertyValue('--accent-primary').trim();
         const adjustedCompose=getComputedStyle(compose).backgroundColor;
         button('Apply to Base Colors').click();
-        const applied=await wait(()=>{ const appearance=JSON.parse(storedSetting(key)).appearance; return appearance.roleColors.melody==='#8ad4d4' && appearance; },'adjusted colors saved');
-        ensure(applied.themeColors.accent===adjustedAccent && applied.roleColors.melody==='#8ad4d4','apply saves the scoped preview');
+        const applied=await wait(()=>{ const appearance=JSON.parse(storedSetting(key)).appearance; return appearance.roleColors.melody==='#92fb7e' && appearance; },'adjusted colors saved');
+        ensure(applied.themeColors.accent===adjustedAccent && applied.roleColors.melody==='#92fb7e','apply saves the scoped preview');
         ensure(style().getPropertyValue('--accent-primary').trim()===adjustedAccent &&
-          style().getPropertyValue('--role-melody').trim()==='#8ad4d4','apply preserves visible colors');
+          style().getPropertyValue('--role-melody').trim()==='#92fb7e','apply preserves visible colors');
         ensure(getComputedStyle(compose).backgroundColor===adjustedCompose,'apply preserves the Compose color');
         ensure(Object.values(applied.colorAdjustments).every(value=>value===0),'apply neutralizes the knobs');
         ensure(applied.colorAdjustmentScopes.brightness==='app' && applied.colorAdjustmentScopes.hueShift==='role' &&
           applied.colorAdjustmentScopes.saturation==='all','apply retains independent scopes');
         button('Reset appearance to defaults').click();
-        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#32d7f4','reset applied palette');
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#3ee3fa','reset applied palette');
         await changeControl(scopeControl('Brightness'), 'app');
         await changeControl(scopeControl('Hue shift'), 'role');
         for (const [label,value] of [['Background','#100818'],['Surface','#281838'],['App Heading','#382848'],['Inspector background','#211831'],['Transport dock','#123456'],['Role groups background','#504060'],['Text','#e8dfef'],['Border','#78618a'],['Accent','#dd88ee']]) {
@@ -615,9 +617,9 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await wait(()=>footer.textContent.includes('Invalid UI preferences'),'invalid main theme rejected');
         ensure(storedSetting(key)===imported,'invalid main theme import atomic');
         button('Reset appearance to defaults').click();
-        await wait(()=>style().getPropertyValue('--role-bass').trim()==='#8ca9ba','reset appearance');
-        ensure(style().getPropertyValue('--accent-primary').trim()==='#32d7f4','main theme reset');
-        await wait(()=>scopeControl('Hue shift').getAttribute('value')==='app','reset restores App hue scope');
+        await wait(()=>style().getPropertyValue('--role-bass').trim()==='#00c2ff','reset appearance');
+        ensure(style().getPropertyValue('--accent-primary').trim()==='#3ee3fa','main theme reset');
+        await wait(()=>scopeControl('Hue shift').getAttribute('value')==='all','reset restores All hue scope');
         await upload(json);
         await wait(()=>style().getPropertyValue('--role-bass').trim()==='#8855cc','import reapplies appearance');
         ensure(sessionStorage.getItem('vibecomposer.project.v12')===before,'UI import changed musical project');

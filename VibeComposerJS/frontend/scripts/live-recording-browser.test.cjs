@@ -28,6 +28,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   (await wait(()=>document.querySelector('.track-group.bass .track-select'),'bass track')).click();
   (await wait(()=>[...document.querySelectorAll('#part-inspector button')].find(b=>b.textContent.trim().startsWith('Edit notes')),'edit')).click();
   await wait(()=>document.querySelector('#phrase-grid'),'phrase');
+  await changeControl(await wait(()=>document.querySelector('[aria-label="Recording mode"]'),'recording mode'),'count-in');
   await wait(()=>document.querySelector('.keyboard-label'),'keyboard labels while idle');
   button('Record live').focus();
   press('keydown','KeyQ','q');

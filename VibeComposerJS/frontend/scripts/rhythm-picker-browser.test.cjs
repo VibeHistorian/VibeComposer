@@ -71,6 +71,10 @@ test('production Angular controls initialize selects from settings and support r
         compactButton.click(); await waitFor(() => compactButton.checked, 'compact on');
         document.querySelector('[aria-label="Close settings"]').click();
         await waitFor(() => !document.querySelector('vc-settings-dialog') && document.activeElement === settingsButton, 'settings focus restored');
+        settingsButton.click();
+        (await waitFor(() => document.querySelector('.settings-sidebar [aria-label="Behavior"]'), 'Behavior settings')).click();
+        (await waitFor(() => document.querySelector('[aria-label="Limit instrument options to selected pool"]'), 'instrument pool preference')).click();
+        document.querySelector('[aria-label="Close settings"]').click();
         const undo = document.querySelector('.project-tools button[aria-label="Undo"]');
         const redo = document.querySelector('.project-tools button[aria-label="Redo"]');
         const tempo = document.querySelector('input[aria-label="Tempo in beats per minute"]');
@@ -510,11 +514,10 @@ test('production Angular controls initialize selects from settings and support r
         document.querySelector('button[aria-label="Unlock reroll for A1"]').click();
         await waitFor(() => !document.querySelector('button[aria-label="Reroll A1"]').disabled, 'reroll unlock');
         document.querySelector('.track-group.bass .group-select').click();
-        const bassJoin = await waitFor(() => document.querySelector(':is(vc-select, vc-menu-select)[aria-label="JOIN"]'), 'bass advanced join');
+        const bassJoin = await waitFor(() => document.querySelector('vc-part-settings-editor[data-control-role="bass"] :is(vc-select, vc-menu-select)[aria-label="JOIN"]'), 'bass join');
         result.bassJoinInitial = bassJoin.getAttribute("value");
         result.bassJoinOptions = (await selectOptions(bassJoin)).map(option => option.value);
-        result.bassJoinInspectorOnly = document.querySelectorAll(':is(vc-select, vc-menu-select)[aria-label="JOIN"]').length === 1
-          && !!bassJoin.closest('#part-inspector');
+        result.bassJoinCount = document.querySelectorAll(':is(vc-select, vc-menu-select)[aria-label="JOIN"]').length;
         await changeControl(bassJoin, 'JOIN');
         await waitFor(() => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.find(track => track.role === 'bass').generatorSettings.patternJoinMode === 'JOIN', 'persisted bass join');
         result.bassJoinSaved = JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.find(track => track.role === 'bass').generatorSettings.patternJoinMode;
@@ -752,7 +755,7 @@ test('production Angular controls initialize selects from settings and support r
     assert.equal(actual.initialDrumPitch, '36');
     assert.equal(actual.bassJoinInitial, 'NOJOIN');
     assert.deepEqual(actual.bassJoinOptions, ['NOJOIN', 'EXPAND', 'JOIN']);
-    assert.equal(actual.bassJoinInspectorOnly, true);
+    assert.equal(actual.bassJoinCount, 1);
     assert.equal(actual.bassJoinSaved, 'JOIN');
     assert.equal(actual.bassJoinRetained, 'JOIN');
     assert.equal(actual.rerollPolicyLeavesSettings, true);

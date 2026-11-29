@@ -236,7 +236,7 @@ test('automatic arrangement Compose replaces sections deterministically and rest
   service.generateComposition();
   assert.deepEqual(service.project().arrangement, rolled, 'exact long seed reproduces structure and presence');
   service.updateSettings({ arrangementManual: true });
-  const structure = project => project.arrangement.map(({ trackPresence, ...section }) => section);
+  const structure = project => project.arrangement.map(({ trackPresence, variations, ...section }) => section);
   const manualStructure = structure(service.project());
   service.generateComposition();
   assert.deepEqual(structure(service.project()), manualStructure);
@@ -1210,7 +1210,8 @@ test('toolbar reroll replaces structure and presence in one undo, independent of
   const rolled = service.exportProjectJson();
   assert.notEqual(rolled, before);
   assert.deepEqual(service.project().arrangement,
-    randomizeArrangement(project, DEFAULT_SECTION_TYPE_CHANCES, BigInt(0x1000000000000 / 4)).arrangement);
+    randomizeArrangement(project, DEFAULT_SECTION_TYPE_CHANCES, BigInt(0x1000000000000 / 4),
+      service.behaviorSettings().generateArrangementVariations, service.behaviorSettings().variationRerolls).arrangement);
   assert.notEqual(service.project().arrangement.length, project.arrangement.length);
   assert.deepEqual(service.project().tracks, project.tracks);
   assert.equal(service.project().seed, project.seed);
@@ -1479,7 +1480,7 @@ test('explicit inversion zero protects voicing and survives history and JSON', (
   assert.ok(validProgressionChords([chord],1));
   assert.equal(validProgressionChords([{ ...chord, inversion:1 }],1),false);
   service.setProgression([1,5,6,4]);
-  service.updateHarmonySettings({ flattenVoicingChance:100 });
+  service.updateHarmonySettings({ flattenVoicingChance:100, progressiveVoicing: false });
   service.setProgressionChord(0, { root:0, spice:'', inversion:0 });
   const automatic = baseGenerationHarmony(service.project()).soundingVoicings[0];
   service.setProgressionChord(0,chord);

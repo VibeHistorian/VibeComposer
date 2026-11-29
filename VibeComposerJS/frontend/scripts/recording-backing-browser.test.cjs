@@ -21,12 +21,13 @@ test('recording backing advances transport and arrangement while x/X release and
  try {
   const port={id:'test-input',name:'Test MIDI keys',state:'connected'};
   Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:async()=>({inputs:new Map([[port.id,port]]),addEventListener(){}})});
-  (await wait(()=>document.querySelector('.track-group.drums .track-select'),'drum setup')).click();
-  await changeControl(await wait(()=>document.querySelector('.track-group.drums .track-instrument'),'drum instrument'),'62');
+  await wait(()=>document.querySelector('.track-group.drums .track-select'),'drum setup');
   if(!sessionStorage.getItem('conga-fixture-ready')){
     window.dispatchEvent(new Event('pagehide'));
     const project=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
     const drum=project.tracks.find(track=>track.role==='drums');
+    drum.generatorSettings.pitch=62;
+    delete project.drumSlots;
     drum.editedPhrase=[{id:'conga-fixture',midi:62,startBeat:0,durationBeats:4,velocity:90}];
     project.scale='major';project.transposeSemitones=0;project.tempoBpm=120;project.progression=[1,5,6,4];
     project.arrangement=[{id:project.arrangement[0].id,type:'VERSE1',measures:4,trackPresence:Object.fromEntries(project.tracks.map(track=>[track.id,true])),trackPhrases:{[drum.id]:[{id:'conga-local',midi:62,startBeat:0,durationBeats:16,velocity:90}]}}];
@@ -41,9 +42,12 @@ test('recording backing advances transport and arrangement while x/X release and
   (await wait(()=>document.querySelector('.track-group.bass .track-select'),'bass track')).click();
   (await wait(()=>[...document.querySelectorAll('#part-inspector button')].find(b=>b.textContent.trim().startsWith('Edit notes')),'edit')).click();
   await wait(()=>document.querySelector('#phrase-grid'),'phrase');
+  await changeControl(await wait(()=>document.querySelector('[aria-label="Recording mode"]'),'recording mode'),'count-in');
   await wait(()=>document.querySelector('.keyboard-label'),'keyboard labels while idle');
   button('Record live').focus();
-  check(!document.querySelector('button[aria-label="Play other tracks"]').checked,'backing playback defaults off');
+  const initialBacking = await wait(()=>document.querySelector('button[aria-label="Play other tracks"]'),'backing control');
+  check(initialBacking.getAttribute('aria-pressed')==='true','backing playback defaults on');
+  initialBacking.click();
   for(const shifted of [false,true])for(let repeat=0;repeat<2;repeat++){
     press('keydown','KeyX',shifted?'X':'x',shifted);
     await wait(()=>document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="'+(shifted?89:88)+'"]'),'x/X starts again');

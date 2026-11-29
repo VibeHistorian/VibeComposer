@@ -94,6 +94,12 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
         await wait(()=>item('External synthesizer'),'hotplug output appears');
         item('External synthesizer').click();
         await wait(()=>trigger.classList.contains('midi-connected'),'expanded sound external routing');
+        const expand=document.querySelector('.track-group.drums [aria-label="Expand Drums randomization settings"]');
+        if(expand)expand.click();
+        const pool=await wait(()=>document.querySelector('.track-group.drums [aria-label="Instrument pool"]'),'drum pool selector');
+        const pools=await selectOptions(pool);
+        ensure(['DRUM','DRUM_FULL','DRUM_ACOUSTIC','DRUM_HAND'].every(value=>pools.some(option=>option.value===value)),'all drum pools available');
+        await changeControl(pool,'DRUM_FULL');
         const percussion = document.querySelector('.track-group.drums .track-instrument');
         const choices = await selectOptions(percussion);
         ensure(choices.some(option=>option.value==='49') && choices.some(option=>option.value==='81'),'expanded catalogue in grouped menu');
@@ -103,12 +109,7 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
         trigger.click();await wait(menu,'switch expanded sound to internal');item('Internal synth').click();
         await wait(()=>percussion.textContent.trim()==='Crash cymbal · 49','Auto restores expanded internal pitch');
         ensure(JSON.stringify(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).drumSlots)===savedSlots,'routing preserves project mapping');
-        const expand=document.querySelector('.track-group.drums [aria-label="Expand Drums randomization settings"]');
-        if(expand)expand.click();
-        const pool=await wait(()=>document.querySelector('.track-group.drums [aria-label="Instrument pool"]'),'drum pool selector');
-        const pools=await selectOptions(pool);
-        ensure(['DRUM','DRUM_FULL','DRUM_ACOUSTIC','DRUM_HAND'].every(value=>pools.some(option=>option.value===value)),'all drum pools available');
-        await changeControl(pool,'DRUM_FULL');
+        await changeControl(pool,'DRUM_ACOUSTIC');
         ensure(percussion.textContent.trim()==='Crash cymbal · 49','pool change keeps selected sound');
         ensure(JSON.stringify(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).drumSlots)===savedSlots,'pool change preserves slots');
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});

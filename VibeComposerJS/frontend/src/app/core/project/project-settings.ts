@@ -76,6 +76,15 @@ export function decodeProjectBehavior(value: unknown, allowOtherFields = false):
 
 export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'harmonySettings' | 'melodyGlobal'>;
 
+export const FACTORY_PROJECT_SETTINGS = {
+  behaviorSettings: {
+    composeBpmMax: 120,
+    generateArrangementVariations: true,
+    rerollPresenceWithVariations: true,
+  },
+  harmonySettings: { progressiveVoicing: true },
+} satisfies ProjectSoundSettings & Pick<CompositionProject, 'behaviorSettings'>;
+
 export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { humanization, midiPadding, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;

@@ -344,9 +344,9 @@ test('voice-release errors cannot retain x highlights or block re-audition', () 
  }
  assert.equal(starts,2);assert.doesNotThrow(()=>editor.finishRecording());
 });
-test('backing-track preference defaults off and persists independently of the project', () => {
- const f=fixture(),before=JSON.stringify(f.service.project());assert.equal(f.uiPreferences.preferences().recordingOtherTracks,false);
- f.uiPreferences.setRecordingOption('recordingOtherTracks',true);assert.equal(JSON.parse(f.uiPreferences.exportJson()).recordingOtherTracks,true);
+test('backing-track preference defaults on and persists independently of the project', () => {
+ const f=fixture(),before=JSON.stringify(f.service.project());assert.equal(f.uiPreferences.preferences().recordingOtherTracks,true);
+ f.uiPreferences.setRecordingOption('recordingOtherTracks',false);assert.equal(JSON.parse(f.uiPreferences.exportJson()).recordingOtherTracks,false);
  assert.equal(JSON.stringify(f.service.project()),before);
 });
 test('selected-note action shortcuts bypass audition while unbound keys still audition', () => {
@@ -396,8 +396,8 @@ test('live recording reserves shifted note keys even when selected-note actions 
  });
 
 test('phrase recording mode persists and Shift backtick matches the cancel shortcut',()=>{
- const f=fixture();assert.equal(f.uiPreferences.preferences().recordingMode,'count-in');
- f.uiPreferences.setRecordingMode('armed');const saved=JSON.parse(f.uiPreferences.exportJson());assert.equal(saved.recordingMode,'armed');
+ const f=fixture();assert.equal(f.uiPreferences.preferences().recordingMode,'armed');
+ f.uiPreferences.setRecordingMode('count-in');const saved=JSON.parse(f.uiPreferences.exportJson());assert.equal(saved.recordingMode,'count-in');
  assert.equal(f.uiPreferences.importJson(JSON.stringify({...saved,recordingMode:'invalid'})),false);
  assert.equal(f.uiPreferences.matchesShortcut('cancelPhraseRecording',{code:'Backquote',key:'~',shiftKey:true}),true);
 });

@@ -4,7 +4,7 @@ import { PART_CONTROLS, MANUAL_PARAMETER_TARGETS } from '../music/part-settings'
 import { decodeAppearance, defaultAppearance, type AppearancePreferences } from './appearance';
 import { ARRANGED_PARTS, type ArrangedPart } from '../music/part-role';
 import { DEFAULT_EXPORT_NAME_FIELDS, EXPORT_NAME_FIELDS, type ExportNameField } from '../project/export-filename';
-import { decodeProjectBehavior, decodeProjectSoundSettings, DEFAULT_PROJECT_BEHAVIOR, type ProjectBehaviorSettings, type ProjectSoundSettings } from '../project/project-settings';
+import { decodeProjectBehavior, decodeProjectSoundSettings, DEFAULT_PROJECT_BEHAVIOR, FACTORY_PROJECT_SETTINGS, type ProjectBehaviorSettings, type ProjectSoundSettings } from '../project/project-settings';
 
 export const SCORE_NOTE_SHAPES = [
   { value: 'classic', label: 'Classic' },
@@ -67,30 +67,32 @@ export interface UiPreferences extends ProjectBehaviorSettings {
 export function defaultQuickSettings(): QuickSettings {
   const selected: QuickSettings = {
     melody: [...Object.keys(MANUAL_PARAMETER_TARGETS),
-      'chordSpanFill', 'fillFlip', 'ending', 'style', 'form', 'rhythm', 'hitsPerPattern', 'patternShift', 'euclideanPulses',
-      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'speed', 'fillPauses', 'chordNoteChoices', 'melodyPatternOffsets',
-      'patternFlexible', 'pauseChance', 'swingPercent', 'transpose', 'velocityMin', 'velocityMax',
-      'feedbackCount', 'feedbackDuration',
+      'chordSpanFill', 'fillFlip', 'tension', 'ending', 'style', 'form', 'rhythm', 'hitsPerPattern', 'patternShift',
+      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting',
+      'targetDirection', 'speed', 'chordNoteChoices', 'melodyPatternOffsets', 'patternFlexible', 'splitChance', 'pauseChance',
+      'swingPercent', 'transpose', 'velocityMin', 'velocityMax', 'patternSeed', 'feedbackCount', 'feedbackDuration',
     ],
     bass: [...Object.keys(MANUAL_PARAMETER_TARGETS),
       'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'euclideanPulses', 'patternShift',
-      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'chordSpan', 'noteVariation', 'octaveInterval', 'transpose',
-      'velocityMin', 'velocityMax', 'noteLengthMultiplier',
+      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting',
+      'chordSpan', 'noteVariation', 'octaveInterval', 'patternJoinMode', 'transpose',
+      'velocityMin', 'velocityMax', 'noteLengthMultiplier', 'patternSeed', 'offset',
     ],
     chords: [...Object.keys(MANUAL_PARAMETER_TARGETS),
-      'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'patternShift', 'patternFlip',
-      'customPattern', 'chordSpan', 'chordNotesStretch', 'stretchEnabled', 'strum', 'strumType',
-      'strumPauseChance', 'voicing', 'noteLengthPercent', 'transpose',
+      'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'euclideanPulses', 'patternShift', 'patternFlip',
+      'customPattern', 'chordSpan', 'pauseChance', 'chordNotesStretch', 'stretchEnabled', 'strum', 'strumType',
+      'strumPauseChance', 'patternJoinMode', 'transitionChance', 'transitionSplit', 'voicing', 'noteLengthPercent', 'transpose', 'patternSeed',
     ],
     arpeggio: [...Object.keys(MANUAL_PARAMETER_TARGETS),
-      'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'patternShift', 'patternFlip', 'customPattern',
-      'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'chordSpan', 'patternRepeat', 'pauseChance', 'chordNotesStretch', 'stretchEnabled', 'pattern',
-      'arpPatternRotate', 'arpPatternCustom', 'transpose',
+      'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'euclideanPulses', 'patternShift', 'patternFlip', 'customPattern',
+      'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'chordSpan', 'patternRepeat', 'pauseChance',
+      'exceptionChance', 'chordNotesStretch', 'stretchEnabled', 'pattern', 'arpPatternRotate', 'arpPatternCustom', 'transpose',
+      'patternSeed', 'feedbackCount', 'feedbackDuration',
     ],
-    drums: [...Object.keys(MANUAL_PARAMETER_TARGETS).filter(key => key !== 'manualTranspose'),
+    drums: [...Object.keys(MANUAL_PARAMETER_TARGETS),
       'chordSpanFill', 'fillFlip', 'rhythm', 'hitsPerPattern', 'euclideanPulses', 'patternShift',
       'patternFlip', 'customPattern', 'velocityMin', 'velocityMax', 'chordSpan', 'pauseChance',
-      'swingPercent', 'ghosts',
+      'exceptionChance', 'swingPercent', 'ghosts', 'patternSeed',
     ],
   };
   return Object.fromEntries(ARRANGED_PARTS.map(role => [role,
@@ -98,7 +100,23 @@ export function defaultQuickSettings(): QuickSettings {
 }
 
 export function defaultUiPreferences(): UiPreferences {
-  return { kind: 'vibecomposer-ui-preferences', schemaVersion: 1, ...DEFAULT_PROJECT_BEHAVIOR, projectDefaults: {}, compactHistory: true, recordingOtherTracks: false, recordingMode: 'count-in', recordingDiscardOnLoop: true, recordingLockGrid: false, recordingCountIn: false, recordingTick: false, keyboardNoteInput: true, keyboardMatchScale: true, midiPpq: DEFAULT_MIDI_PPQ, settingsExplainersAsTooltips: true, syncScoreMix: false, scoreChordGrid: false, scoreNoteShape: 'classic', shrinkPianoRollToVisibleNotes: false, scoreGhostNotes: true, scoreOutlineOtherTracks: false, patternSequencerRowsPerBar: false, restartPlaybackOnCompose: true, replaceCurrentProjectTab: false, replacePresetTracks: true, limitInstrumentsToPool: false, discardPhraseNotesOnMidiDrop: false, exportNameFields: DEFAULT_EXPORT_NAME_FIELDS, quickSettings: defaultQuickSettings(), appearance: defaultAppearance(), shortcuts: defaultShortcuts() };
+  const { behaviorSettings, harmonySettings } = FACTORY_PROJECT_SETTINGS;
+  return {
+    kind: 'vibecomposer-ui-preferences', schemaVersion: 1,
+    ...DEFAULT_PROJECT_BEHAVIOR,
+    ...behaviorSettings,
+    projectDefaults: { harmonySettings: { ...harmonySettings } },
+    compactHistory: true,
+    recordingOtherTracks: true, recordingMode: 'armed', recordingDiscardOnLoop: true,
+    recordingLockGrid: false, recordingCountIn: true, recordingTick: true,
+    keyboardNoteInput: true, keyboardMatchScale: true, midiPpq: DEFAULT_MIDI_PPQ,
+    settingsExplainersAsTooltips: true, syncScoreMix: true, scoreChordGrid: false,
+    scoreNoteShape: 'instrument-log', shrinkPianoRollToVisibleNotes: false, scoreGhostNotes: true, scoreOutlineOtherTracks: true,
+    patternSequencerRowsPerBar: true, restartPlaybackOnCompose: true, replaceCurrentProjectTab: false,
+    replacePresetTracks: true, limitInstrumentsToPool: true, discardPhraseNotesOnMidiDrop: false,
+    exportNameFields: DEFAULT_EXPORT_NAME_FIELDS, quickSettings: defaultQuickSettings(),
+    appearance: defaultAppearance(), shortcuts: defaultShortcuts(),
+  };
 }
 
 /** Decode atomically, accepting only UI data and retaining the code's control order. */

@@ -69,6 +69,8 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
       if(!sessionStorage.getItem('variation-fixture')){
         await changeControl(seed,'42');window.dispatchEvent(new Event('pagehide'));const p=await wait(read,'project');
         p.melodyGlobal={...p.melodyGlobal,contextualMelody:true};
+        p.behaviorSettings={...p.behaviorSettings,composeBpmMax:100,generateArrangementVariations:false,rerollPresenceWithVariations:false};
+        p.harmonySettings={...p.harmonySettings,progressiveVoicing:false};
         for(const role of ['melody','chords','arpeggio','bass','drums']){
           const base=p.tracks.find(t=>t.role===role);
           for(let i=2;i<=6;i++)p.tracks.push({...base,id:'track-'+role+'-'+i,name:base.name[0]+i,generatorSettings:{...base.generatorSettings}});
@@ -326,7 +328,7 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
       button(d,'Reroll variations').click();await wait(()=>d.querySelector('.presence-changes'),'combined presence');
       button(d,'Apply variations').click();await wait(()=>!dialog(),'combined saved');
       await wait(()=>JSON.stringify(read())!==configured,'combined persisted');
-      const combined=JSON.stringify(read());ensure(read().behaviorSettings.generateArrangementVariations && !prefs().generateArrangementVariations,'project generation setting leaves the app default off');
+      const combined=JSON.stringify(read());ensure(read().behaviorSettings.generateArrangementVariations && prefs().generateArrangementVariations,'project generation setting leaves the app default on');
       const structural=p=>p.arrangement.map(({trackPresence,variations,...rest})=>rest);
       ensure(JSON.stringify(structural(read()))===JSON.stringify(structural(JSON.parse(configured))),'combined keeps structure');
       ensure(JSON.stringify(read().arrangement.map(s=>s.trackPresence))!==JSON.stringify(JSON.parse(configured).arrangement.map(s=>s.trackPresence)),'combined updates presence');

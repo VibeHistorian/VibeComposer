@@ -19,6 +19,12 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
     try {
       sessionStorage.clear();
       await wait(()=>document.querySelector('.track-group.drums .group-select'), 'initial');
+      document.querySelector('.project-tools [aria-label="Settings"]').click();
+      (await wait(()=>document.querySelector('button[aria-label="Appearance UI Elements"]'), 'UI Elements menu')).click();
+      const defaultBars = await wait(()=>document.querySelector('input[aria-label="Show one row per bar"]'), 'bar layout default');
+      check(defaultBars.checked, 'bar layout is on by default');
+      defaultBars.click();
+      document.querySelector('[aria-label="Close settings"]').click();
       for (const role of ['bass', 'chords', 'arpeggio', 'drums']) {
         document.querySelector('.track-group.' + role + ' .track-select').click();
         const editor = await wait(()=>document.querySelector('vc-part-settings-editor[data-control-role="' + role + '"] [data-control-key="rhythm"]'), role + ' rhythm');
@@ -222,7 +228,7 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       document.querySelector('.project-tools [aria-label="Settings"]').click();
       (await wait(()=>document.querySelector('button[aria-label="Appearance UI Elements"]'), 'UI Elements menu')).click();
       const barsPreference = await wait(()=>document.querySelector('input[aria-label="Show one row per bar"]'), 'bar layout setting');
-      check(!barsPreference.checked && barsPreference.closest('section').querySelector('h3').textContent==='Pattern Sequencer', 'bar layout section is off by default');
+      check(!barsPreference.checked && barsPreference.closest('section').querySelector('h3').textContent==='Pattern Sequencer', 'bar layout section still reflects the saved choice');
       barsPreference.click();
       document.querySelector('[aria-label="Close settings"]').click();
       (await wait(()=>document.querySelector('button[aria-label="Edit rhythm pattern"]'), 'drum pattern preview')).click();

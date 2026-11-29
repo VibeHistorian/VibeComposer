@@ -30,6 +30,10 @@ for (const width of [1440, 700]) test(`grouped selection menus at ${width}px`, {
  load.click();await wait(()=>pickerOpens===1,'load action invoked');
  check(engine.getAttribute('value')==='synth','file action preserves selected engine');
  await wait(()=>read().soundbankName==='synth','engine reset saved before browsing another menu');
+ document.querySelector('[aria-label="Settings"]').click();
+ (await wait(()=>document.querySelector('.settings-sidebar [aria-label="Behavior"]'),'Behavior settings')).click();
+ (await wait(()=>document.querySelector('[aria-label="Limit instrument options to selected pool"]'),'instrument pool preference')).click();
+ document.querySelector('[aria-label="Close settings"]').click();
  const picker=await wait(()=>document.querySelector('.track-group.melody vc-menu-select'),'instrument');
  check(picker.getAttribute('role')==='button','menu button semantics');
  const before=JSON.stringify(read());const options=await selectOptions(picker);

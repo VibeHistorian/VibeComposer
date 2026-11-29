@@ -281,7 +281,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
   private hits: OverviewHitArea[] = [];
   private focusedKey: string | null = null;
   private pointerFocused = false;
-  private accent = '#32d7f4';
+  private accent = '#3ee3fa';
 
   private copyDrag: { source: ArrangementPhraseSource; project: CompositionProject; pointerId: number;
     x: number; y: number; moved: boolean; key?: string } | null = null;
@@ -473,7 +473,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     };
     const appearance = this.preferences.appearance();
     const cellBrightness = 0.75 * (1 + (appearance.arrangementCellBrightness ?? 0) / 100);
-    const noteBrightness = 0.75 * (1 + (appearance.arrangementNoteBrightness ?? 0) / 100);
+    const noteBrightness = 0.675 * (1 + (appearance.arrangementNoteBrightness ?? 0) / 100);
     // Resolve brightness in the paint color, avoiding an intermediate filtered
     // surface for every primitive. Relative RGB preserves alpha and accepts
     // theme colors and nested color-mix expressions as well as hex colors.

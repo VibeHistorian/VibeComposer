@@ -113,6 +113,10 @@ test('new-project defaults are copied once and project settings follow tabs, his
   const chances = service.behaviorSettings().sectionTypeChances;
   assert.equal(service.behaviorSettings().normalizeInstrumentLoudness, true);
   assert.equal(uiPreferences.preferences().normalizeInstrumentLoudness, true);
+  assert.equal(service.behaviorSettings().composeBpmMax, 120);
+  assert.equal(service.behaviorSettings().generateArrangementVariations, true);
+  assert.equal(service.behaviorSettings().rerollPresenceWithVariations, true);
+  assert.equal(service.project().harmonySettings.progressiveVoicing, true);
   const sectionTypeChances = { ...chances, INTRO: { ...chances.INTRO, melody: 90 } };
   uiPreferences.updateProjectBehaviorDefaults({ composeBpmMin: 120, composeBpmMax: 120, sectionTypeChances, drumMapping: 'chromatic',
     normalizeInstrumentLoudness: false });
@@ -171,6 +175,9 @@ test('a restored pre-split workspace retains its former generation preferences',
   service.updateSettings({ name: 'Existing project' });
   await service.flushPersistence();
   delete workspaceStorage.saved.projectSettingsVersion;
+  for (const tab of workspaceStorage.saved.tabs) {
+    for (const project of [tab.project, ...tab.past, ...tab.future]) delete project.behaviorSettings;
+  }
   stored.delete('vibecomposer.project.v12');
   uiPreferences.updateProjectBehaviorDefaults({ accompanimentFitting: false, drumRerollMode: 'legacy', normalizeInstrumentLoudness: false });
   const restored = new (load('core/project/project.service.ts').ProjectService)();

@@ -6,9 +6,11 @@ test('arrangement behavior preferences persist immediately, transfer, and stay o
   const { service, uiPreferences: prefs, uiStored, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const before = service.exportProjectJson(), history = service.historyPosition();
-  assert.equal(prefs.preferences().generateArrangementVariations, false);
-  assert.equal(prefs.preferences().rerollPresenceWithVariations, false);
+  assert.equal(prefs.preferences().generateArrangementVariations, true);
+  assert.equal(prefs.preferences().rerollPresenceWithVariations, true);
   for (const key of ['generateArrangementVariations', 'rerollPresenceWithVariations']) {
+    prefs.updateProjectBehaviorDefaults({ [key]: false });
+    assert.equal(JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1'))[key], false);
     prefs.updateProjectBehaviorDefaults({ [key]: true });
     assert.equal(JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1'))[key], true);
   }
@@ -67,16 +69,16 @@ test('piano-roll shrinking defaults off and persists when enabled', () => {
 test('score outlines persist independently of phrase ghosts', () => {
   const { uiPreferences: prefs, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
-  assert.equal(prefs.scoreOutlineOtherTracks(), false);
+  assert.equal(prefs.scoreOutlineOtherTracks(), true);
   prefs.toggleScoreOutlineOtherTracks();
-  assert.equal(new UiPreferencesService().scoreOutlineOtherTracks(), true);
+  assert.equal(new UiPreferencesService().scoreOutlineOtherTracks(), false);
   assert.equal(prefs.scoreGhostNotes(), true);
   const saved = prefs.exportJson();
   assert.equal(prefs.importJson(JSON.stringify({ ...JSON.parse(saved), scoreOutlineOtherTracks: 'true' })), false);
   assert.equal(prefs.exportJson(), saved);
   prefs.toggleScoreOutlineOtherTracks();
   assert.equal(prefs.importJson(saved), true);
-  assert.equal(prefs.scoreOutlineOtherTracks(), true);
+  assert.equal(prefs.scoreOutlineOtherTracks(), false);
   const older = JSON.parse(saved); delete older.scoreOutlineOtherTracks;
   assert.equal(prefs.importJson(JSON.stringify(older)), true);
   assert.equal(prefs.scoreOutlineOtherTracks(), false);
@@ -176,6 +178,7 @@ test('Highlight audible filters score tracks and notes from Solo/Mute without ch
   service.applyPhraseEdits(tracks.map(track => ({ trackId: track.id, notes: [
     { id: track.id + '-note', midi: track.role === 'drums' ? 36 : 60, startBeat: 0, durationBeats: 1, velocity: 90 },
   ] })));
+  uiPreferences.toggleScoreMixSync(); flushEffects();
   service.updateTrack(bass.id, { mix: { muted: true } });
   assert.ok(workspace.scoreTracks().some(track => track.id === bass.id), 'disabled preference shows muted tracks');
   uiPreferences.toggleScoreMixSync(); flushEffects();
@@ -321,7 +324,7 @@ test('panel background preferences persist and blend selection toward the page b
   assert.equal(tokens['--surface-transport-dock'], '#123456');
   assert.equal(tokens['--surface-role-group'], '#504060');
   assert.equal(tokens['--surface-app-heading'], '#304050');
-  assert.equal(tokens['--surface-role-group-selected'], '#3a314a');
+  assert.equal(tokens['--surface-role-group-selected'], '#3f344b');
   assert.equal(tokens['--surface-base'], DEFAULT_THEME_COLORS.surface);
   const saved = preferences.exportJson();
   const restored = new (load('core/ui/ui-preferences.service.ts').UiPreferencesService)();
@@ -339,7 +342,7 @@ test('panel background preferences persist and blend selection toward the page b
   assert.equal(preferences.importJson(JSON.stringify(omitted)), true);
   assert.equal(preferences.appearance().themeColors.inspector, DEFAULT_THEME_COLORS.inspector);
   assert.equal(preferences.appearance().themeColors.roleGroups, DEFAULT_THEME_COLORS.roleGroups);
-  assert.equal(preferences.appearance().themeColors.appHeading, DEFAULT_THEME_COLORS.appHeading);
+  assert.equal(preferences.appearance().themeColors.appHeading, '#2f373b');
   preferences.resetAppearance();
   assert.deepEqual(preferences.appearance().themeColors, DEFAULT_THEME_COLORS);
 });
@@ -643,13 +646,13 @@ test('panel layout persists, transfers, defaults and stays outside project histo
   assert.equal(service.historyPosition(), history);
 });
 
-test('pattern sequencer bar rows persist as an opt-in UI preference', () => {
+test('pattern sequencer bar rows persist as a UI preference', () => {
   const { service, uiPreferences: prefs, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const before = service.exportProjectJson(), history = service.historyPosition();
   const older = JSON.parse(prefs.exportJson());
   delete older.patternSequencerRowsPerBar;
-  assert.equal(prefs.preferences().patternSequencerRowsPerBar, false);
+  assert.equal(prefs.preferences().patternSequencerRowsPerBar, true);
   prefs.setPatternSequencerRowsPerBar(true);
   const saved = prefs.exportJson();
   assert.equal(new UiPreferencesService().preferences().patternSequencerRowsPerBar, true);
@@ -694,7 +697,7 @@ test('note shapes persist independently of projects and validate atomically', ()
   const { service, uiPreferences: prefs, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const before = service.exportProjectJson();
-  assert.equal(prefs.scoreNoteShape(), 'classic');
+  assert.equal(prefs.scoreNoteShape(), 'instrument-log');
   for (const shape of ['classic', 'triangle', 'instrument', 'instrument-log']) {
     prefs.setScoreNoteShape(shape);
     assert.equal(new UiPreferencesService().scoreNoteShape(), shape);

@@ -1536,7 +1536,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (!graphics || !Color) return;
     graphics.clear();
     const style = getComputedStyle(document.documentElement);
-    const accent = new Color(style.getPropertyValue('--accent-primary').trim() || '#32d7f4');
+    const accent = new Color(style.getPropertyValue('--accent-primary').trim() || '#3ee3fa');
     if (this.hoverX !== null) {
       const hoverX = Math.floor(this.hoverX) + 0.5;
       graphics.moveTo(hoverX, 0).lineTo(hoverX, this.height)
@@ -1566,7 +1566,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const glowStrength = (1 - (beat - area.note.startBeat) / area.note.durationBeats) * (area.glideBrightness ?? 1);
       let glow = glowColors.get(area.note.color);
       if (glow === undefined) {
-        glow = new Color(style.getPropertyValue(COLORS[area.note.color].note).trim() || '#32d7f4').toNumber();
+        glow = new Color(style.getPropertyValue(COLORS[area.note.color].note).trim() || '#3ee3fa').toNumber();
         glowColors.set(area.note.color, glow);
       }
       this.noteShape(graphics, bounds.x - 3, bounds.y - 2, bounds.width + 6, bounds.height + 4, 3, area.note, tipOffset, noteShapeMode, area.pitchShifted)

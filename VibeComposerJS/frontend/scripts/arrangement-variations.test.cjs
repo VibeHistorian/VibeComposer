@@ -495,7 +495,9 @@ test('dialog keeps reroll, delete and reset local until Apply, and rejects stale
 test('variation dialogs use the project presence settings and isolate new-project defaults', () => {
   const { service, load, uiPreferences } = fixture({ contextualMelody: false, dialogData: {} });
   const Dialog = load('features/arrangement/arrangement-variations-dialog.component.ts').ArrangementVariationsDialogComponent;
+  service.updateProjectBehavior({ rerollPresenceWithVariations: false });
   const dialog = new Dialog(), before = service.exportProjectJson();
+  uiPreferences.updateProjectBehaviorDefaults({ rerollPresenceWithVariations: false });
   uiPreferences.updateProjectBehaviorDefaults({ rerollPresenceWithVariations: true });
   assert.equal(dialog.stale(), false, 'new-project defaults do not invalidate project drafts');
   dialog.reroll();

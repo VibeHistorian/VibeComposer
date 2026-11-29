@@ -262,7 +262,6 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const transpose = control('Transpose in semitones');
     const instrument = row.querySelector('.track-instrument');
     const earlierProgram = instrument.getAttribute('value');
-    const program = earlierProgram === '32' ? '33' : '32';
     button('Cancel').click();
     await wait(() => !document.querySelector('#phrase-grid'));
     await change(pan, '20');
@@ -284,6 +283,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     await change(pan, '40');
     await change(volume, quieterVolume);
     await wait(() => pan.value === '40' && volume.value === quieterVolume);
+    const program = (await selectOptions(instrument)).find(option => option.value !== earlierProgram && !option.disabled).value;
     await change(instrument, program);
     await wait(() => instrument.getAttribute('value') === program);
     const attack = await wait(() => knob(row, 'Attack'));

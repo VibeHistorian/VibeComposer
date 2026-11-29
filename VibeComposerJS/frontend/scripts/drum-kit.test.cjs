@@ -78,7 +78,8 @@ test('menu availability and predicted output notes match actual command candidat
 });
 
 test('project commands enforce capacity atomically and preserve mappings through import, undo and redo', () => {
-  const { service, workspace } = fixture();
+  const { service, workspace, uiPreferences } = fixture();
+  uiPreferences.toggleLimitInstrumentsToPool();
   const project = fullKit();
   assert.equal(service.importProjectJson(JSON.stringify(project)), true);
   assert.equal(workspace.drumSelectOptions()['drum-0'].find(item => item.value === 49).disabled, false);
@@ -101,6 +102,7 @@ test('project commands enforce capacity atomically and preserve mappings through
 
 test('manual selection pool filtering is optional, and pool edits leave sounds and slots intact', () => {
   const { service, workspace, uiPreferences } = fixture();
+  uiPreferences.toggleLimitInstrumentsToPool();
   const id = 'track-drums-1';
   assert.equal(workspace.drumSelectOptions()[id].find(item => item.value === 49).disabled, false);
   uiPreferences.toggleLimitInstrumentsToPool();

@@ -482,7 +482,8 @@ test('score phrase sources follow local edits, forced generation and inherited g
 });
 
 test('score combines drums on a shared pitch axis while preserving note ownership and individual visibility', () => {
-  const { service, workspace, ui, load } = fixture();
+  const { service, workspace, ui, load, uiPreferences } = fixture();
+  uiPreferences.toggleScoreMixSync();
   const kick = 'track-drums-1', snare = service.addTrack('drums'), otherKick = service.addTrack('drums');
   service.updateTrackGeneratorSettings(snare, { pitch: 38 });
   for (const id of [kick, snare, otherKick]) service.setSectionTrackPresence(1, id, true);
@@ -506,7 +507,7 @@ test('score combines drums on a shared pitch axis while preserving note ownershi
     selectedTrackId: snare, hiddenTrackIds: workspace.hiddenTracks() };
   score.width = 800; score.height = 400;
   score.app = { render() {}, canvas: { style: {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }) } };
-  score.staticGraphics = { clear() {}, rect() { return this; }, fill() { return this; },
+  score.staticGraphics = { clear() {}, rect() { return this; }, poly() { return this; }, fill() { return this; },
     moveTo() { return this; }, lineTo() { return this; }, stroke() { return this; }, roundRect() { return this; } };
   score.colorClass = class { alpha = 1; toNumber() { return 0; } };
   const savedStyle = global.getComputedStyle, savedDocument = global.document;
