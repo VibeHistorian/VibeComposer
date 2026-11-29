@@ -755,6 +755,45 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   assert.equal(await evaluate(`[...document.querySelectorAll('.score-display-header button')]
     .find(button => button.textContent === 'Apply').disabled`), true, 'dragging the playhead leaves the phrase draft clean');
 
+  const timingControls = await evaluate(`(async () => { ${waitCode}
+    const knob = label => document.querySelector('input[aria-label="' + label + '"]');
+    const swing = knob('Swing'), quantize = knob('Quantize');
+    const grid = document.querySelector('#phrase-timing-grid');
+    const applySwing = document.querySelector('button[aria-label="Apply swing"]');
+    const applyQuantize = document.querySelector('button[aria-label="Apply quantize"]');
+    const defaults = [swing.value, quantize.value, grid.textContent.trim()];
+    const disabled = [swing, quantize, applySwing, applyQuantize].every(control => control.disabled);
+    const inspectorButtons = [...document.querySelectorAll('#part-inspector button')];
+    inspectorButtons.find(button => button.textContent.trim() === 'Select all').click();
+    await wait(() => [swing, quantize, applySwing, applyQuantize].every(control => !control.disabled));
+    const start = () => document.querySelector('#note-start');
+    await changeControl(start(), '1.5');
+    await changeControl(swing, '75');
+    await wait(() => swing.getAttribute('aria-valuetext') === '75%');
+    const beforeApply = Number(start().value);
+    applySwing.click();
+    await wait(() => Number(start()?.value) === 1.75);
+    await changeControl(quantize, '25');
+    await wait(() => quantize.getAttribute('aria-valuetext') === '25%');
+    applyQuantize.click();
+    await wait(() => Number(start()?.value) === 1.8125);
+    await changeControl(grid, '0.25');
+    await changeControl(quantize, '100');
+    await wait(() => quantize.getAttribute('aria-valuetext') === '100%');
+    applyQuantize.click();
+    await wait(() => Number(start()?.value) === 1.75);
+    const undo = [...document.querySelectorAll('.score-display-header button')]
+      .find(button => button.textContent.trim() === 'Undo phrase');
+    for (const beat of [1.8125, 1.75, 1.5]) {
+      undo.click();
+      await wait(() => Number(start()?.value) === beat);
+    }
+    undo.click();
+    await wait(() => undo.disabled);
+    return { defaults, disabled, beforeApply, drawingGrid: document.querySelector('#phrase-grid').textContent.trim() };
+  })()`);
+  assert.deepEqual(timingControls, { defaults: ['50', '100', '1/8 note'], disabled: true, beforeApply: 1.5, drawingGrid: '0.25' });
+
   const scalePoints = await evaluate(`(async () => { ${waitCode}
     const canvas = document.querySelector('vc-score-canvas canvas');
     canvas.focus();

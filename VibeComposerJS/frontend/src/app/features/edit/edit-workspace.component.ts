@@ -9,6 +9,7 @@ import type { LiveMidiNote } from '../../core/audio/midi-input.service';
 import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, keyboardLabels, type RecordedSpan, type RecordingPitch } from '../../core/audio/live-recording';
 import { SelectComponent } from '../../shared/select.component';
+import { CompactKnobComponent } from '../../shared/compact-knob.component';
 import { afterNextRender, Injector, ChangeDetectionStrategy, Component, HostListener, input, output, computed, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { DOCUMENT, TitleCasePipe } from '@angular/common';
 import { Dialog } from '@angular/cdk/dialog';
@@ -22,7 +23,7 @@ import { applyPhraseGlideEdits, clipGlideSegments, EMPTY_PHRASE_GLIDES, GLIDE_LA
   PITCH_GLIDE_SEMITONES, replaceGlideSegments, shiftGlideSegments, type GlideLane, type GlideSegment,
   type TrackGlides } from '../../core/music/phrase-glides';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
-import { PhraseEditHistory, phraseNotesEqual, snapMidiToScale, type PhraseEditSnapshot } from '../../core/music/phrase-edit';
+import { PhraseEditHistory, phraseNotesEqual, snapMidiToScale, snapPhraseNoteStart, type PhraseEditSnapshot } from '../../core/music/phrase-edit';
 import { BASE_KEY, getDiatonicChords, getPitchClass } from '../../core/music/harmony';
 import { ProjectService } from '../../core/project/project.service';
 import { WorkspaceUiService } from '../../core/ui/workspace-ui.service';
@@ -42,7 +43,7 @@ export interface PhraseDraftNote extends PhraseNote { readonly trackId: string; 
 
 @Component({
   selector: 'vc-edit-workspace',
-  imports: [TooltipDirective, LiveRecordingComponent, SelectComponent, TitleCasePipe],
+  imports: [TooltipDirective, LiveRecordingComponent, SelectComponent, CompactKnobComponent, TitleCasePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './edit-workspace.component.html',
   styleUrl: './edit-workspace.component.css',
@@ -187,7 +188,7 @@ export class EditWorkspaceComponent {
   readonly keyboardTonic = computed(() => 36 + this.snappingHarmony().tonic);
   readonly keyboardLabels = computed(() => this.selectedPart() !== 'drums' && this.preferences.preferences().keyboardNoteInput
     ? keyboardLabels(this.preferences.preferences().keyboardMatchScale ? this.keyboardScale() : [], this.keyboardTonic()) : []);
-  readonly gridSelectOptions = computed(() => this.gridChoices.map(grid => ({ value: grid, label: String(grid === 1 / 6 ? '1/6' : grid === 1 / 3 ? '1/3' : grid === 2 / 3 ? '2/3' : grid === 4 / 3 ? '4/3' : grid) })));
+  readonly gridSelectOptions = computed(() => this.timingGridOptions.map(({ value }) => ({ value, label: String(value === 1 / 6 ? '1/6' : value === 1 / 3 ? '1/3' : value === 2 / 3 ? '2/3' : value === 4 / 3 ? '4/3' : value) })));
 
   readonly projects = inject(ProjectService);
   private readonly preferences = inject(UiPreferencesService);
@@ -457,7 +458,22 @@ export class EditWorkspaceComponent {
   private snapPitch(midi: number): number {
     return this.snapToScale() && this.selectedPart() !== 'drums' ? snapMidiToScale(midi, this.scalePitchClasses()) : midi;
   }
-  readonly gridChoices = [0.125, 1 / 6, 0.25, 1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 4];
+  readonly timingGridOptions = [
+    { value: 0.125, label: '1/32 note' },
+    { value: 1 / 6, label: '1/16 triplet' },
+    { value: 0.25, label: '1/16 note' },
+    { value: 1 / 3, label: '1/8 triplet' },
+    { value: 0.5, label: '1/8 note' },
+    { value: 2 / 3, label: '1/4 triplet' },
+    { value: 1, label: '1/4 note' },
+    { value: 4 / 3, label: '1/2 triplet' },
+    { value: 2, label: '1/2 note' },
+    { value: 4, label: 'Whole note' },
+  ];
+  readonly timingGrid = signal(0.5);
+  readonly swingPercent = signal(50);
+  readonly quantizeStrength = signal(100);
+  readonly canApplyTiming = computed(() => this.selectedNote() !== null && !this.recorder()?.running());
   readonly transposeOpen = signal(false);
   readonly transposeAmount = signal(0);
   readonly historyRevision = signal(0);
@@ -640,6 +656,30 @@ export class EditWorkspaceComponent {
   }
   setTranspose(event: Event): void { this.transposeAmount.set(Number((event.target as HTMLInputElement).value)); }
   setGrid(selection: string): void { this.snapBeats.set(Number(selection)); }
+  setTimingGrid(selection: string): void {
+    const grid = Number(selection);
+    if (this.timingGridOptions.some(option => option.value === grid)) this.timingGrid.set(grid);
+  }
+  applyTiming(mode: 'swing' | 'quantize'): void {
+    if (!this.canApplyTiming()) return;
+    const selected = new Set(this.selectedNoteIds());
+    const grid = this.timingGrid();
+    const bounds = this.editBounds();
+    const strength = mode === 'quantize' ? this.quantizeStrength() : 100;
+    const swing = mode === 'swing' ? this.swingPercent() : 50;
+    const changedTracks = new Set<string>();
+    const notes = this.draftNotes().map(note => {
+      if (!selected.has(note.id)) return note;
+      const startBeat = snapPhraseNoteStart(note, grid, strength, swing, bounds);
+      if (startBeat === note.startBeat) return note;
+      changedTracks.add(note.trackId);
+      return { ...note, startBeat };
+    });
+    if (!changedTracks.size) return;
+    this.draftNotes.set(notes);
+    this.markManual([...changedTracks]);
+    this.record();
+  }
   splitNotes(position: { id: string; beat: number }): void {
     const ids = this.selectedNoteIds().includes(position.id) ? this.selectedNoteIds() : [position.id];
     const next = this.notes().flatMap(note => {

@@ -37,6 +37,22 @@
       }
 
   <div class="phrase-tools">
+    <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
+    <vc-select [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
+    <div class="phrase-timing-controls">
+      <div>
+        <vc-compact-knob label="Swing" description="Offbeat position as a percentage of each pair of grid subdivisions"
+          [dense]="true" [value]="swingPercent()" [minimum]="0" [maximum]="100" [defaultValue]="50"
+          [disabled]="!canApplyTiming()" (valueCommit)="swingPercent.set($event)" />
+        <button type="button" class="vc-button" aria-label="Apply swing" [disabled]="!canApplyTiming()" (click)="applyTiming('swing')">Apply</button>
+      </div>
+      <div>
+        <vc-compact-knob label="Quantize" description="How far to move each selected note toward the grid"
+          [dense]="true" [value]="quantizeStrength()" [minimum]="0" [maximum]="100" [defaultValue]="100"
+          [disabled]="!canApplyTiming()" (valueCommit)="quantizeStrength.set($event)" />
+        <button type="button" class="vc-button" aria-label="Apply quantize" [disabled]="!canApplyTiming()" (click)="applyTiming('quantize')">Apply</button>
+      </div>
+    </div>
     <vc-live-recording [notes]="true" [measureBeats]="recordingMeasureBeats()" [startBeat]="phrasePlayheadBeat()" (began)="beginRecording()" (cancelled)="cancelRecording()" [drumTracks]="drumInputTracks()" [preferActionShortcut]="preferActionShortcut" [backingContext]="recordingBackingContext()" [keyboardScale]="keyboardScale()" [keyboardTonic]="keyboardTonic()" [beats]="phraseBeats()" (span)="recordSpan($event)" (cursor)="recordCursor($event)" (noteInput)="previewInput($event)" (heldNotes)="updateHeldNotes($event)" (ended)="finishRecording()" />
     @if (drumInputTracks(); as tracks) {
       <p class="inspector-copy">Play drum tracks in order with 1–0 (top row or numpad), Q–P, A–L, Z–M, or MIDI notes starting at 36.@if (tracks.length > 36) { Hold Shift for tracks 37 and up. }</p>

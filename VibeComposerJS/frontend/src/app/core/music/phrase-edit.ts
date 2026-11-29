@@ -16,6 +16,31 @@ export function snapMidiToScale(midi: number, pitchClasses: readonly number[]): 
   return pitch;
 }
 
+/** Move toward the nearest grid onset that leaves room for the full note. */
+export function snapPhraseNoteStart(note: PhraseNote, grid: number, strength: number, swing: number,
+  bounds: { startBeat: number; endBeat: number }): number {
+  if (strength === 0) return note.startBeat;
+  const step = swing === 50 ? grid : grid * 2;
+  const offsets = swing === 50 ? [0] : [0, step * (swing / 100)];
+  const latestStart = bounds.endBeat - note.durationBeats;
+  let target = note.startBeat;
+  let distance = Infinity;
+  // Each pair has a fixed downbeat and an offbeat at the swing percentage of the pair.
+  for (const offset of offsets) {
+    const first = Math.ceil((bounds.startBeat - offset) / step);
+    const last = Math.floor((latestStart - offset) / step);
+    if (first > last) continue;
+    const index = clamp(Math.round((note.startBeat - offset) / step), first, last);
+    const slot = index * step + offset;
+    const delta = Math.abs(slot - note.startBeat);
+    if (delta < distance || (delta === distance && slot > target)) {
+      target = slot;
+      distance = delta;
+    }
+  }
+  return strength === 100 ? target : note.startBeat + (target - note.startBeat) * (strength / 100);
+}
+
 /** Compare musical content independently of note IDs and array order. */
 export function phraseNotesEqual(left: readonly PhraseNote[], right: readonly PhraseNote[]): boolean {
   const musicalValues = (notes: readonly PhraseNote[]) => notes.map(n => [n.startBeat, n.midi, n.durationBeats, n.velocity])

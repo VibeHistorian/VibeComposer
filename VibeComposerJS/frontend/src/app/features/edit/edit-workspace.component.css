@@ -21,6 +21,8 @@ input:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1p
 /* Phrase tools and help */
 .phrase-tools { margin-top: 16px; border-top: 1px solid var(--border-subtle); }
 .phrase-tools vc-select { width: 100%; padding: 7px; font: 11px var(--font-mono); }
+.phrase-timing-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.phrase-timing-controls > div { display: grid; justify-items: center; gap: 4px; }
 .phrase-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .phrase-help { margin-top: 20px; color: var(--text-secondary); font: 11px/1.6 var(--font-ui); }
 .phrase-help summary { cursor: pointer; color: var(--text-primary); }

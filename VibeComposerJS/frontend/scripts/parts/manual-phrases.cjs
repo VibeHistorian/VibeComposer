@@ -4,6 +4,61 @@ const { Midi } = require('@tonejs/midi');
 const { fixture, multiSectionFixture, projectData } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
+test('phrase timing moves only selected onsets and records one draft entry per Apply', () => {
+  const { service, ui, load } = fixture();
+  const trackId = 'track-bass-1';
+  service.updateSection(0, { measures: 1 });
+  service.setSectionTrackPresence(0, trackId, true);
+  const sectionId = service.project().arrangement[0].id;
+  const original = [
+    { id: 'pickup', midi: 50, startBeat: -.5, durationBeats: .25, velocity: 78 },
+    { id: 'offbeat', midi: 52, startBeat: .5, durationBeats: .75, velocity: 95 },
+    { id: 'unselected', midi: 51, startBeat: 1.125, durationBeats: .5, velocity: 81 },
+    { id: 'tail', midi: 48, startBeat: 7.375, durationBeats: .625, velocity: 100 },
+  ];
+  assert.equal(service.updateSectionTrackPhrase(sectionId, trackId, original), true);
+  ui.selectedTrackId.set(trackId);
+  const { EditWorkspaceComponent } = load('features/edit/edit-workspace.component.ts');
+  const editor = new EditWorkspaceComponent();
+  editor.sectionId.set(sectionId);
+  editor.ngOnInit();
+  const before = service.exportProjectJson();
+  const draft = editor.draftNotes();
+  const starts = () => editor.draftNotes().map(note => note.startBeat);
+  const selected = ['pickup', 'offbeat', 'tail'];
+
+  editor.applyTiming('quantize');
+  assert.equal(editor.canUndo(), false);
+  editor.selectNotes(selected);
+  editor.swingPercent.set(75);
+  editor.applyTiming('swing');
+  assert.deepEqual(starts(), [-.25, .75, 1.125, 7]);
+  assert.deepEqual(editor.selectedNoteIds(), selected);
+  editor.applyTiming('swing');
+  editor.undo();
+  assert.deepEqual(editor.draftNotes(), draft, 'reapplying an aligned grid creates no undo entry');
+  editor.redo();
+  assert.deepEqual(starts(), [-.25, .75, 1.125, 7]);
+
+  editor.setTimingGrid('0.25');
+  editor.selectNotes(['pickup', 'offbeat']);
+  editor.swingPercent.set(75);
+  editor.applyTiming('swing');
+  assert.deepEqual(starts(), [-.125, .875, 1.125, 7]);
+  editor.quantizeStrength.set(50);
+  editor.applyTiming('quantize');
+  assert.deepEqual(starts(), [-.0625, .9375, 1.125, 7]);
+  editor.quantizeStrength.set(100);
+  editor.applyTiming('quantize');
+  const aligned = [0, 1, 1.125, 7];
+  assert.deepEqual(editor.draftNotes(), draft.map((note, index) => ({ ...note, startBeat: aligned[index] })));
+  assert.equal(service.exportProjectJson(), before);
+  editor.applyLocalChanges();
+  assert.equal(editor.applyError(), null);
+  assert.deepEqual(service.project().arrangement[0].trackPhrases[trackId],
+    original.map((note, index) => ({ ...note, startBeat: aligned[index] })));
+});
+
 test('workspace publishes sounding draft notes at song positions and clears them when editing ends', () => {
   const { service, workspace, ui, load, flushEffects } = fixture();
   const previews = [];
