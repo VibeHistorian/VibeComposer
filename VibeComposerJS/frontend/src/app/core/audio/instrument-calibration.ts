@@ -8,20 +8,20 @@ import { TinySynthEngine } from './tiny-synth-engine';
 const CACHE_KEY = 'vibecomposer.instrument-loudness.v1';
 const RATE = 24000;
 const TARGET_LUFS = -24;
-const MAX_GAIN = 10 ** (12 / 20);
+export const MAX_CALIBRATION_GAIN = 10 ** (12 / 20);
 const MIN_GAIN = 10 ** (-12 / 20);
 const PEAK_CEILING = 10 ** (-3 / 20);
 const banks = new WeakMap<Sf2Bank, Promise<LoudnessProfile>>();
 
 export function calibrationGain(level: number | null, peak: number): number {
   if (level === null || !Number.isFinite(level) || !Number.isFinite(peak) || peak <= 0) return 1;
-  return Math.min(MAX_GAIN, Math.max(MIN_GAIN, 10 ** ((TARGET_LUFS - level) / 20)), PEAK_CEILING / peak);
+  return Math.min(MAX_CALIBRATION_GAIN, Math.max(MIN_GAIN, 10 ** ((TARGET_LUFS - level) / 20)), PEAK_CEILING / peak);
 }
 
 function validProfile(value: unknown): value is LoudnessProfile {
   const p = value as LoudnessProfile | null;
   return !!p && [p.melodic, p.drums].every(a => Array.isArray(a) && a.length === 128
-    && a.every(g => typeof g === 'number' && Number.isFinite(g) && g > 0 && g <= MAX_GAIN));
+    && a.every(g => typeof g === 'number' && Number.isFinite(g) && g > 0 && g <= MAX_CALIBRATION_GAIN));
 }
 function readCache(): Record<string, LoudnessProfile> {
   try {
@@ -73,24 +73,31 @@ export async function measureInstrumentLoudness(bank?: Sf2Bank, progress?: (mess
     const { program, percussion, midi } = probes[index];
     progress?.(`Calibrating instrument loudness: ${index + 1}/${probes.length}`);
     await new Promise<void>(resolve => setTimeout(resolve, 0));
-    const context = new OfflineAudioContext(2, RATE * (percussion ? 2.5 : 6), RATE);
-    const engine: InstrumentEngine = bank && Sf2Engine ? new Sf2Engine(context, bank) : new TinySynthEngine(context, patches);
-    const voices: InstrumentVoice[] = [];
-    try {
-      await engine.prepare();
-      const pitches = percussion ? [midi, midi, midi, midi] : [48, 60, 72];
-      pitches.forEach((pitch, i) => voices.push(...engine.schedule(context.destination, program, percussion,
-        pitch, 100, 0.05 + i * (percussion ? 0.5 : 2), percussion ? 0.2 : 1.2)));
-      await engine.flush();
-      const buffer = await context.startRendering();
-      const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
-      let peak = 0;
-      for (const channel of channels) for (const value of channel) peak = Math.max(peak, Math.abs(value));
-      (percussion ? drums : melodic)[percussion ? midi : program] = calibrationGain(lufs(channels, { fs: RATE }), peak);
-    } finally {
-      for (const voice of voices) voice.dispose();
-      engine.dispose();
-    }
+    (percussion ? drums : melodic)[percussion ? midi : program] = await measureInstrumentProbe(program, percussion, midi,
+      context => bank && Sf2Engine ? new Sf2Engine(context, bank) : new TinySynthEngine(context, patches));
   }
   return { melodic, drums };
+}
+
+/** Apply the same calibration probe to a single replacement patch. */
+export async function measureInstrumentProbe(program: number, percussion: boolean, midi: number,
+  createEngine: (context: OfflineAudioContext) => InstrumentEngine): Promise<number> {
+  const context = new OfflineAudioContext(2, RATE * (percussion ? 2.5 : 6), RATE);
+  const engine = createEngine(context);
+  const voices: InstrumentVoice[] = [];
+  try {
+    await engine.prepare();
+    const pitches = percussion ? [midi, midi, midi, midi] : [48, 60, 72];
+    pitches.forEach((pitch, i) => voices.push(...engine.schedule(context.destination, program, percussion,
+      pitch, 100, 0.05 + i * (percussion ? 0.5 : 2), percussion ? 0.2 : 1.2)));
+    await engine.flush();
+    const buffer = await context.startRendering();
+    const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
+    let peak = 0;
+    for (const channel of channels) for (const value of channel) peak = Math.max(peak, Math.abs(value));
+    return calibrationGain(lufs(channels, { fs: RATE }), peak);
+  } finally {
+    for (const voice of voices) voice.dispose();
+    engine.dispose();
+  }
 }

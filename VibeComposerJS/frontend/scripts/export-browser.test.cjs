@@ -160,7 +160,8 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
           const engineMenu = await selectPopup(engineSelect);
           ensure(engineMenu.querySelector('[data-action="load-soundfont"][role="menuitem"]'), 'soundfont load is an action');
           engineSelect.click();
-          ensure(options.length === 5 && !options.some(o => o.textContent.includes('SNES.sf2')), 'fourth load evicts oldest; three fonts plus two synths');
+          ensure(options.length === 6 && !options.some(o => o.textContent.includes('SNES.sf2')), 'fourth load evicts oldest; three fonts plus three synths');
+          ensure(options.find(o => o.value === 'sgm-prototype')?.textContent.includes('SGM (TinySynth)'), 'SGM has a built-in selector entry');
           const second = options.find(o => o.textContent.includes('Second.sf2'));
           await changeControl(engineSelect, second.value);
           settings.querySelector('[aria-label="Unload Second.sf2"]').click();
@@ -181,6 +182,10 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
           await wait(() => !projectSettings.querySelector('[role="status"]'), 'TinySynth clears soundfont calibration status');
           await changeControl(engineSelect, 'chiptune');
           ensure(!projectSettings.querySelector('[role="status"]'), 'Chiptune shows no calibration status');
+          await changeControl(engineSelect, 'sgm-prototype');
+          await wait(() => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.soundbankName === 'sgm-prototype',
+            'project saves the SGM soundbank key');
+          ensure(!projectSettings.querySelector('[role="status"]'), 'SGM shows no calibration status');
           await changeControl(engineSelect, fourth.value);
           await wait(() => projectSettings.textContent.includes('Loudness normalization ready for Fourth.sf2.'), 'cached soundfont ready after reselection');
           projectSettings.querySelector('[aria-label="Close project settings"]').click();

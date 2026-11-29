@@ -19,4 +19,4 @@ export interface InstrumentEngine {
     tone?: InstrumentTone, tremoloSignal?: AudioNode): InstrumentVoice[];
   dispose(): void;
 }
-export type InstrumentEngineKind = 'synth' | 'chiptune' | `sf2:${number}`;
+export type InstrumentEngineKind = 'synth' | 'chiptune' | 'sgm-prototype' | `sf2:${number}`;

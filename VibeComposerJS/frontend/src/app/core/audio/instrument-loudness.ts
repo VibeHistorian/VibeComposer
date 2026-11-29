@@ -6,6 +6,13 @@ import type { InstrumentEngineKind } from './instrument-engine';
 export async function calibrateInstruments(bank?: Sf2Bank, progress?: (message: string) => void,
   kind: InstrumentEngineKind = 'synth'): Promise<LoudnessProfile> {
   if (kind === 'chiptune') return (await import('./chiptune-loudness')).CHIPTUNE_LOUDNESS_PROFILE;
+  if (kind === 'sgm-prototype') {
+    const { SGM_PROTOTYPE_GAINS: gains } = await import('./sgm-prototype-patches');
+    return {
+      melodic: Array.from({ length: 128 }, (_, program) => gains.melodic[program] ?? 1),
+      drums: Array.from({ length: 128 }, (_, midi) => gains.drums[midi] ?? 1),
+    };
+  }
   if (!bank) return (await import('./tiny-synth-loudness')).TINY_SYNTH_LOUDNESS_PROFILE;
   return (await import('./instrument-calibration')).calibrateSoundfont(bank, progress);
 }

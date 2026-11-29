@@ -29,6 +29,7 @@ import { MAX_VOLUME_PERCENT, mixEnabled, validVolumePercent } from '../../core/a
 import { INSTRUMENT_TONE_CONTROLS, type InstrumentToneKey } from '../../core/audio/instrument-tone';
 import { InstrumentSettingsService } from '../../core/audio/instrument-settings.service';
 import { synthInstrumentEnvelopes } from '../../core/audio/tiny-synth-engine';
+import { customSynthKind, loadCustomSynthPatches } from '../../core/audio/built-in-soundbanks';
 import { samePhraseInputs } from '../../core/music/phrase-inputs';
 import { partEditorContext } from '../part-settings/part-editor-context';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, resource, signal, untracked, viewChild } from '@angular/core';
@@ -265,22 +266,24 @@ export class WorkspaceCanvasComponent {
   });
   readonly midi = inject(MidiOutputService);
   private readonly instrumentSettings = inject(InstrumentSettingsService);
-  private readonly chiptunePatches = resource({
-    params: () => this.instrumentSettings.kind() === 'chiptune' ? 'chiptune' : undefined,
-    loader: async () => (await import('../../core/audio/chiptune-patches')).CHIPTUNE_PATCHES,
+  private readonly customSynthPatches = resource({
+    params: () => customSynthKind(this.instrumentSettings.kind()),
+    loader: ({ params }) => loadCustomSynthPatches(params),
   });
   readonly toneProfiles = computed(() => {
     const profiles = new Map<number, ReturnType<typeof instrumentToneProfile>>();
     if (this.midi.selectedOutput()) return profiles;
     const kind = this.instrumentSettings.kind(), bank = this.instrumentSettings.selectedBank();
+    const custom = customSynthKind(kind);
     const name = this.project().soundbankName ?? 'synth';
     // An unavailable saved bank uses TinySynth temporarily. Its overrides belong to the saved bank.
-    if (kind === 'synth' && name !== 'synth' || kind === 'chiptune' && !this.chiptunePatches.hasValue()) return profiles;
+    if (kind === 'synth' && name !== 'synth' || custom && !this.customSynthPatches.hasValue()) return profiles;
+    const patches = custom ? this.customSynthPatches.value() : undefined;
     for (const { role, mix: { program } } of this.project().tracks) {
       if (role === 'drums' || profiles.has(program)) continue;
       const envelopes = bank ? (bank.presets.find(preset => preset.bank === 0 && preset.program === program)?.regions ?? []).map(region => ({
         attack: region.ampAttack ?? 0, decay: region.ampDecay, sustain: region.ampSustain, release: region.ampRelease ?? 0,
-      })) : synthInstrumentEnvelopes(program, kind === 'chiptune' ? this.chiptunePatches.value() : undefined);
+      })) : synthInstrumentEnvelopes(program, patches);
       if (envelopes.length) profiles.set(program, instrumentToneProfile(`${kind}:${program}`, name, envelopes));
     }
     return profiles;

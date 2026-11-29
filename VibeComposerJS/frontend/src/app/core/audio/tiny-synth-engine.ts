@@ -12,12 +12,15 @@ export interface SynthOperator {
   w: string; v: number; g?: number; t?: number; f?: number;
   a?: number; h?: number; d?: number; s?: number; r?: number; p?: number; q?: number; k?: number;
   envelope?: SynthEnvelope;
+  /** Band-pass for a carrier, used to shape synthesized noise. */
+  bandpass?: { readonly frequency: number; readonly q: number };
   /** For gain routing (g > 10), v is a fraction of the target carrier's peak gain. */
   relativeAmplitude?: boolean;
 }
 export interface SynthPatchBank {
-  readonly melodic: readonly (readonly SynthOperator[])[];
-  readonly drums: readonly (readonly SynthOperator[])[];
+  readonly melodic: Readonly<Partial<Record<number, readonly SynthOperator[]>>>;
+  /** Drum overrides are indexed from MIDI note 35. */
+  readonly drums: Readonly<Partial<Record<number, readonly SynthOperator[]>>>;
   readonly waves?: Readonly<Record<string, { real: readonly number[]; imag: readonly number[] }>>;
 }
 interface TinyVoice {
@@ -61,7 +64,8 @@ export function synthInstrumentEnvelopes(program: number, patches?: SynthPatchBa
     // Native exponential decay closes 99% of the gap to sustain after ln(100) time constants.
     return op.envelope ? envelope : { ...envelope, decay: envelope.decay * Math.log(100) };
   });
-  if (patches) return carriers(patches.melodic[program] ?? []);
+  const patch = patches?.melodic[program];
+  if (patch) return carriers(patch);
   if (!gmEnvelopes) {
     const synth = new WebAudioTinySynth({ internalcontext: 0 }) as TinySynthInternals;
     clearInterval(synth.timerId);
@@ -127,8 +131,23 @@ export class TinySynthEngine implements InstrumentEngine {
           new Float32Array(wave.real), new Float32Array(wave.imag), { disableNormalization: true });
       }
       // setTimbre fills defaults in place. Keep the shipped bank immutable across engines.
-      patches.melodic.forEach((patch, program) => this.synth.setTimbre(0, program, patch.map(op => ({ ...op }))));
-      patches.drums.forEach((patch, index) => this.synth.setTimbre(1, index + 35, patch.map(op => ({ ...op }))));
+      for (const [program, patch] of Object.entries(patches.melodic)) {
+        if (patch) this.synth.setTimbre(0, Number(program), patch.map(op => ({ ...op })));
+      }
+      for (const [index, patch] of Object.entries(patches.drums)) {
+        if (!patch) continue;
+        const slot = Number(index);
+        const operators = patch.map(op => ({ ...op }));
+        if (slot + 35 === 82) {
+          // TinySynth fills drum operator defaults only through note 81.
+          // Fill the shaker's defaults through the maracas slot, then restore it.
+          const maracas = this.synth.drummap[70 - 35];
+          this.synth.drummap[70 - 35] = { p: [] };
+          this.synth.setTimbre(1, 70, operators);
+          this.synth.drummap[slot] = this.synth.drummap[70 - 35];
+          this.synth.drummap[70 - 35] = maracas;
+        } else this.synth.setTimbre(1, slot + 35, operators);
+      }
     }
     // All rendered operators go straight to our track buses, bypassing its mixer.
     this.synth.out.disconnect();
@@ -148,7 +167,7 @@ export class TinySynthEngine implements InstrumentEngine {
     tone?: InstrumentTone, tremoloSignal?: AudioNode): InstrumentVoice[] {
     if (velocity <= 0) return [];
     // TinySynth has no shaker (82); approximate it with maracas (70) for internal audio only.
-    if (percussion && midi === 82) midi = 70;
+    if (percussion && midi === 82 && !this.synth.drummap[midi - 35]) midi = 70;
     let timbre = percussion ? this.synth.drummap[midi - 35]?.p : this.synth.program[program]?.p;
     if (!timbre) return [];
     if (timbre.some(op => op.relativeAmplitude)) {
@@ -191,6 +210,17 @@ export class TinySynthEngine implements InstrumentEngine {
     }
     const voice = this.synth.notetab.pop();
     if (!voice) { disconnect(); return []; }
+    const filters = timbre.some(operator => operator.bandpass) ? timbre.map(({ g, bandpass }, index) => {
+      if (g || !bandpass) return undefined;
+      const filter = this.context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = Math.min(bandpass.frequency, this.context.sampleRate * .49);
+      filter.Q.value = bandpass.q;
+      voice.g[index].disconnect(tail);
+      voice.g[index].connect(filter);
+      filter.connect(tail);
+      return filter;
+    }) : undefined;
     const fadeTail = (end: number) => {
       if (end <= start) return;
       tail.gain.setValueAtTime(1, Math.max(start, end - 0.005));
@@ -262,6 +292,7 @@ export class TinySynthEngine implements InstrumentEngine {
         if (--remaining === 0) disconnect();
         source.disconnect();
         voice.g[index].disconnect();
+        filters?.[index]?.disconnect();
         const detune = (source as OscillatorNode | AudioBufferSourceNode).detune;
         if (detune) {
           try { this.synth.chmod[0].disconnect(detune); } catch { /* Already detached. */ }

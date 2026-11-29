@@ -10,6 +10,8 @@ test('real PCM calibration, normalized rendering, content cache reuse and disabl
   const bundle = esbuild.buildSync({ stdin: {
     contents: `export { calibrateInstruments } from './src/app/core/audio/instrument-loudness';
       export { TINY_SYNTH_LOUDNESS_PROFILE } from './src/app/core/audio/tiny-synth-loudness';
+      export { SGM_PROTOTYPE_GAINS, SGM_PROTOTYPE_PATCHES } from './src/app/core/audio/sgm-prototype-patches';
+      export { synthInstrumentEnvelopes } from './src/app/core/audio/tiny-synth-engine';
       export { createInstrumentEngine } from './src/app/core/audio/create-instrument-engine';
       export { Sf2Bank } from './src/app/core/audio/sf2-resolver';`,
     resolveDir: path.resolve(__dirname, '..'), loader: 'ts',
@@ -70,6 +72,55 @@ test('real PCM calibration, normalized rendering, content cache reuse and disabl
     const tinyEngine = await Calibration.createInstrumentEngine(new NativeOffline(2, 24000, 24000), 'synth', undefined, true);
     tinyEngine.dispose();
     ensure(renders === rendersBeforeTiny, 'TinySynth uses no calibration renders');
+    const sgm = await Calibration.calibrateInstruments(undefined, undefined, 'sgm-prototype');
+    const gains = Calibration.SGM_PROTOTYPE_GAINS;
+    const sgmPatches = Calibration.SGM_PROTOTYPE_PATCHES;
+    const validGain = gain => Number.isFinite(gain) && gain > 0;
+    ensure(sgm.melodic.every((gain, i) => gain === gains.melodic[i] && validGain(gain) && sgmPatches.melodic[i]?.length),
+      'all 128 SGM programs have fitted operators and measured gains');
+    for (let midi = 35; midi <= 82; midi++) {
+      ensure(sgm.drums[midi] === gains.drums[midi] && validGain(gains.drums[midi]) && sgmPatches.drums[midi - 35]?.length,
+        'SGM drum note ' + midi + ' has fitted operators and measured gain');
+    }
+    ensure(JSON.stringify(Calibration.synthInstrumentEnvelopes(16, sgmPatches))
+      !== JSON.stringify(Calibration.synthInstrumentEnvelopes(16)), 'drawbar organ tone controls expose fitted envelopes');
+    const noiseLayers = patch => patch.filter(operator => operator.w.startsWith('n'));
+    for (const program of [1, 2, 3, 9, 14, 15, 16, 17, 20, 30, 112, 124]) {
+      ensure(noiseLayers(sgmPatches.melodic[program]).length === 0, 'tonal program ' + program + ' has no noise layer');
+    }
+    for (const program of [25, 26, 28, 36, 46, 47, 55, 107, 116, 117]) {
+      const layers = noiseLayers(sgmPatches.melodic[program]);
+      ensure(layers.length <= 1 && layers.every(op => op.d <= .032 && op.s === 0),
+        'program ' + program + ' permits only a brief noise transient');
+    }
+    ensure(noiseLayers(sgmPatches.melodic[122]).length > 0 && noiseLayers(sgmPatches.drums[38 - 35]).length > 0,
+      'seashore and snare keep their noise layers');
+    const renderSynth = async (kind, percussion, program, midi) => {
+      const context = new NativeOffline(1, 24000, 24000);
+      const engine = await Calibration.createInstrumentEngine(context, kind, undefined, true);
+      const voices = engine.schedule(context.destination, program, percussion, midi, 100, .05, .4);
+      try {
+        return (await context.startRendering()).getChannelData(0);
+      } finally {
+        voices.forEach(voice => voice.dispose());
+        engine.dispose();
+      }
+    };
+    for (const [percussion, program, midi] of [
+      [false, 0, 60], [false, 19, 60], [false, 24, 55], [false, 32, 45], [false, 56, 60], [false, 127, 60],
+      [true, 0, 36], [true, 0, 38], [true, 0, 49], [true, 0, 82],
+    ]) {
+      const fitted = await renderSynth('sgm-prototype', percussion, program, midi);
+      const stock = await renderSynth('synth', percussion, program, midi);
+      ensure(fitted.every(Number.isFinite) && fitted.some(sample => Math.abs(sample) > .001), 'fitted slot renders');
+      ensure(fitted.some((sample, i) => Math.abs(sample - stock[i]) > .001), 'fitted slot differs from stock');
+    }
+    const drumContext = new NativeOffline(1, 24000, 24000);
+    const fittedDrums = await Calibration.createInstrumentEngine(drumContext, 'sgm-prototype');
+    try {
+      ensure(fittedDrums.synth.drummap[70 - 35].p !== fittedDrums.synth.drummap[82 - 35].p,
+        'native shaker uses its own fitted timbre and preserves maracas');
+    } finally { fittedDrums.dispose(); }
     await fetch('/result', { method: 'POST', body: JSON.stringify({ seconds, tinySeconds: (performance.now()-tinyStart)/1000, renders }) });
   } catch (error) { await fetch('/result', { method: 'POST', body: JSON.stringify({ error: String(error.stack || error) }) }); } })();
   </script>`;

@@ -2,6 +2,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import { ProjectService } from '../project/project.service';
 import type { InstrumentEngineKind } from './instrument-engine';
 import type { Sf2Bank } from './sf2-resolver';
+import { BUILT_IN_SOUNDBANKS } from './built-in-soundbanks';
 
 export const MAX_SOUNDFONT_BYTES = 250 * 1024 * 1024;
 export const MAX_LOADED_SOUNDFONTS = 3;
@@ -25,8 +26,7 @@ export class InstrumentSettingsService {
   readonly selectedBank = computed(() => this.selection().bank);
   readonly busy = signal(false);
   readonly message = signal('');
-  readonly options = computed(() => [{ value: 'synth', label: 'TinySynth' },
-    { value: 'chiptune', label: 'Chiptune (TinySynth)' },
+  readonly options = computed(() => [...BUILT_IN_SOUNDBANKS,
     ...this.loaded().map(bank => ({ value: bank.id, label: bank.name }))]);
   private nextId = 0;
 
@@ -39,7 +39,9 @@ export class InstrumentSettingsService {
   }
 
   resolve(name: string | undefined): { kind: InstrumentEngineKind; bank?: Sf2Bank } {
-    if (name === undefined || name === 'synth' || name === 'chiptune') return { kind: name ?? 'synth' };
+    if (name === undefined) return { kind: 'synth' };
+    const builtIn = BUILT_IN_SOUNDBANKS.find(option => option.value === name);
+    if (builtIn) return { kind: builtIn.value };
     const loaded = this.loaded().find(bank => bank.name === name);
     return loaded ? { kind: loaded.id, bank: loaded.bank } : { kind: 'synth' };
   }
@@ -65,7 +67,8 @@ export class InstrumentSettingsService {
     }
   }
   select(id: string): void {
-    const name = id === 'synth' || id === 'chiptune' ? id : this.loaded().find(bank => bank.id === id)?.name;
+    const name = BUILT_IN_SOUNDBANKS.find(option => option.value === id)?.value
+      ?? this.loaded().find(bank => bank.id === id)?.name;
     if (name !== undefined) this.projects.setSoundbankName(name);
   }
   async load(file: File): Promise<void> {

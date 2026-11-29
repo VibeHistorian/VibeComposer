@@ -27,6 +27,7 @@ function fixture(calibrateInstruments = async () => ({})) {
     '../project/project.service': { ProjectService: class {} },
     './instrument-loudness': { calibrateInstruments },
     './sf2-resolver': { Sf2Bank },
+    './built-in-soundbanks': require('./music-loader.cjs').loadMusic('../audio/built-in-soundbanks.ts'),
   };
   new Function('require', 'module', 'exports', compiled)(name => dependencies[name], module, module.exports);
   const service = new module.exports.InstrumentSettingsService();
@@ -93,7 +94,7 @@ test('loaded soundfonts appear in transport options, select by stable identity a
   service.select(ids[0]);
   await service.load(file('four.sf2'));
   assert.deepEqual(service.loaded().map(b => b.name), ['two.sf2','three.sf2','four.sf2']);
-  assert.equal(service.options().length, 5);
+  assert.equal(service.options().length, 6);
   assert.equal(service.selectedBank(), service.loaded()[2].bank);
   assert.match(service.message(), /Unloaded one.sf2/);
   service.select(ids[0]);
@@ -105,13 +106,22 @@ test('loaded soundfonts appear in transport options, select by stable identity a
 
 test('bundled synths use normalization without starting a calibration or showing status', async () => {
   let attempts = 0;
-  const {service, runEffect, setNormalization} = fixture(async () => { attempts++; });
+  const {service, projects, runEffect, setNormalization} = fixture(async () => { attempts++; });
   await setNormalization(true);
   assert.equal(service.calibrationStatus(), '');
   service.select('chiptune');
   assert.equal(service.kind(), 'chiptune');
   assert.equal(service.selectedBank(), undefined);
   assert.ok(service.options().some(option => option.value === 'chiptune'));
+  runEffect();
+  await new Promise(setImmediate);
+  assert.equal(service.calibrationStatus(), '');
+  service.select('sgm-prototype');
+  assert.equal(projects.project().soundbankName, 'sgm-prototype');
+  assert.equal(service.kind(), 'sgm-prototype');
+  assert.equal(service.selectedBank(), undefined);
+  assert.equal(service.loaded().length, 0);
+  assert.deepEqual(service.options().slice(0, 3).map(option => option.value), ['synth', 'chiptune', 'sgm-prototype']);
   runEffect();
   await new Promise(setImmediate);
   assert.equal(service.calibrationStatus(), '');
