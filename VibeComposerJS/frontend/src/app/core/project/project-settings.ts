@@ -21,6 +21,7 @@ export interface ProjectBehaviorSettings {
   readonly harmonyFollowsMode: HarmonyModeScope;
   readonly manualPhrasesFollowMode: boolean;
   readonly drumMapping: DrumMappingPreference;
+  readonly normalizeInstrumentLoudness: boolean;
 }
 
 export const DEFAULT_PROJECT_BEHAVIOR: ProjectBehaviorSettings = {
@@ -35,6 +36,7 @@ export const DEFAULT_PROJECT_BEHAVIOR: ProjectBehaviorSettings = {
   harmonyFollowsMode: 'all',
   manualPhrasesFollowMode: true,
   drumMapping: 'auto',
+  normalizeInstrumentLoudness: true,
 };
 
 const behaviorKeys = Object.keys(DEFAULT_PROJECT_BEHAVIOR) as (keyof ProjectBehaviorSettings)[];
@@ -63,7 +65,8 @@ export function decodeProjectBehavior(value: unknown, allowOtherFields = false):
     || !['auto', 'general-midi', 'chromatic'].includes(drumMapping)
     || !['off', 'global', 'all'].includes(harmonyFollowsMode)
     || [settings.accompanimentFitting, settings.generateArrangementVariations,
-      settings.rerollPresenceWithVariations, settings.manualPhrasesFollowMode].some(field => typeof field !== 'boolean')) return undefined;
+      settings.rerollPresenceWithVariations, settings.manualPhrasesFollowMode,
+      settings.normalizeInstrumentLoudness].some(field => typeof field !== 'boolean')) return undefined;
   const variationRerolls = keys.includes('variationRerolls') ? decodeVariationRerolls(settings.variationRerolls) : settings.variationRerolls;
   const sectionTypeChances = keys.includes('sectionTypeChances') ? decodeSectionTypeChances(settings.sectionTypeChances) : settings.sectionTypeChances;
   if (!variationRerolls || !sectionTypeChances) return undefined;

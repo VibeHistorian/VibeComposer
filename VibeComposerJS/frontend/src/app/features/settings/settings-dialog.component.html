@@ -257,10 +257,6 @@
               </div>
             }
             @if (instruments.message()) { <p role="status">{{ instruments.message() }}</p> }
-            <div class="setting-row" vcSettingRow label="Instrument loudness normalization" scope="ui" descriptionId="instrument-normalization-description" description="Balance melodic instruments and individual drum sounds in TinySynth, Chiptune and loaded soundfonts. Applies to playback, note previews and audio export. Both bundled synths are ready immediately. Soundfont calibration starts when enabled or when selecting a bank; progress and readiness appear below, and results are cached. Leave off to preserve the engine's original instrument levels. External MIDI is unaffected.">
-              <div class="setting-controls"><input type="checkbox" aria-label="Instrument loudness normalization" aria-describedby="instrument-normalization-description"
-                [checked]="instruments.normalization()" (change)="instruments.setNormalization($any($event.target).checked)" /></div>
-            </div>
             @if (instruments.calibrationStatus()) { <p role="status">{{ instruments.calibrationStatus() }}</p> }
             <div class="setting-row" vcSettingRow label="Discard old phrase editor notes when MIDI is dropped" scope="ui" description="When off, dropped MIDI is added to the existing phrase.">
               <div class="setting-controls"><input type="checkbox" aria-label="Discard phrase notes on MIDI drop" [checked]="preferences.discardPhraseNotesOnMidiDrop()" (change)="preferences.toggleDiscardPhraseNotesOnMidiDrop()" /></div>
@@ -270,6 +266,11 @@
         @case ('project-midi') {
           <section aria-labelledby="project-midi-title">
             <h2 id="project-midi-title">MIDI</h2>
+            <div class="setting-row" vcSettingRow label="Instrument loudness normalization" scope="sound" descriptionId="instrument-normalization-description" description="Balance melodic instruments and individual drum sounds in TinySynth, Chiptune and loaded soundfonts during playback, preview and audio export. Soundfont calibrations are shared across projects.">
+              <div class="setting-controls"><input type="checkbox" aria-label="Instrument loudness normalization" aria-describedby="instrument-normalization-description"
+                [checked]="behavior().normalizeInstrumentLoudness" (change)="updateBehavior({ normalizeInstrumentLoudness: $any($event.target).checked })" /></div>
+            </div>
+            @if (isProject && instruments.calibrationStatus()) { <p role="status">{{ instruments.calibrationStatus() }}</p> }
             <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles. Existing tracks are retained."><div class="setting-controls">@for (role of roles; track role) {
               <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
             }</div></div>

@@ -123,8 +123,23 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
       try {
         if (${Boolean(sampler)}) {
           const engineSelect = await wait(() => document.querySelector(':is(vc-select, vc-menu-select)[aria-label="Audio instrument engine"]'), 'instrument selector');
+          const projectNormalization = async () => {
+            document.querySelector('[aria-label="Project Settings"]').click();
+            const dialog = await wait(() => document.querySelector('vc-settings-dialog'), 'Project Settings');
+            (await wait(() => dialog.querySelector('.settings-sidebar [aria-label="MIDI"]'), 'project MIDI page')).click();
+            return await wait(() => dialog.querySelector('[aria-label="Instrument loudness normalization"]'), 'normalization checkbox');
+          };
+          const savedNormalization = () => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.behaviorSettings?.normalizeInstrumentLoudness ?? true;
+          const initialNormalization = await projectNormalization();
+          ensure(initialNormalization.checked, 'normalization defaults on');
+          initialNormalization.click();
+          await wait(() => savedNormalization() === false, 'disabled normalization saved in the project');
+          document.querySelector('[aria-label="Close project settings"]').click();
           document.querySelector('[aria-label="Settings"]').click();
           const settings = await wait(() => document.querySelector('vc-settings-dialog'), 'soundfont settings');
+          (await wait(() => settings.querySelector('[aria-label="New Project Defaults MIDI"]'), 'new-project MIDI page')).click();
+          const defaultNormalization = await wait(() => settings.querySelector('[aria-label="Instrument loudness normalization"]'), 'normalization default');
+          ensure(defaultNormalization.checked && savedNormalization() === false, 'the new-project default stays on');
           (await wait(() => [...settings.querySelectorAll('.settings-sidebar button')].find(b => b.querySelector('span')?.textContent.trim() === 'MIDI'), 'MIDI category')).click();
           const input = await wait(() => settings.querySelector('input[aria-label="Load soundfont"]'), 'soundfont picker');
           const bytes = Uint8Array.from(atob('${sf2Base64}'), c => c.charCodeAt(0));
@@ -153,20 +168,22 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
           ensure(!document.querySelector('.track-group.bass .track-instrument-tone'), 'fallback hides the unavailable patch controls');
           const fourth = (await selectOptions(engineSelect)).find(o => o.textContent.includes('Fourth.sf2'));
           await changeControl(engineSelect, fourth.value);
-          const normalization = settings.querySelector('[aria-label="Instrument loudness normalization"]');
-          ensure(normalization && !normalization.checked, 'normalization is opt-in');
+          settings.querySelector('[aria-label="Close settings"]').click();
+          const normalization = await projectNormalization();
+          ensure(!normalization.checked, 'project setting remains off');
+          const projectSettings = normalization.closest('vc-settings-dialog');
           normalization.click();
-          await wait(() => localStorage.getItem('vibecomposer.instrument-normalization.v1') === 'true', 'normalization preference saved');
-          await wait(() => settings.textContent.includes('Calibrating instrument loudness:'), 'calibration progress while settings is open');
-          await wait(() => settings.textContent.includes('Loudness normalization ready for Fourth.sf2.'), 'soundfont ready before playback or export');
+          await wait(() => savedNormalization() === true, 'enabled normalization saved in the project');
+          await wait(() => projectSettings.textContent.includes('Calibrating instrument loudness:'), 'calibration progress while settings is open');
+          await wait(() => projectSettings.textContent.includes('Loudness normalization ready for Fourth.sf2.'), 'soundfont ready before playback or export');
           ensure(downloads.length === 0, 'calibration does not require exporting');
           await changeControl(engineSelect, 'synth');
-          await wait(() => settings.textContent.includes('Loudness normalization ready for TinySynth.'), 'bundled TinySynth ready in settings');
+          await wait(() => !projectSettings.querySelector('[role="status"]'), 'TinySynth clears soundfont calibration status');
           await changeControl(engineSelect, 'chiptune');
-          await wait(() => settings.textContent.includes('Loudness normalization ready for Chiptune (TinySynth).'), 'bundled chiptune ready in settings');
+          ensure(!projectSettings.querySelector('[role="status"]'), 'Chiptune shows no calibration status');
           await changeControl(engineSelect, fourth.value);
-          await wait(() => settings.textContent.includes('Loudness normalization ready for Fourth.sf2.'), 'cached soundfont ready after reselection');
-          settings.querySelector('[aria-label="Close settings"]').click();
+          await wait(() => projectSettings.textContent.includes('Loudness normalization ready for Fourth.sf2.'), 'cached soundfont ready after reselection');
+          projectSettings.querySelector('[aria-label="Close project settings"]').click();
         }
         if (${!!chiptune}) {
           const engineSelect = await wait(() => document.querySelector(':is(vc-select, vc-menu-select)[aria-label="Audio instrument engine"]'), 'instrument selector');

@@ -269,7 +269,7 @@ test('offline SF2 export preserves shared glides, sustained notes and long relea
         track('low', 100),
       ];
       const note = midi => [{ id: 'held', midi, startBeat: 0, durationBeats: 3.8, velocity: 100 }];
-      const project = { ...DEFAULT_PROJECT, tempoBpm: 120, tracks, arrangement: [{
+      const project = { ...DEFAULT_PROJECT, behaviorSettings: { normalizeInstrumentLoudness: false }, tempoBpm: 120, tracks, arrangement: [{
         id: 'glides', type: 'VERSE1', measures: 1, trackPresence: { high: true, low: true },
         trackPhrases: { high: note(69), low: note(57) },
       }] };

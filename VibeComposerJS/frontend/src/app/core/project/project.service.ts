@@ -1950,8 +1950,10 @@ export class ProjectService {
 
   private decodeStoredProject(value: unknown, applyLegacySettings: boolean): CompositionProject | undefined {
     // A pre-split workspace used this installation's generation preferences for every open project.
-    const behaviorSettings = applyLegacySettings ? this.uiPreferences.newProjectSettings().behaviorSettings : undefined;
-    const restored = behaviorSettings && value && typeof value === 'object' && !('behaviorSettings' in value)
+    const previous = applyLegacySettings ? this.uiPreferences.newProjectSettings().behaviorSettings : undefined;
+    // Normalization was stored separately before the split. Missing project values use the built-in default.
+    const { normalizeInstrumentLoudness, ...behaviorSettings } = previous ?? {};
+    const restored = Object.keys(behaviorSettings).length && value && typeof value === 'object' && !('behaviorSettings' in value)
       ? { ...value, behaviorSettings } : value;
     return decodeProject(restored, DEFAULT_SECTION_TYPE_CHANCES, Math.random);
   }

@@ -17,7 +17,6 @@ export class AudioExportService {
   async export(project: CompositionProject, region?: AudioExportRegion, mode: AudioExportMode = 'mix'): Promise<{ blob: Blob; warnings: string[] }> {
     if (this.busy()) throw new Error('An audio export is already running.');
     const { kind, bank } = this.instruments.resolve(project.soundbankName);
-    const normalize = this.instruments.normalization();
     this.busy.set(true);
     this.progress.set(0);
     this.status.set('Rendering audio: 0%...');
@@ -35,7 +34,7 @@ export class AudioExportService {
         };
         onProgress(0);
         const buffer = await renderPreparedAudio(prepared, tracks, {
-          kind, bank, normalize, onProgress,
+          kind, bank, onProgress,
           calibrationProgress: message => this.status.set(message),
           onWarning: warning => warnings.push(stem ? `${stem}: ${warning}` : warning),
         });

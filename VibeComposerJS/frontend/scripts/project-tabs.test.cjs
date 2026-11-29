@@ -111,8 +111,11 @@ test('new-project defaults are copied once and project settings follow tabs, his
   const first = service.activeProjectTabId(), original = service.exportProjectJson();
   const history = service.historyPosition();
   const chances = service.behaviorSettings().sectionTypeChances;
+  assert.equal(service.behaviorSettings().normalizeInstrumentLoudness, true);
+  assert.equal(uiPreferences.preferences().normalizeInstrumentLoudness, true);
   const sectionTypeChances = { ...chances, INTRO: { ...chances.INTRO, melody: 90 } };
-  uiPreferences.updateProjectBehaviorDefaults({ composeBpmMin: 120, composeBpmMax: 120, sectionTypeChances, drumMapping: 'chromatic' });
+  uiPreferences.updateProjectBehaviorDefaults({ composeBpmMin: 120, composeBpmMax: 120, sectionTypeChances, drumMapping: 'chromatic',
+    normalizeInstrumentLoudness: false });
   uiPreferences.updateProjectSoundDefaults({ harmonySettings: { generation: 'FIFTHS' }, melodyGlobal: { contextualMelody: false },
     humanization: { timingBeats: .05, durationBeats: 0 }, midiPadding: { drums: 3 } });
   assert.equal(service.exportProjectJson(), original);
@@ -127,7 +130,11 @@ test('new-project defaults are copied once and project settings follow tabs, his
   assert.equal(service.behaviorSettings().composeBpmMin, 120);
   assert.equal(service.behaviorSettings().sectionTypeChances.INTRO.melody, 90);
   assert.equal(service.behaviorSettings().drumMapping, 'chromatic');
+  assert.equal(service.behaviorSettings().normalizeInstrumentLoudness, false);
   assert.equal(service.canUndo(), false);
+  service.updateProjectBehavior({ normalizeInstrumentLoudness: true });
+  assert.equal(service.behaviorSettings().normalizeInstrumentLoudness, true);
+  service.undo(); assert.equal(service.exportProjectJson(), created);
 
   service.updateProjectBehavior({ composeBpmMin: 121 });
   assert.equal(service.exportProjectJson(), created, 'invalid bounds leave the project untouched');
@@ -147,11 +154,13 @@ test('new-project defaults are copied once and project settings follow tabs, his
   const restored = new (load('core/project/project.service.ts').ProjectService)();
   assert.deepEqual(projectData(restored.exportProjectJson()), projectData(original));
   restored.switchProjectTab(second);
+  assert.equal(restored.behaviorSettings().normalizeInstrumentLoudness, false);
   assert.deepEqual(projectData(restored.exportProjectJson()), projectData(edited));
   assert.equal(restored.importProjectJson(edited), true);
   assert.equal(restored.behaviorSettings().composeBpmMin, 75);
   assert.equal(restored.project().harmonySettings.generation, 'FIFTHS');
   assert.equal(restored.importProjectJson(original), true);
+  assert.equal(restored.behaviorSettings().normalizeInstrumentLoudness, true);
   assert.equal(restored.behaviorSettings().composeBpmMin, 60);
   const { DEFAULT_HARMONY_SETTINGS } = load('core/music/harmony-voicing.ts');
   assert.equal(restored.project().harmonySettings?.generation ?? DEFAULT_HARMONY_SETTINGS.generation, 'RANDOM');
@@ -163,11 +172,12 @@ test('a restored pre-split workspace retains its former generation preferences',
   await service.flushPersistence();
   delete workspaceStorage.saved.projectSettingsVersion;
   stored.delete('vibecomposer.project.v12');
-  uiPreferences.updateProjectBehaviorDefaults({ accompanimentFitting: false, drumRerollMode: 'legacy' });
+  uiPreferences.updateProjectBehaviorDefaults({ accompanimentFitting: false, drumRerollMode: 'legacy', normalizeInstrumentLoudness: false });
   const restored = new (load('core/project/project.service.ts').ProjectService)();
   assert.equal(restored.project().name, 'Existing project');
   assert.equal(restored.behaviorSettings().drumRerollMode, 'legacy');
   assert.equal(restored.behaviorSettings().accompanimentFitting, false);
+  assert.equal(restored.behaviorSettings().normalizeInstrumentLoudness, true);
   restored.undo();
   assert.equal(restored.behaviorSettings().drumRerollMode, 'legacy');
   await restored.flushPersistence();

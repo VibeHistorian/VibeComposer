@@ -1,6 +1,7 @@
 import { protectedAudioOutput } from './output-limiter';
 import { resolveProjectTimeline } from '../music/project-timeline';
 import type { CompositionProject } from '../project/project.model';
+import { resolveProjectBehavior } from '../project/project-settings';
 import type { CompositionTrack } from '../project/track.model';
 import { mixEnabled } from './mix-values';
 import { createInstrumentEngine } from './create-instrument-engine';
@@ -65,13 +66,14 @@ export function prepareProjectAudio(project: CompositionProject, region?: AudioE
 
 /** Render the arrangement or a bounded region with the playback instruments, tempo map and mix. */
 export async function renderProjectAudio(project: CompositionProject, onProgress?: (percent: number) => void, kind: InstrumentEngineKind = 'synth', bank?: Sf2Bank, region?: AudioExportRegion,
-  normalize = false, calibrationProgress?: (message: string) => void, onWarning?: (message: string) => void): Promise<AudioBuffer> {
+  normalize?: boolean, calibrationProgress?: (message: string) => void, onWarning?: (message: string) => void): Promise<AudioBuffer> {
   const prepared = prepareProjectAudio(project, region);
   return renderPreparedAudio(prepared, prepared.tracks, { kind, bank, normalize, onProgress, calibrationProgress, onWarning });
 }
 
 export async function renderPreparedAudio({ project, region, timeline, glides }: ReturnType<typeof prepareProjectAudio>,
-  tracks: readonly AudioExportTrack[], { kind = 'synth', bank, normalize = false, onProgress, calibrationProgress, onWarning }: AudioRenderOptions): Promise<AudioBuffer> {
+  tracks: readonly AudioExportTrack[], { kind = 'synth', bank, normalize = resolveProjectBehavior(project).normalizeInstrumentLoudness,
+    onProgress, calibrationProgress, onWarning }: AudioRenderOptions): Promise<AudioBuffer> {
   const { startBeat, endBeat } = region ?? timeline.soundingBounds;
   const offsetSeconds = -timeline.beatToSeconds(startBeat);
   const songSeconds = timeline.beatToSeconds(endBeat) + offsetSeconds;

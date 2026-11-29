@@ -5,10 +5,6 @@ import type { Sf2Bank } from './sf2-resolver';
 
 export const MAX_SOUNDFONT_BYTES = 250 * 1024 * 1024;
 export const MAX_LOADED_SOUNDFONTS = 3;
-const NORMALIZATION_KEY = 'vibecomposer.instrument-normalization.v1';
-function loadNormalization(): boolean {
-  try { return localStorage.getItem(NORMALIZATION_KEY) === 'true'; } catch { return false; }
-}
 export interface LoadedSoundfont {
   readonly id: InstrumentEngineKind;
   readonly name: string;
@@ -19,7 +15,7 @@ export interface LoadedSoundfont {
 @Injectable({ providedIn: 'root' })
 export class InstrumentSettingsService {
   private readonly projects = inject(ProjectService);
-  readonly normalization = signal(loadNormalization());
+  readonly normalization = computed(() => this.projects.behaviorSettings().normalizeInstrumentLoudness);
   readonly calibrationStatus = signal('');
   private calibrationRequest = 0;
   private readonly banks = signal<readonly LoadedSoundfont[]>([]);
@@ -37,6 +33,7 @@ export class InstrumentSettingsService {
   constructor() {
     effect(() => {
       this.kind();
+      this.normalization();
       untracked(() => void this.prepareNormalization());
     });
   }
@@ -47,23 +44,17 @@ export class InstrumentSettingsService {
     return loaded ? { kind: loaded.id, bank: loaded.bank } : { kind: 'synth' };
   }
 
-  async setNormalization(enabled: boolean): Promise<void> {
-    this.normalization.set(enabled);
-    try { localStorage.setItem(NORMALIZATION_KEY, String(enabled)); } catch { /* Session preference remains usable. */ }
-    await this.prepareNormalization();
-  }
   /** Prepare while Settings is still open; selection changes invalidate old status updates. */
   private async prepareNormalization(): Promise<void> {
     const request = ++this.calibrationRequest;
-    if (!this.normalization()) { this.calibrationStatus.set(''); return; }
     const kind = this.kind(), bank = this.selectedBank();
+    if (!this.normalization() || !bank) { this.calibrationStatus.set(''); return; }
     const name = this.options().find(entry => entry.value === kind)?.label ?? 'Soundfont';
     this.calibrationStatus.set(`Preparing loudness normalization for ${name}…`);
     try {
       const { calibrateInstruments } = await import('./instrument-loudness');
       // An obsolete request must not start more work after a settings change.
       if (request !== this.calibrationRequest) return;
-      if (kind.startsWith('sf2:') && !bank) throw new Error('The selected soundfont is no longer loaded.');
       await calibrateInstruments(bank, message => {
         if (request === this.calibrationRequest) this.calibrationStatus.set(`${name}: ${message}`);
       }, kind);

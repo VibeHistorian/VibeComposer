@@ -13,9 +13,10 @@ function fixture(calibrateInstruments = async () => ({})) {
     read.asReadonly = () => read;
     return read;
   };
-  const project = signal({});
+  const project = signal({ normalizeInstrumentLoudness: false });
   const projectActivation = signal(0);
-  const projects = { project, projectActivation, setSoundbankName: soundbankName => project.set({ soundbankName }) };
+  const projects = { project, projectActivation, behaviorSettings: project,
+    setSoundbankName: soundbankName => project.update(current => ({ ...current, soundbankName })) };
   let runEffect;
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, '../src/app/core/audio/instrument-settings.service.ts'), 'utf8');
@@ -30,31 +31,36 @@ function fixture(calibrateInstruments = async () => ({})) {
   new Function('require', 'module', 'exports', compiled)(name => dependencies[name], module, module.exports);
   const service = new module.exports.InstrumentSettingsService();
   runEffect();
-  return { service, projects, runEffect, max: module.exports.MAX_SOUNDFONT_BYTES };
+  const setNormalization = async normalizeInstrumentLoudness => {
+    project.update(current => ({ ...current, normalizeInstrumentLoudness }));
+    runEffect();
+    await new Promise(setImmediate);
+  };
+  return { service, projects, runEffect, setNormalization, max: module.exports.MAX_SOUNDFONT_BYTES };
 }
 const file = name => new File([bytes], name);
 
 test('enabling normalization prepares immediately and retains readiness without playing', async () => {
   let finish, report, measuredBank;
-  const {service} = fixture((bank, progress) => {
+  const {service, setNormalization} = fixture((bank, progress) => {
     measuredBank = bank; report = progress;
     return new Promise(resolve => { finish = resolve; });
   });
   await service.load(file('one.sf2'));
-  const preparing = service.setNormalization(true);
+  const preparing = setNormalization(true);
   await new Promise(setImmediate);
   assert.equal(measuredBank, service.selectedBank());
   report('Calibrating instrument loudness: 1/128');
   assert.match(service.calibrationStatus(), /one.sf2: Calibrating/);
-  finish({}); await preparing;
+  finish({}); await preparing; await new Promise(setImmediate);
   assert.equal(service.calibrationStatus(), 'Loudness normalization ready for one.sf2.');
 });
 
 test('disabling or switching banks ignores obsolete calibration progress and completion', async () => {
   const jobs = [];
-  const {service, runEffect} = fixture((bank, progress) => new Promise((resolve, reject) => jobs.push({bank, progress, resolve, reject})));
+  const {service, runEffect, setNormalization} = fixture((bank, progress) => new Promise((resolve, reject) => jobs.push({bank, progress, resolve, reject})));
   await service.load(file('one.sf2'));
-  const first = service.setNormalization(true);
+  const first = setNormalization(true);
   await new Promise(setImmediate);
   await service.load(file('two.sf2'));
   runEffect();
@@ -63,7 +69,7 @@ test('disabling or switching banks ignores obsolete calibration progress and com
   const before = service.calibrationStatus();
   jobs[0].progress('obsolete progress'); jobs[0].resolve({}); await first;
   assert.equal(service.calibrationStatus(), before);
-  await service.setNormalization(false);
+  await setNormalization(false);
   jobs[1].progress('obsolete progress'); jobs[1].reject(Error('obsolete failure'));
   await new Promise(setImmediate);
   assert.equal(service.calibrationStatus(), '');
@@ -71,11 +77,13 @@ test('disabling or switching banks ignores obsolete calibration progress and com
 
 test('calibration errors remain visible and enabling again retries', async () => {
   let attempts = 0;
-  const {service} = fixture(async () => { if (++attempts === 1) throw Error('render failed'); return {}; });
-  await service.setNormalization(true);
+  const {service, setNormalization} = fixture(async () => { if (++attempts === 1) throw Error('render failed'); return {}; });
+  await service.load(file('retry.sf2'));
+  await setNormalization(true);
   assert.match(service.calibrationStatus(), /render failed.*retry/);
-  await service.setNormalization(true);
-  assert.equal(service.calibrationStatus(), 'Loudness normalization ready for TinySynth.');
+  await setNormalization(false);
+  await setNormalization(true);
+  assert.equal(service.calibrationStatus(), 'Loudness normalization ready for retry.sf2.');
   assert.equal(attempts, 2);
 });
 test('loaded soundfonts appear in transport options, select by stable identity and evict oldest on fourth success', async () => {
@@ -95,16 +103,19 @@ test('loaded soundfonts appear in transport options, select by stable identity a
   assert.equal(service.selectedBank(), undefined);
 });
 
-test('bundled chiptune selects without a soundfont and prepares its own normalization', async () => {
-  let selectedKind;
-  const {service} = fixture(async (bank, progress, kind) => { assert.equal(bank, undefined); selectedKind = kind; });
+test('bundled synths use normalization without starting a calibration or showing status', async () => {
+  let attempts = 0;
+  const {service, runEffect, setNormalization} = fixture(async () => { attempts++; });
+  await setNormalization(true);
+  assert.equal(service.calibrationStatus(), '');
   service.select('chiptune');
   assert.equal(service.kind(), 'chiptune');
   assert.equal(service.selectedBank(), undefined);
   assert.ok(service.options().some(option => option.value === 'chiptune'));
-  await service.setNormalization(true);
-  assert.equal(selectedKind, 'chiptune');
-  assert.equal(service.calibrationStatus(), 'Loudness normalization ready for Chiptune (TinySynth).');
+  runEffect();
+  await new Promise(setImmediate);
+  assert.equal(service.calibrationStatus(), '');
+  assert.equal(attempts, 0);
 });
 test('projects resolve their saved soundfont by filename as banks become available', async () => {
   const { service, projects } = fixture();
