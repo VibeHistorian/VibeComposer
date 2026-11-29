@@ -1,6 +1,5 @@
 import { resolveProjectTimeline } from './project-timeline';
 import { resolvedDrumSlots } from '../project/project-drum-kit';
-import type { DrumSlots } from './drum-instruments';
 import { DEFAULT_MIDI_PPQ, validMidiPpq } from './midi-resolution';
 import { Midi } from '@tonejs/midi';
 import { drumChannelPan, midiPanValue, mixEnabled, withDrumChannelPan, withMasterVolume } from '../audio/mix-values';
@@ -8,7 +7,7 @@ import type { CompositionProject } from '../project/project.model';
 import type { CompositionTrack } from '../project/track.model';
 import type { PhraseNote } from './phrase-note';
 import { ARRANGED_PARTS, tracksInRoleOrder } from './part-role';
-import { mapDrumPitch, type DrumMapping } from './drum-instruments';
+import { mapDrumPitch, resolveDrumMapping, type DrumMapping, type DrumSlots } from './drum-instruments';
 import { parseMidi, writeMidi, type MidiEvent } from 'midi-file';
 import { GLIDE_LANES, glideNeutral, glidesByChannel, type PhraseGlides } from './phrase-glides';
 import { MIDI_EXPRESSION_CC, midiGlideEvents, midiGlideValue, PITCH_BEND_SENSITIVITY } from './midi-glides';
@@ -57,7 +56,8 @@ export function generatePhraseMidi(name: string, tempoBpm: number,
 }
 
 /** Serialize every independent instrument track with its assigned channel and mix controls. */
-export function generateCompositionMidi(project: CompositionProject, drumMapping: DrumMapping = 'general-midi', ppq = DEFAULT_MIDI_PPQ): Uint8Array {
+export function generateCompositionMidi(project: CompositionProject,
+  drumMapping = resolveDrumMapping(project.behaviorSettings?.drumMapping ?? 'auto', false), ppq = DEFAULT_MIDI_PPQ): Uint8Array {
   const drumSlots = resolvedDrumSlots(project);
   const midi = new Midi();
   if (!validMidiPpq(ppq)) throw new Error('Unsupported MIDI PPQ');

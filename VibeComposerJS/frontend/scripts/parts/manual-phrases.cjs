@@ -170,7 +170,7 @@ test('empty global ranges suppress notes and later windows preserve previous edi
 });
 
 test('range edits respect local and generated ownership, absence, duplication, restore and Mode conversion', () => {
-  const { service, phrase, uiPreferences } = fixture();
+  const { service, phrase } = fixture();
   const id = 'track-bass-1';
   const notes = [{ id: 'range', midi: 64, startBeat: 0, durationBeats: 1, velocity: 111 }];
   const sectionId = service.project().arrangement[0].id;
@@ -185,7 +185,7 @@ test('range edits respect local and generated ownership, absence, duplication, r
   const copy = service.duplicateTrack(id);
   assert.deepEqual(service.project().tracks.find(track => track.id === copy).phraseEdits, track().phraseEdits);
   assert.notStrictEqual(service.project().tracks.find(track => track.id === copy).phraseEdits[0].notes, track().phraseEdits[0].notes);
-  assert.equal(uiPreferences.manualPhrasesFollowMode(), true);
+  assert.equal(service.behaviorSettings().manualPhrasesFollowMode, true);
   service.updateSettings({ scale: 'natural-minor' });
   assert.equal(track().phraseEdits[0].notes[0].midi, 63);
   service.clearTrackPhrase(id);
@@ -605,7 +605,7 @@ test('manual note edits remain explicit replacements and are not discarded by ge
 });
 
 test('manual phrases follow global Mode by degree only when the entire phrase matches, with atomic undo', () => {
-  const { service, uiPreferences } = fixture();
+  const { service } = fixture();
   const bass = 'track-bass-1', chords = 'track-chords-1', drums = 'track-drums-1';
   const notes = pitches => pitches.map((midi, index) => ({ id: 'mode-' + index, midi, startBeat: index, durationBeats: .5, velocity: 90 + index }));
   service.updateTrackPhrase(bass, notes([60,64,67,71]));
@@ -613,7 +613,7 @@ test('manual phrases follow global Mode by degree only when the entire phrase ma
   service.updateTrackPhrase(drums, notes([60,64]));
   service.updateSettings({ transposeSemitones: 7 });
   const before = service.exportProjectJson();
-  assert.equal(uiPreferences.manualPhrasesFollowMode(), true);
+  assert.equal(service.behaviorSettings().manualPhrasesFollowMode, true);
   service.updateSettings({ scale: 'natural-minor' });
   const track = id => service.project().tracks.find(track => track.id === id);
   assert.deepEqual(track(bass).editedPhrase.map(note => note.midi), [60,63,67,70]);
@@ -624,7 +624,7 @@ test('manual phrases follow global Mode by degree only when the entire phrase ma
   const after = service.exportProjectJson();
   service.undo(); assert.equal(service.exportProjectJson(), before);
   service.redo(); assert.equal(service.exportProjectJson(), after);
-  uiPreferences.toggleManualPhrasesFollowMode();
+  service.updateProjectBehavior({ manualPhrasesFollowMode: false });
   service.updateSettings({ scale: 'major' });
   assert.deepEqual(track(bass).editedPhrase.map(note => note.midi), [60,63,67,70], 'disabled setting preserves manual pitches');
 });
@@ -650,7 +650,7 @@ test('manual section phrases inherit Mode while explicit section modes and chrom
 });
 
 test('section Mode and transpose reach local and shared manual phrases, editor and MIDI', () => {
-  const { service, ui, uiPreferences, phrase, midi, load } = fixture();
+  const { service, ui, phrase, midi, load } = fixture();
   const bass = 'track-bass-1', chords = 'track-chords-1', drums = 'track-drums-1';
   const notes = (pitch, id = 'manual') => [{ id, midi: pitch, startBeat: 0, durationBeats: 1, velocity: 90 }];
   const [section, other] = service.project().arrangement;
@@ -702,7 +702,7 @@ test('section Mode and transpose reach local and shared manual phrases, editor a
   reopened.applyLocalChanges();
   assert.equal(service.project().arrangement[0].trackPhrases[bass][0].midi, 63);
   assert.equal(sectionNotes(bass)[0].midi, 68);
-  uiPreferences.toggleManualPhrasesFollowMode();
+  service.updateProjectBehavior({ manualPhrasesFollowMode: false });
   service.updateSectionContext(section.id, { scale: null, keyChange: 5 });
   assert.equal(sectionNotes(bass)[0].midi, 70);
   assert.equal(sectionNotes(chords)[0].midi, 70);

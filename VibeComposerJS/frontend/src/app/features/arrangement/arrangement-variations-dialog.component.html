@@ -13,7 +13,7 @@
   </fieldset>
   <p class="policy-hint">Reroll uses these options for the next draft. Kept choices remain; Reset removes them. Choices outside this scope count toward the section budget.
     @if (wholeArrangement) { Apply also saves this musical policy. Reset variations keeps staged presence changes.
-      Presence reroll is {{ preferences.rerollPresenceWithVariations() ? 'on' : 'off' }} in Settings → Behavior → Arrangement.
+      Presence reroll is {{ behavior.rerollPresenceWithVariations ? 'on' : 'off' }} in Project Settings → Arrangement.
     }
   </p>
   <div class="variation-sections">

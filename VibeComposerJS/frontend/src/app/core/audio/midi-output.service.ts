@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { midiPanValue } from './mix-values';
 import type { CompositionTrack } from '../project/track.model';
-import { UiPreferencesService } from '../ui/ui-preferences.service';
+import { ProjectService } from '../project/project.service';
 import type { DrumSlots } from '../music/drum-instruments';
 import { drumInstrumentLabel, mapDrumPitch, resolveDrumMapping } from '../music/drum-instruments';
 import type { GlideLane } from '../music/phrase-glides';
@@ -10,7 +10,7 @@ import { midiVoicingControls, type VoiceMode } from '../music/track-voicing';
 
 @Injectable({ providedIn: 'root' })
 export class MidiOutputService {
-  private readonly preferences = inject(UiPreferencesService);
+  private readonly projects = inject(ProjectService);
   private access?: MIDIAccess;
   private readonly output = signal<MIDIOutput | null>(null);
   private readonly ports = signal<readonly MIDIOutput[]>([]);
@@ -21,7 +21,7 @@ export class MidiOutputService {
   private readonly configurations = new Map<number, { trackId: string; program: number | null; volume: number; pan: number;
     voiceMode: VoiceMode; glideMs: number }>();
   readonly selectedOutput = this.output.asReadonly();
-  readonly drumMapping = computed(() => resolveDrumMapping(this.preferences.drumMapping(), this.selectedOutput() !== null));
+  readonly drumMapping = computed(() => resolveDrumMapping(this.projects.behaviorSettings().drumMapping, this.selectedOutput() !== null));
   drumLabel(pitch: number, slots?: DrumSlots): string { return drumInstrumentLabel(pitch, this.drumMapping(), slots); }
   readonly outputs = this.ports.asReadonly();
   readonly busy = this.pending.asReadonly();

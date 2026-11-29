@@ -32,7 +32,7 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
     read.set = next => { read(); current = next; };
     return read;
   };
-  let service, ui, uiPreferences, clipboard, sectionTypes, trackPresets;
+  let service, ui, uiPreferences, clipboard, trackPresets;
   const fallback = {};
   const angular = { Injectable: () => (type) => type, Component: () => (type) => type, Directive: () => (type) => type,
     HostListener: () => () => {}, Injector: class Injector {}, afterNextRender: () => {}, Input: () => () => {}, Output: () => () => {}, EventEmitter: class { values = []; emit(value) { this.values.push(value); } },
@@ -43,7 +43,6 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
     inject: (type) => type === 'sequencer-data' ? dialogData ?? { scope: { kind: 'global-track', trackId: 'track-chords-1' }, role: 'chords', melodyHits: 16 } : type?.name === 'ProjectService' ? service : type?.name === 'WorkspaceUiService' ? ui
       : type?.name === 'WorkspaceStorage' ? workspaceStorage
       : type?.name === 'SettingsStorage' ? settingsStorage
-      : type?.name === 'SectionTypeSettingsService' ? sectionTypes
       : type?.name === 'TrackPresetStorage' ? trackPresets
       : type?.name === 'ContextClipboardService' ? clipboard
       : type?.name === 'AudioPlaybackService' ? { setPhrasePreview() {}, updateMasterVolume() {}, updateTrackVolume() {}, syncTrackVolumes() {} } : type?.name === 'MidiOutputService' ? { drumMapping: () => 'general-midi', drumLabel: pitch => load('core/music/drum-instruments.ts').drumInstrumentLabel(pitch, 'general-midi') }
@@ -117,7 +116,6 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
     constructor(write) { super(write, persistenceEnvironment); }
   };
   uiPreferences = new (load('core/ui/ui-preferences.service.ts').UiPreferencesService)();
-  sectionTypes = new (load('core/project/section-type-settings.service.ts').SectionTypeSettingsService)();
   trackPresets = new (load('core/ui/track-preset-storage.ts').TrackPresetStorage)();
   clipboard = new (load('core/ui/context-clipboard.service.ts').ContextClipboardService)();
   const { ProjectService } = load('core/project/project.service.ts');

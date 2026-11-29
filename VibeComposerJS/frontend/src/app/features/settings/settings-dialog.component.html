@@ -1,15 +1,22 @@
 <section class="settings-dialog" cdkDrag cdkDragBoundary="body" [class.explainers-as-tooltips]="preferences.preferences().settingsExplainersAsTooltips">
   <header class="settings-heading" cdkDragHandle>
-    <h1 id="settings-title" class="brand" aria-label="VibeComposer settings">
-      <span class="brand-mark" aria-hidden="true">V</span>
-      <span>vibe<span class="brand-light">composer</span></span>
-      <span class="brand-version">[v{{ appVersion }} | p{{ projects.project().schemaVersion }}]</span>
-    </h1>
-    <button type="button" class="appearance-toggle" [attr.aria-pressed]="preview()" vcTooltip="Show the surrounding workspace without dimming" (click)="preview.set(!preview())">Preview</button>
-    <button type="button" class="close-button" (click)="dialog.close()" aria-label="Close settings">×</button>
+    @if (isProject) {
+      <div class="project-settings-heading">
+        <h1 id="settings-title">Project Settings</h1>
+        <span>{{ projects.project().name }}</span>
+      </div>
+    } @else {
+      <h1 id="settings-title" class="brand" aria-label="VibeComposer settings">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span>vibe<span class="brand-light">composer</span></span>
+        <span class="brand-version">[v{{ appVersion }} | p{{ projects.project().schemaVersion }}]</span>
+      </h1>
+      <button type="button" class="appearance-toggle" [attr.aria-pressed]="preview()" vcTooltip="Show the surrounding workspace without dimming" (click)="preview.set(!preview())">Preview</button>
+    }
+    <button type="button" class="close-button" (click)="dialog.close()" [attr.aria-label]="isProject ? 'Close project settings' : 'Close settings'">×</button>
   </header>
   <div class="settings-body">
-    <nav class="settings-sidebar" aria-label="Settings categories">
+    <nav class="settings-sidebar" [attr.aria-label]="isProject ? 'Project settings categories' : 'Settings categories'">
       @for (category of categories; track category.id) {
         @if (category.children.length) {
           <section class="settings-category-group" [attr.aria-labelledby]="category.id + '-group-title'">
@@ -26,7 +33,7 @@
         } @else {
           <button type="button" class="settings-main-category" [class.selected]="selectedCategory() === category.id"
             [attr.aria-current]="selectedCategory() === category.id ? 'page' : null"
-            (click)="selectedCategory.set(category.id)"><span>{{ category.label }}</span><span class="category-scopes">@for (scope of categoryScopes[category.id]; track scope) { <vc-settings-scope-indicator [scope]="scope" /> }</span></button>
+            [attr.aria-label]="category.label" (click)="selectedCategory.set(category.id)"><span>{{ category.label }}</span><span class="category-scopes">@for (scope of categoryScopes[category.id]; track scope) { <vc-settings-scope-indicator [scope]="scope" /> }</span></button>
         }
       }
     </nav>
@@ -137,53 +144,59 @@
         @case ('behavior') {
           <section aria-labelledby="behavior-title">
             <h2 id="behavior-title">Behavior</h2>
-            <div class="setting-row" vcSettingRow label="Accompaniment Fitting" scope="compose" descriptionId="accompaniment-fitting-description"
-              description="Coordinate batches of three or more generated Chords or Arp tracks with the other parts. Turn off to generate each track independently. Applies to future rerolls and Compose.">
-              <div class="setting-controls"><button type="button" aria-label="Accompaniment Fitting" class="appearance-toggle" [attr.aria-pressed]="preferences.accompanimentFitting()"
-                aria-describedby="accompaniment-fitting-description" (click)="preferences.toggleAccompanimentFitting()">{{ preferences.accompanimentFitting() ? 'On' : 'Off' }}</button></div>
-            </div>
-            <div class="setting-row" vcSettingRow label="Drum reroll mode" scope="compose" descriptionId="drum-reroll-mode-description"
-              description="Kit fits drum sounds, rhythms and stereo placement together. Legacy uses the original seeded drum reroll. Applies to future rerolls and Compose.">
-              <div class="setting-controls"><vc-select aria-label="Drum reroll mode" aria-describedby="drum-reroll-mode-description"
-                [options]="[{ value: 'kit', label: 'Kit' }, { value: 'legacy', label: 'Legacy' }]" [selectDefault]="'kit'"
-                [value]="preferences.drumRerollMode()" (valueChange)="preferences.setDrumRerollMode($event)" /></div>
-            </div>
-            <div class="setting-row" vcSettingRow label="Global humanization" scope="sound" description="Maximum ± beat offsets, after part timing and swing. Includes manual notes. Pickups and tails may cross section edges; ownership stays with the source section. Zero disables."><div class="setting-controls">
-              <label>Timing beats<input aria-label="Global timing humanization" type="number" min="0" max="0.25" step="0.005" [value]="projects.project().humanization?.timingBeats ?? 0" (change)="setHumanization('timingBeats', +$any($event.target).value)" /></label>
-              <label>Duration beats<input aria-label="Global duration humanization" type="number" min="0" max="0.25" step="0.005" [value]="projects.project().humanization?.durationBeats ?? 0" (change)="setHumanization('durationBeats', +$any($event.target).value)" /></label>
-            </div></div>
-            <div class="setting-row" vcSettingRow label="Compose BPM bounds" scope="compose" description="Inclusive range when tempo randomization is enabled. UI preference; current tempo stays unchanged."><div class="setting-controls">
-              <label>Minimum<input aria-label="Compose minimum BPM" type="number" min="30" max="240" [value]="preferences.preferences().composeBpmMin" (change)="preferences.setComposeBpmBound('composeBpmMin', +$any($event.target).value)" /></label>
-              <label>Maximum<input aria-label="Compose maximum BPM" type="number" min="30" max="240" [value]="preferences.preferences().composeBpmMax" (change)="preferences.setComposeBpmBound('composeBpmMax', +$any($event.target).value)" /></label>
-            </div></div>
             <div class="setting-row" vcSettingRow label="Limit instrument options to selected pool" scope="ui" descriptionId="instrument-pool-description" description="Show only instruments in each role's selected pool, plus each track's current instrument. Turn off to show all instruments. The automatic Chords pool includes both Chord and Pluck instruments. Saved in your UI preferences.">
               <div class="setting-controls"><button type="button" aria-label="Limit instrument options to selected pool" class="appearance-toggle" [attr.aria-pressed]="preferences.limitInstrumentsToPool()"
               aria-describedby="instrument-pool-description" (click)="preferences.toggleLimitInstrumentsToPool()">{{ preferences.limitInstrumentsToPool() ? 'On' : 'Off' }}</button></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Restart playback on Compose" scope="compose" descriptionId="restart-compose-description" description="Return to the beginning when composing, or to the loop start when looping. Playback continues if already playing.">
+            <div class="setting-row" vcSettingRow label="Restart playback on Compose" scope="ui" descriptionId="restart-compose-description" description="Return to the beginning when composing, or to the loop start when looping. Playback continues if already playing.">
               <div class="setting-controls"><button type="button" aria-label="Restart playback on Compose" class="appearance-toggle" [attr.aria-pressed]="preferences.restartPlaybackOnCompose()"
               aria-describedby="restart-compose-description" (click)="preferences.toggleRestartPlaybackOnCompose()">{{ preferences.restartPlaybackOnCompose() ? 'On' : 'Off' }}</button></div>
             </div>
           </section>
         }
+        @case ('project-general') {
+          <section aria-labelledby="project-general-title">
+            <h2 id="project-general-title">General</h2>
+            <div class="setting-row" vcSettingRow label="Accompaniment Fitting" scope="compose" descriptionId="accompaniment-fitting-description"
+              description="Coordinate batches of three or more generated Chords or Arp tracks with the other parts. Turn off to generate each track independently. Applies to future rerolls and Compose.">
+              <div class="setting-controls"><button type="button" aria-label="Accompaniment Fitting" class="appearance-toggle" [attr.aria-pressed]="behavior().accompanimentFitting"
+                aria-describedby="accompaniment-fitting-description" (click)="updateBehavior({ accompanimentFitting: !behavior().accompanimentFitting })">{{ behavior().accompanimentFitting ? 'On' : 'Off' }}</button></div>
+            </div>
+            <div class="setting-row" vcSettingRow label="Drum reroll mode" scope="compose" descriptionId="drum-reroll-mode-description"
+              description="Kit fits drum sounds, rhythms and stereo placement together. Legacy uses the original seeded drum reroll. Applies to future rerolls and Compose.">
+              <div class="setting-controls"><vc-select aria-label="Drum reroll mode" aria-describedby="drum-reroll-mode-description"
+                [options]="[{ value: 'kit', label: 'Kit' }, { value: 'legacy', label: 'Legacy' }]" [selectDefault]="'kit'"
+                [value]="behavior().drumRerollMode" (valueChange)="changeDrumRerollMode($event)" /></div>
+            </div>
+            <div class="setting-row" vcSettingRow label="Global humanization" scope="sound" description="Maximum ± beat offsets, after part timing and swing. Includes manual notes. Pickups and tails may cross section edges; ownership stays with the source section. Zero disables."><div class="setting-controls">
+              <label>Timing beats<input aria-label="Global timing humanization" type="number" min="0" max="0.25" step="0.005" [value]="soundSettings().humanization?.timingBeats ?? 0" (change)="setHumanization('timingBeats', +$any($event.target).value)" /></label>
+              <label>Duration beats<input aria-label="Global duration humanization" type="number" min="0" max="0.25" step="0.005" [value]="soundSettings().humanization?.durationBeats ?? 0" (change)="setHumanization('durationBeats', +$any($event.target).value)" /></label>
+            </div></div>
+            <div class="setting-row" vcSettingRow label="Compose BPM bounds" scope="compose" description="Inclusive range when tempo randomization is enabled."><div class="setting-controls">
+              <label>Minimum<input aria-label="Compose minimum BPM" type="number" min="30" max="240" [value]="behavior().composeBpmMin" (change)="setBpmBound('composeBpmMin', $event)" /></label>
+              <label>Maximum<input aria-label="Compose maximum BPM" type="number" min="30" max="240" [value]="behavior().composeBpmMax" (change)="setBpmBound('composeBpmMax', $event)" /></label>
+            </div></div>
+          </section>
+        }
         @case ('variations') {
           <section aria-labelledby="variation-settings-title">
             <h2 id="variation-settings-title">Variations</h2>
-            <p>These preferences apply to future randomized variations. Existing choices stay unchanged. Manual selection can use any compatible variation.</p>
+            <p>Reroll settings apply to future randomized variations. Manual selection can use any compatible variation.</p>
             @for (group of variationGroups; track group.id) {
               <section class="variation-settings-group" [attr.aria-labelledby]="'variation-group-' + group.id">
                 <h3 [id]="'variation-group-' + group.id">{{ group.label }}</h3>
                 @for (row of group.rows; track row.kind) {
                   <div class="variation-preference-row">
                     <label class="variation-enable"><input type="checkbox" [attr.aria-label]="'Reroll ' + row.label"
-                      [checked]="preferences.variationRerolls().allowedKinds.includes(row.kind)" (change)="preferences.setVariationRerollEnabled(row.kind, $any($event.target).checked)" /> {{ row.label }}</label>
+                      [checked]="behavior().variationRerolls.allowedKinds.includes(row.kind)" (change)="setVariationEnabled(row.kind, $any($event.target).checked)" /> {{ row.label }}</label>
                     <div class="variation-defaults">
                       @for (strength of row.strengths; track strength.falling) {
                         <label class="variation-default"><span>{{ strength.label }}</span>
-                          <input type="range" min="1" [max]="strength.max" step="1" [attr.aria-label]="strength.ariaLabel"
-                            [value]="row.kind === 'melody-speed' ? preferences.variationRerolls().melodySpeedDelta : strength.falling ? preferences.variationRerolls().velocityFallDelta : preferences.variationRerolls().strengths[row.kind]"
-                            (input)="preferences.setVariationStrength(row.kind, +$any($event.target).value, strength.falling)" />
-                          <output>{{ row.kind === 'melody-speed' ? preferences.variationRerolls().melodySpeedDelta : strength.falling ? preferences.variationRerolls().velocityFallDelta : preferences.variationRerolls().strengths[row.kind] }}</output>
+                          <input #strengthInput type="range" min="1" [max]="strength.max" step="1" [attr.aria-label]="strength.ariaLabel"
+                            [value]="row.kind === 'melody-speed' ? behavior().variationRerolls.melodySpeedDelta : strength.falling ? behavior().variationRerolls.velocityFallDelta : behavior().variationRerolls.strengths[row.kind]"
+                            (input)="strengthOutput.value = strengthInput.value"
+                            (change)="setVariationStrength(row.kind, strengthInput.valueAsNumber, strength.falling)" />
+                          <output #strengthOutput [value]="strengthInput.value"></output>
                         </label>
                       }
                     </div>
@@ -235,11 +248,11 @@
             <div class="setting-row" vcSettingRow label="MIDI PPQ" scope="ui" description="Ticks per quarter note for exported MIDI and musical time displays.">
               <div class="setting-controls"><vc-select aria-label="MIDI PPQ" [options]="ppqOptions" [value]="'' + preferences.midiPpq()" (valueChange)="preferences.setMidiPpq(+$event)" /></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Soundfonts" scope="sound" description="Load an SF2 file up to 250 MiB, then choose it in the transport. Up to three banks stay loaded for this session; loading a fourth unloads the oldest. Loaded banks are cleared when the app closes.">
+            <div class="setting-row" vcSettingRow label="Soundfonts" scope="ui" description="Load an SF2 file up to 250 MiB, then choose it in the transport. Up to three banks stay loaded for this session; loading a fourth unloads the oldest. Loaded banks are cleared when the app closes.">
               <div class="setting-controls"><label>Load soundfont<input type="file" accept=".sf2" aria-label="Load soundfont" [disabled]="instruments.busy()" (change)="loadSoundfont($event)" /></label></div>
             </div>
             @for (font of instruments.loaded(); track font.id) {
-              <div class="setting-row" vcSettingRow label="{{ font.name }}" scope="sound" description="{{ (font.size / 1048576).toFixed(1) }} MiB · {{ font.bank.presets.length }} presets">
+              <div class="setting-row" vcSettingRow label="{{ font.name }}" scope="ui" description="{{ (font.size / 1048576).toFixed(1) }} MiB · {{ font.bank.presets.length }} presets">
                 <div class="setting-controls"><button type="button" [attr.aria-label]="'Unload ' + font.name" (click)="instruments.unload(font.id)">Unload</button></div>
               </div>
             }
@@ -249,15 +262,20 @@
                 [checked]="instruments.normalization()" (change)="instruments.setNormalization($any($event.target).checked)" /></div>
             </div>
             @if (instruments.calibrationStatus()) { <p role="status">{{ instruments.calibrationStatus() }}</p> }
-            <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles. Existing tracks are retained. Saved with the project."><div class="setting-controls">@for (role of roles; track role) {
-              <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="projects.project().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
-            }</div></div>
             <div class="setting-row" vcSettingRow label="Discard old phrase editor notes when MIDI is dropped" scope="ui" description="When off, dropped MIDI is added to the existing phrase.">
               <div class="setting-controls"><input type="checkbox" aria-label="Discard phrase notes on MIDI drop" [checked]="preferences.discardPhraseNotesOnMidiDrop()" (change)="preferences.toggleDiscardPhraseNotesOnMidiDrop()" /></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Drum pitch mapping" scope="sound" descriptionId="drum-mapping-description" description="Applies to drum pitch labels, MIDI device playback, and MIDI file exports. Chromatic uses {{ maxDrumSounds }} saved slots on notes 36–51. An imported track with grouped percussion uses one slot for its sounds. Auto uses General MIDI with the internal synth and Chromatic with a MIDI device. Currently using {{ midi.drumMapping() === 'chromatic' ? 'Chromatic (36–51)' : 'General MIDI' }}. The internal synth keeps its General MIDI drum sounds.">
+          </section>
+        }
+        @case ('project-midi') {
+          <section aria-labelledby="project-midi-title">
+            <h2 id="project-midi-title">MIDI</h2>
+            <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles. Existing tracks are retained."><div class="setting-controls">@for (role of roles; track role) {
+              <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
+            }</div></div>
+            <div class="setting-row" vcSettingRow label="Drum pitch mapping" scope="sound" descriptionId="drum-mapping-description" description="Applies to drum pitch labels, MIDI device playback, and MIDI file exports. Chromatic uses {{ maxDrumSounds }} saved slots on notes 36–51. An imported track with grouped percussion uses one slot for its sounds. Auto uses General MIDI with the internal synth and Chromatic with a MIDI device. The internal synth keeps its General MIDI drum sounds.{{ isProject ? ' Currently using ' + (midi.drumMapping() === 'chromatic' ? 'Chromatic (36–51).' : 'General MIDI.') : '' }}">
               <div class="setting-controls"><vc-select [options]="[{ value: 'auto', label: 'Auto' }, { value: 'general-midi', label: 'General MIDI' }, { value: 'chromatic', label: 'Chromatic (starting at note 36)' }]" aria-label="Drum pitch mapping" aria-describedby="drum-mapping-description"
-                [value]="preferences.drumMapping()" (valueChange)="changeDrumMapping($event)"></vc-select></div>
+                [value]="behavior().drumMapping" (valueChange)="changeDrumMapping($event)"></vc-select></div>
             </div>
           </section>
         }
@@ -265,28 +283,31 @@
           <section aria-labelledby="harmony-settings-title">
             <h2 id="harmony-settings-title">Harmony</h2>
             <div class="setting-row" vcSettingRow label="Harmony generation" scope="compose" description="Used when generating a chord progression. Random makes a seeded choice among Legacy, Functional, Fifths, Pop loop and Modal.">
-              <div class="setting-controls"><vc-select [options]="harmonyGenerations" aria-label="Harmony generation" [value]="harmonyValues().generation" (valueChange)="changeHarmony($event)"></vc-select></div>
+              <div class="setting-controls"><vc-select [options]="harmonyGenerations" selectDefault="RANDOM" aria-label="Harmony generation" [value]="harmonyValues().generation" (valueChange)="changeHarmony($event)"></vc-select></div>
             </div>
             <div class="setting-row" vcSettingRow label="Flatten voicing (%)" scope="sound" descriptionId="flatten-voicing-description" description="Chance to move outer chord tones toward the progression's average pitch. Uses the project seed; explicit nonzero inversions are preserved. Bass roots stay independent.">
               <div class="setting-controls"><input type="number" aria-label="Flatten voicing" aria-describedby="flatten-voicing-description" min="0" max="100" step="1"
                 [value]="harmonyValues().flattenVoicingChance"
-                (change)="projects.updateHarmonySettings({ flattenVoicingChance: +$any($event.target).value })" /></div>
+                (change)="updateHarmony({ flattenVoicingChance: +$any($event.target).value })" /></div>
             </div>
             <ng-container [ngTemplateOutlet]="checkboxRows" [ngTemplateOutletContext]="{ $implicit: checkboxSettings['harmony'] }" />
             <div class="setting-row" vcSettingRow label="Reinterpret harmony on Mode change" scope="ui" descriptionId="harmony-mode-description" description="Adapt chord roots and tones to the new mode, preserving inversions and resolving dominants. Off keeps explicit chords; Global adapts global harmony; All also adapts section chords. Applies to generated and edited chords.">
               <div class="setting-controls"><vc-select [options]="[{ value: 'off', label: 'Off' }, { value: 'global', label: 'Global' }, { value: 'all', label: 'All' }]" aria-label="Reinterpret harmony on Mode change" aria-describedby="harmony-mode-description"
-                [value]="preferences.harmonyFollowsMode()" (valueChange)="preferences.setHarmonyFollowsMode($event)"></vc-select></div>
+                [value]="behavior().harmonyFollowsMode" (valueChange)="changeHarmonyMode($event)"></vc-select></div>
             </div>
           </section>
         }
         @case ('melody') {
           <section aria-labelledby="melody-settings-title">
             <h2 id="melody-settings-title">Melody</h2>
-            <vc-melody-global-settings [values]="projects.project().melodyGlobal ?? {}"
-              (settingsChanged)="projects.updateMelodyGlobal($event)" />
+            <vc-melody-global-settings [values]="soundSettings().melodyGlobal ?? {}"
+              (settingsChanged)="updateMelody($event)" />
           </section>
         }
-        @case ('section-types') { <vc-section-type-settings /> }
+        @case ('section-types') {
+          <vc-section-type-settings [chances]="behavior().sectionTypeChances" (chanceChanged)="setSectionTypeChance($event.type, $event.part, $event.chance)"
+            (reset)="updateBehavior({ sectionTypeChances: defaultSectionTypeChances })" />
+        }
         @case ('project') {
           <section aria-labelledby="project-title">
             <h2 id="project-title">Project</h2>
@@ -316,21 +337,23 @@
       }
     </div>
   </div>
-  <footer class="preferences-transfer">
+  <footer class="preferences-transfer" [class.project-settings-footer]="isProject">
     <div class="scope-legend" aria-label="Setting scope legend">
       <span><vc-settings-scope-indicator scope="ui" />UI</span>
       <span><vc-settings-scope-indicator scope="compose" />Compose / reroll</span>
       <span><vc-settings-scope-indicator scope="sound" />Track sound</span></div>
-    <a #sourceLink class="source-link" href="https://github.com/VibeHistorian/vibehistorian.github.io"
-      target="_blank" rel="noopener" (click)="openSource($event, sourceLink)">[View Source - GitHub]</a>
-    <div class="preferences-transfer-actions">
-      <span role="status">{{ transferMessage() }}</span>
-      <input #themeFile aria-label="Import theme file" type="file" accept=".json,application/json" hidden (change)="importPreferences($event, true)" />
-      <button type="button" (click)="themeFile.click()">Import Theme</button>
-      <input #preferencesFile aria-label="Import UI preferences file" type="file" accept=".json,application/json" hidden (change)="importPreferences($event)" />
-      <button type="button" (click)="preferencesFile.click()">Import UI preferences</button>
-      <button type="button" (click)="exportPreferences()">Export UI preferences</button>
-    </div>
+    @if (!isProject) {
+      <a #sourceLink class="source-link" href="https://github.com/VibeHistorian/vibehistorian.github.io"
+        target="_blank" rel="noopener" (click)="openSource($event, sourceLink)">[View Source - GitHub]</a>
+      <div class="preferences-transfer-actions">
+        <span role="status">{{ transferMessage() }}</span>
+        <input #themeFile aria-label="Import theme file" type="file" accept=".json,application/json" hidden (change)="importPreferences($event, true)" />
+        <button type="button" (click)="themeFile.click()">Import Theme</button>
+        <input #preferencesFile aria-label="Import UI preferences file" type="file" accept=".json,application/json" hidden (change)="importPreferences($event)" />
+        <button type="button" (click)="preferencesFile.click()">Import UI preferences</button>
+        <button type="button" (click)="exportPreferences()">Export UI preferences</button>
+      </div>
+    }
   </footer>
 </section>
 

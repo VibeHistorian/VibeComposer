@@ -41,18 +41,26 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
       }
     };
     const prefs=()=>JSON.parse(storedSetting('vibecomposer.ui-preferences.v1'));
+    const openProjectSettings=async category=>{
+      document.querySelector('[aria-label="Project Settings"]').click();
+      const settings=await wait(()=>document.querySelector('vc-settings-dialog'),'Project Settings');
+      settings.querySelector('.settings-sidebar [aria-label="'+category+'"]').click();
+      return settings;
+    };
+    const closeProjectSettings=async settings=>{
+      settings.querySelector('[aria-label="Close project settings"]').click();
+      await wait(()=>!settings.isConnected,'Project Settings closed');
+    };
     const setBehavior=async(generate,presence)=>{
-      const before=JSON.stringify(read());
-      [...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Settings'||b.getAttribute('aria-label')==='Settings').click();
-      const settings=await wait(()=>document.querySelector('vc-settings-dialog'),'settings');
-      settings.querySelector('[aria-label="Behavior Arrangement"]').click();
+      const before=JSON.stringify(read().arrangement);
+      const settings=await openProjectSettings('Arrangement');
       const generation=await wait(()=>settings.querySelector('[aria-label="Generate arrangement variations"]'),'arrangement behavior');
       const presenceControl=settings.querySelector('[aria-label="Reroll presence too"]');
       if(generation.checked!==generate)generation.click();if(presenceControl.checked!==presence)presenceControl.click();
-      await wait(()=>prefs()?.generateArrangementVariations===generate&&prefs()?.rerollPresenceWithVariations===presence,'preferences saved immediately');
-      ensure(JSON.stringify(read())===before,'behavior settings never edit the project');
+      await wait(()=>(read().behaviorSettings?.generateArrangementVariations??false)===generate && (read().behaviorSettings?.rerollPresenceWithVariations??false)===presence,'project behavior saved');
+      ensure(JSON.stringify(read().arrangement)===before,'behavior settings preserve realized choices');
       const bounds=settings.getBoundingClientRect();ensure(bounds.left>=0&&bounds.right<=innerWidth,'settings fit');
-      settings.querySelector('[aria-label="Close settings"]').click();await wait(()=>!document.querySelector('vc-settings-dialog'),'settings closed');
+      await closeProjectSettings(settings);
     };
 
     try{
@@ -74,21 +82,21 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
         await (${clearWorkspace})();sessionStorage.setItem('vibecomposer.project.v12',JSON.stringify(p));sessionStorage.setItem('variation-fixture','1');location.reload();return;
       }
       await changeControl(seed,'43');await wait(()=>read()?.seed==='43','canonical project');
-      const original=JSON.stringify(read());
+      const beforeDefaults=JSON.stringify(read());
       [...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Settings'||b.getAttribute('aria-label')==='Settings').click();
       const variationSettings=await wait(()=>document.querySelector('vc-settings-dialog'),'variation settings');
-      variationSettings.querySelector('[aria-label="Behavior Variations"]').click();
+      variationSettings.querySelector('[aria-label="New Project Defaults Variations"]').click();
       await wait(()=>variationSettings.querySelectorAll('.variation-settings-group').length===6,'variation groups rendered');
       ensure([...variationSettings.querySelectorAll('.variation-settings-group > h3')].map(h=>h.textContent.trim()).join(',')==='Shared,Melody,Chords,Arps,Bass,Drums','shared and role groups');
-      ensure(variationSettings.querySelector('[aria-label="Behavior Variations"] [data-scope="compose"]'),'variation menu On Compose indicator');
+      ensure(variationSettings.querySelector('[aria-label="New Project Defaults Variations"] [data-scope="compose"]'),'variation menu On Compose indicator');
       const groupedKinds=[...variationSettings.querySelectorAll('.variation-settings-group input[type="checkbox"]')].map(i=>i.getAttribute('aria-label'));
       ensure(groupedKinds.includes('Reroll Arp subdivision ramp')&&new Set(groupedKinds).size===groupedKinds.length,'each variation appears once');
       const speedToggle=await wait(()=>variationSettings.querySelector('[aria-label="Reroll Melody speed"]'),'variation rows');
       speedToggle.click();await wait(()=>prefs()?.variationRerolls.allowedKinds.includes('melody-speed')===false,'disabled for future rerolls');
-      ensure(JSON.stringify(read())===original,'eligibility preference leaves project untouched');
+      ensure(JSON.stringify(read())===beforeDefaults,'eligibility preference leaves project untouched');
       speedToggle.click();
       const speedDelta=variationSettings.querySelector('[aria-label="Melody speed variation delta"]');
-      speedDelta.value='30';speedDelta.dispatchEvent(new Event('input',{bubbles:true}));
+      await changeControl(speedDelta,'30');
       await wait(()=>prefs().variationRerolls.melodySpeedDelta===30,'strength saved immediately');
       const defaults=[...variationSettings.querySelectorAll('.variation-default')];
       ensure(defaults.length===14,'every configurable strength has a slider, including both velocity directions');
@@ -109,8 +117,15 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
         ensure(label.scrollWidth<=label.clientWidth,'strength control fits supported layout');
       }
       ensure(Math.max(...sliderEnds)-Math.min(...sliderEnds)<2,'sliders align on the right');
-      ensure(JSON.stringify(read())===original,'strength preference leaves project untouched');
+      ensure(JSON.stringify(read())===beforeDefaults,'strength preference leaves project untouched');
       variationSettings.querySelector('[aria-label="Close settings"]').click();await wait(()=>!document.querySelector('vc-settings-dialog'),'settings closed');
+      const projectSettings=await openProjectSettings('Variations');
+      const projectSpeed=await wait(()=>projectSettings.querySelector('[aria-label="Melody speed variation delta"]'),'project strength control');
+      ensure(projectSpeed.value==='15','new-project default leaves the current project strength intact');
+      await changeControl(projectSpeed,'30');
+      await wait(()=>read().behaviorSettings?.variationRerolls?.melodySpeedDelta===30,'project strength saved');
+      await closeProjectSettings(projectSettings);
+      const original=JSON.stringify(read());
       const opener=await wait(()=>document.querySelector('[aria-label="Inspect whole arrangement variations"]'),'variations button');
       opener.focus();opener.click();
       let d=await wait(dialog,'dialog');
@@ -300,22 +315,22 @@ for (const width of [1440, 780]) test(`variation drafts, scopes and history with
       d.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
       await wait(()=>!dialog(),'escape cancel');ensure(JSON.stringify(read())===saved,'escape preserves state');
       await setBehavior(true,true);
+      const configured=JSON.stringify(read());
       opener.click();d=await wait(dialog,'combined draft');
       button(d,'Reroll variations').click();await wait(()=>d.querySelector('.presence-changes'),'presence preview');
       ensure(!d.querySelector('[data-variation-status="absent"]'),'variations use draft presence');
-      ensure(JSON.stringify(read())===saved,'combined draft stays local');
-      button(d,'Cancel').click();await wait(()=>!dialog(),'combined cancel');ensure(JSON.stringify(read())===saved,'combined cancel restores both');
+      ensure(JSON.stringify(read())===configured,'combined draft stays local');
+      button(d,'Cancel').click();await wait(()=>!dialog(),'combined cancel');ensure(JSON.stringify(read())===configured,'combined cancel restores both');
       opener.click();d=await wait(dialog,'combined apply');
-      ensure(prefs().rerollPresenceWithVariations,'presence behavior survives Cancel and reopen');
+      ensure(read().behaviorSettings.rerollPresenceWithVariations,'presence behavior survives Cancel and reopen');
       button(d,'Reroll variations').click();await wait(()=>d.querySelector('.presence-changes'),'combined presence');
       button(d,'Apply variations').click();await wait(()=>!dialog(),'combined saved');
-      await wait(()=>JSON.stringify(read())!==saved,'combined persisted');
-      const combined=JSON.stringify(read());ensure(prefs().generateArrangementVariations,'generation preference saved');
-      ensure(!read().arrangementVariationGeneration,'project contains no generation switch');
+      await wait(()=>JSON.stringify(read())!==configured,'combined persisted');
+      const combined=JSON.stringify(read());ensure(read().behaviorSettings.generateArrangementVariations && !prefs().generateArrangementVariations,'project generation setting leaves the app default off');
       const structural=p=>p.arrangement.map(({trackPresence,variations,...rest})=>rest);
-      ensure(JSON.stringify(structural(read()))===JSON.stringify(structural(JSON.parse(saved))),'combined keeps structure');
-      ensure(JSON.stringify(read().arrangement.map(s=>s.trackPresence))!==JSON.stringify(JSON.parse(saved).arrangement.map(s=>s.trackPresence)),'combined updates presence');
-      document.querySelector('[aria-label="Undo"]').click();await wait(()=>JSON.stringify(read())===saved,'combined single undo');
+      ensure(JSON.stringify(structural(read()))===JSON.stringify(structural(JSON.parse(configured))),'combined keeps structure');
+      ensure(JSON.stringify(read().arrangement.map(s=>s.trackPresence))!==JSON.stringify(JSON.parse(configured).arrangement.map(s=>s.trackPresence)),'combined updates presence');
+      document.querySelector('[aria-label="Undo"]').click();await wait(()=>JSON.stringify(read())===configured,'combined single undo');
       document.querySelector('[aria-label="Redo"]').click();await wait(()=>JSON.stringify(read())===combined,'combined redo');
       await setBehavior(false,true);
       ensure(JSON.stringify(read().arrangement)===JSON.stringify(JSON.parse(combined).arrangement),'disabling keeps authored choices');

@@ -381,7 +381,7 @@ test('contextual Melody settings persist, undo, and filter controls by algorithm
   const { DEFAULT_MELODY_GLOBAL } = load('core/music/melody-global-settings.ts');
   const { DEFAULT_HARMONY_SETTINGS } = load('core/music/harmony-voicing.ts');
   assert.equal(DEFAULT_MELODY_GLOBAL.contextualMelody, true);
-  assert.equal(DEFAULT_HARMONY_SETTINGS.generation, 'CURRENT');
+  assert.equal(DEFAULT_HARMONY_SETTINGS.generation, 'RANDOM');
   const { PartSettingsEditorComponent } = load('features/part-settings/part-settings-editor.component.ts');
   const editor = new PartSettingsEditorComponent();
   editor.scope.set({ kind: 'global-role', role: 'melody' });
@@ -399,10 +399,11 @@ test('contextual Melody settings persist, undo, and filter controls by algorithm
   assert.equal(service.importProjectJson(saved), true);
   assert.deepEqual(projectData(service.exportProjectJson()), projectData(saved));
   assert.equal(service.updateMelodyGlobal({ rangeMin: 90 }), 'invalid');
-  assert.equal(service.updateHarmonySettings({ generation: 'RANDOM' }), 'changed');
+  assert.equal(service.updateHarmonySettings({ generation: 'RANDOM' }), 'unchanged');
+  assert.equal(service.updateHarmonySettings({ generation: 'CURRENT' }), 'changed');
   const harmonySaved = service.exportProjectJson();
   assert.equal(service.importProjectJson(harmonySaved), true);
-  assert.equal(service.project().harmonySettings.generation, 'RANDOM');
+  assert.equal(service.project().harmonySettings.generation, 'CURRENT');
 });
 
 test('P5f durations share chord boundaries across all roles, score ranges, tempo events and persisted history', () => {

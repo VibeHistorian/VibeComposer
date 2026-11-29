@@ -1,13 +1,19 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { type ArrangedPart, ARRANGED_PARTS } from '../../core/music/part-role';
 import { type SectionType, SECTION_TYPES } from '../../core/project/arrangement.model';
-import { SectionTypeSettingsService } from '../../core/project/section-type-settings.service';
+import type { SectionTypeChanceSettings } from '../../core/project/section-type-chances';
 import { SettingsRowComponent } from '../settings/settings-row.component';
 
 const PART_NAMES: Readonly<Record<ArrangedPart, string>> = {
   melody: 'Melody', bass: 'Bass', chords: 'Chords', arpeggio: 'Arps', drums: 'Drums',
 };
+
+interface SectionTypeChanceEdit {
+  readonly type: SectionType;
+  readonly part: ArrangedPart;
+  readonly chance: number;
+}
 
 @Component({
   selector: 'vc-section-type-settings',
@@ -17,14 +23,18 @@ const PART_NAMES: Readonly<Record<ArrangedPart, string>> = {
   styleUrl: './section-type-settings.component.css',
 })
 export class SectionTypeSettingsComponent {
-  readonly settings = inject(SectionTypeSettingsService);
+  readonly chances = input.required<SectionTypeChanceSettings>();
+  readonly chanceChanged = output<SectionTypeChanceEdit>();
+  readonly reset = output<void>();
+  private readonly preview = signal<SectionTypeChanceEdit | null>(null);
   readonly sectionTypes = SECTION_TYPES;
   readonly parts = ARRANGED_PARTS;
 
   sectionLabel(type: SectionType): string { return type.replaceAll('_', ' '); }
   partName(part: ArrangedPart): string { return PART_NAMES[part]; }
   readonly rows = computed(() => {
-    const chances = this.settings.chances();
+    const saved = this.chances(), preview = this.preview();
+    const chances = preview ? { ...saved, [preview.type]: { ...saved[preview.type], [preview.part]: preview.chance } } : saved;
     return this.sectionTypes.map(type => {
       const total = this.parts.reduce((sum, part) => sum + chances[type][part], 0);
       // Balance both dimensions, retaining a 10% width floor for every label.
@@ -54,7 +64,12 @@ export class SectionTypeSettingsComponent {
     });
   });
 
-  updateChance(type: SectionType, part: ArrangedPart, event: Event): void {
-    this.settings.setChance(type, part, Number((event.target as HTMLInputElement).value));
+  previewChance(type: SectionType, part: ArrangedPart, chance: number): void {
+    this.preview.set({ type, part, chance });
+  }
+
+  commitChance(type: SectionType, part: ArrangedPart, chance: number): void {
+    this.preview.set(null);
+    this.chanceChanged.emit({ type, part, chance });
   }
 }

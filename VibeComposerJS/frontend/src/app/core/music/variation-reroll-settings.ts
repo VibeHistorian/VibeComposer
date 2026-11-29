@@ -1,23 +1,23 @@
-import { VARIATION_DEFINITIONS, validMelodySpeedDelta, validVariationParameters, variationStrength, validVelocityDelta } from '../music/arrangement-variation-catalogue';
-import type { VariationKind, VariationGenerationOptions } from '../music/arrangement-variation.model';
-export interface VariationRerollPreferences extends VariationGenerationOptions {
+import { VARIATION_DEFINITIONS, validMelodySpeedDelta, validVariationParameters, variationStrength, validVelocityDelta } from './arrangement-variation-catalogue';
+import type { VariationKind, VariationGenerationOptions } from './arrangement-variation.model';
+export interface VariationRerollSettings extends VariationGenerationOptions {
   readonly allowedKinds: readonly VariationKind[];
   readonly melodySpeedDelta: number;
   readonly strengths: Partial<Record<VariationKind, number>>;
   readonly velocityFallDelta: number;
 }
 export const VARIATION_ROWS = Object.entries(VARIATION_DEFINITIONS).map(([kind, definition]) => ({ kind: kind as VariationKind, label: definition.label }));
-export function defaultVariationRerolls(): VariationRerollPreferences {
+export function defaultVariationRerolls(): VariationRerollSettings {
   return { allowedKinds: VARIATION_ROWS.map(row => row.kind), melodySpeedDelta: 15, velocityFallDelta: 20,
     strengths: Object.fromEntries(VARIATION_ROWS.flatMap(row => {
       const spec = variationStrength(row.kind);
       return spec && row.kind !== 'melody-speed' ? [[row.kind, spec.defaultValue]] : [];
     })) };
 }
-export function decodeVariationRerolls(value: unknown): VariationRerollPreferences | null {
+export function decodeVariationRerolls(value: unknown): VariationRerollSettings | null {
   if (value === undefined) return defaultVariationRerolls();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const raw = value as VariationRerollPreferences, defaults = defaultVariationRerolls();
+  const raw = value as VariationRerollSettings, defaults = defaultVariationRerolls();
   if (Object.keys(raw).some(key => !['allowedKinds','melodySpeedDelta','strengths','velocityFallDelta'].includes(key)) || !Array.isArray(raw.allowedKinds)
     || new Set(raw.allowedKinds).size !== raw.allowedKinds.length || raw.allowedKinds.some(kind => typeof kind !== 'string' || !Object.hasOwn(VARIATION_DEFINITIONS, kind))
     || !validMelodySpeedDelta(raw.melodySpeedDelta)

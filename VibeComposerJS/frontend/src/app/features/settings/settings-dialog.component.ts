@@ -7,7 +7,13 @@ import { MIDI_PPQ_CHOICES } from '../../core/music/midi-resolution';
 import { version } from '../../../../package.json';
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
 import { VARIATION_DEFINITIONS, variationStrength } from '../../core/music/arrangement-variation-catalogue';
-import { VARIATION_ROWS } from '../../core/ui/variation-reroll-preferences';
+import { VARIATION_ROWS } from '../../core/music/variation-reroll-settings';
+import type { VariationKind } from '../../core/music/arrangement-variation.model';
+import type { HarmonyModeScope } from '../../core/music/harmony-mode';
+import type { DrumRerollMode, ProjectBehaviorSettings, ProjectSoundSettings } from '../../core/project/project-settings';
+import { DEFAULT_SECTION_TYPE_CHANCES } from '../../core/project/section-type-chances';
+import type { SectionType } from '../../core/project/arrangement.model';
+import type { MelodyGlobalSettings } from '../../core/music/part-settings.model';
 import { InstrumentSettingsService } from '../../core/audio/instrument-settings.service';
 import { fixedMouseButton, shortcutsConflict, acceptsShortcut, SHORTCUTS, SHORTCUT_PAGES, shortcutFromEvent, shortcutLabel, type ShortcutId } from '../../core/ui/shortcuts';
 import { SettingsScopeIndicatorComponent, type SettingScope } from './settings-scope-indicator.component';
@@ -17,7 +23,7 @@ import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { EXPORT_NAME_FIELDS, exportFilename } from '../../core/project/export-filename';
 import { downloadProjectFile } from '../../core/project/download-file';
-import { DialogRef } from '@angular/cdk/dialog';
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ProjectService } from '../../core/project/project.service';
 import { SectionTypeSettingsComponent } from '../section-types/section-type-settings.component';
 import { COLOR_ADJUSTMENTS, COLOR_ADJUSTMENT_SCOPE_OPTIONS, DEFAULT_COLOR_ADJUSTMENT_SCOPES, FONT_AREAS, FONT_CHOICES, PANEL_LAYOUT_OPTIONS, WINDOW_WIDTH_OPTIONS, type FontArea } from '../../core/ui/appearance';
@@ -40,6 +46,16 @@ interface SettingsCheckboxRow {
   readonly change: (checked: boolean) => void;
 }
 
+const PROJECT_CATEGORIES = [
+  { id: 'project-general', label: 'General' },
+  { id: 'harmony', label: 'Harmony' },
+  { id: 'arrangement', label: 'Arrangement' },
+  { id: 'variations', label: 'Variations' },
+  { id: 'melody', label: 'Melody' },
+  { id: 'section-types', label: 'Section Types' },
+  { id: 'project-midi', label: 'MIDI' },
+] as const;
+
 @Component({
   selector: 'vc-settings-dialog',
   host: { '[class.explainers-as-tooltips]': 'preferences.preferences().settingsExplainersAsTooltips' },
@@ -52,12 +68,65 @@ export class SettingsDialogComponent {
   readonly appVersion = version;
   readonly scoreNoteShapes = SCORE_NOTE_SHAPES;
   readonly maxDrumSounds = MAX_DRUM_SOUNDS;
+  readonly isProject = inject<'project' | null>(DIALOG_DATA) === 'project';
+  readonly preferences = inject(UiPreferencesService);
+  readonly projects = inject(ProjectService);
+  readonly behavior = computed(() => this.isProject ? this.projects.behaviorSettings() : this.preferences.preferences());
+  readonly defaultSectionTypeChances = DEFAULT_SECTION_TYPE_CHANCES;
+  readonly soundSettings = computed<ProjectSoundSettings>(() => this.isProject
+    ? this.projects.project() : this.preferences.preferences().projectDefaults);
+
+  updateBehavior(patch: Partial<ProjectBehaviorSettings>): void {
+    if (this.isProject) this.projects.updateProjectBehavior(patch);
+    else this.preferences.updateProjectBehaviorDefaults(patch);
+  }
+
+  setSectionTypeChance(type: SectionType, part: ArrangedPart, chance: number): void {
+    const chances = this.behavior().sectionTypeChances;
+    this.updateBehavior({ sectionTypeChances: { ...chances, [type]: { ...chances[type], [part]: chance } } });
+  }
+
+  setBpmBound(key: 'composeBpmMin' | 'composeBpmMax', event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.updateBehavior({ [key]: input.valueAsNumber });
+    input.value = String(this.behavior()[key]);
+  }
+
   setHumanization(key: 'timingBeats' | 'durationBeats', value: number): void {
-    this.projects.updateSettings({ humanization: { timingBeats: 0, durationBeats: 0, ...this.projects.project().humanization, [key]: value } });
+    const humanization = { timingBeats: 0, durationBeats: 0, ...this.soundSettings().humanization, [key]: value };
+    if (this.isProject) this.projects.updateSettings({ humanization });
+    else this.preferences.updateProjectSoundDefaults({ humanization });
   }
+
   setPadding(role: ArrangedPart, value: number): void {
-    this.projects.updateSettings({ midiPadding: { ...this.projects.project().midiPadding, [role]: value } });
+    const midiPadding = { ...this.soundSettings().midiPadding, [role]: value };
+    if (this.isProject) this.projects.updateSettings({ midiPadding });
+    else this.preferences.updateProjectSoundDefaults({ midiPadding });
   }
+
+  updateMelody(patch: Partial<MelodyGlobalSettings>): void {
+    if (this.isProject) this.projects.updateMelodyGlobal(patch);
+    else this.preferences.updateProjectSoundDefaults({ melodyGlobal: { ...this.soundSettings().melodyGlobal, ...patch } });
+  }
+
+  updateHarmony(patch: HarmonySettings): void {
+    if (this.isProject) this.projects.updateHarmonySettings(patch);
+    else this.preferences.updateProjectSoundDefaults({ harmonySettings: { ...this.soundSettings().harmonySettings, ...patch } });
+  }
+
+  setVariationEnabled(kind: VariationKind, enabled: boolean): void {
+    const current = this.behavior().variationRerolls;
+    const allowedKinds = enabled ? [...new Set([...current.allowedKinds, kind])] : current.allowedKinds.filter(value => value !== kind);
+    this.updateBehavior({ variationRerolls: { ...current, allowedKinds } });
+  }
+
+  setVariationStrength(kind: VariationKind, value: number, falling: boolean): void {
+    const current = this.behavior().variationRerolls;
+    const patch = kind === 'melody-speed' ? { melodySpeedDelta: value }
+      : falling ? { velocityFallDelta: value } : { strengths: { ...current.strengths, [kind]: value } };
+    this.updateBehavior({ variationRerolls: { ...current, ...patch } });
+  }
+
   readonly variationGroups = [
     { id: 'shared', label: 'Shared' }, { id: 'melody', label: 'Melody' },
     { id: 'chords', label: 'Chords' }, { id: 'arpeggio', label: 'Arps' }, { id: 'bass', label: 'Bass' }, { id: 'drums', label: 'Drums' },
@@ -70,7 +139,6 @@ export class SettingsDialogComponent {
       label: row.kind === 'accompaniment-velocity-ramp' ? amount > 0 ? 'Rise points' : 'Fall points' : spec.label,
       ariaLabel: row.kind === 'melody-speed' ? 'Melody speed variation delta' : `${row.label} ${amount < 0 ? 'fall ' : ''}strength` }] : [];
   }) })) }));
-  readonly preferences = inject(UiPreferencesService);
   readonly instruments = inject(InstrumentSettingsService);
   async loadSoundfont(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -82,7 +150,13 @@ export class SettingsDialogComponent {
   readonly midi = inject(MidiOutputService);
   readonly midiInput = inject(MidiInputService);
   changeDrumMapping(selection: string): void {
-    this.preferences.setDrumMapping(selection as DrumMappingPreference);
+    this.updateBehavior({ drumMapping: selection as DrumMappingPreference });
+  }
+  changeDrumRerollMode(selection: string): void {
+    this.updateBehavior({ drumRerollMode: selection as DrumRerollMode });
+  }
+  changeHarmonyMode(selection: string): void {
+    this.updateBehavior({ harmonyFollowsMode: selection as HarmonyModeScope });
   }
   readonly transferMessage = signal('');
 
@@ -93,26 +167,25 @@ export class SettingsDialogComponent {
   }
 
   readonly dialog = inject(DialogRef);
-  readonly projects = inject(ProjectService);
   readonly checkboxSettings: Readonly<Record<"arrangement" | "score" | "midi" | "harmony", readonly SettingsCheckboxRow[]>> = {
     arrangement: [
       {
         label: "Generate variations with arrangements",
-        description: "Generate variations for new arrangements, inserted sections and Manual arrangement Compose. Turning this off keeps existing choices. Saved immediately in your UI preferences.",
+        description: "Generate variations for new arrangements, inserted sections and Manual arrangement Compose. Turning this off keeps existing choices.",
         descriptionId: "arrangement-variations-description",
         scope: "compose",
         ariaLabel: "Generate arrangement variations",
-        checked: () => this.preferences.generateArrangementVariations(),
-        change: (checked: boolean) => this.preferences.setArrangementBehavior('generateArrangementVariations', checked)
+        checked: () => this.behavior().generateArrangementVariations,
+        change: (checked: boolean) => this.updateBehavior({ generateArrangementVariations: checked })
       },
       {
         label: "Reroll presence too",
-        description: "Include track presence when rerolling whole-arrangement variations. Review both changes in the variations popup before Apply; section order stays fixed. Saved immediately in your UI preferences.",
+        description: "Include track presence when rerolling whole-arrangement variations. Review both changes in the variations popup before Apply. Section order stays fixed.",
         descriptionId: "variation-presence-description",
         scope: "compose",
         ariaLabel: "Reroll presence too",
-        checked: () => this.preferences.rerollPresenceWithVariations(),
-        change: (checked: boolean) => this.preferences.setArrangementBehavior('rerollPresenceWithVariations', checked)
+        checked: () => this.behavior().rerollPresenceWithVariations,
+        change: (checked: boolean) => this.updateBehavior({ rerollPresenceWithVariations: checked })
       }
     ],
     score: [
@@ -195,7 +268,7 @@ export class SettingsDialogComponent {
         scope: "sound",
         ariaLabel: "Flatten large chords",
         checked: () => this.harmonyValues().flattenLargeChords,
-        change: (checked: boolean) => this.projects.updateHarmonySettings({ flattenLargeChords: checked })
+        change: (checked: boolean) => this.updateHarmony({ flattenLargeChords: checked })
       },
       {
         label: "Progressive voicing",
@@ -204,16 +277,16 @@ export class SettingsDialogComponent {
         scope: "sound",
         ariaLabel: "Progressive voicing",
         checked: () => this.harmonyValues().progressiveVoicing,
-        change: (checked: boolean) => this.projects.updateHarmonySettings({ progressiveVoicing: checked })
+        change: (checked: boolean) => this.updateHarmony({ progressiveVoicing: checked })
       },
       {
         label: "Manual phrases follow Mode",
-        description: "When all notes in a pitched manual phrase fit its original mode, global and section Mode changes translate those notes by scale degree. Saved in your UI preferences.",
+        description: "When all notes in a pitched manual phrase fit its original mode, global and section Mode changes translate those notes by scale degree.",
         descriptionId: "manual-mode-description",
         scope: "ui",
         ariaLabel: "Manual phrases follow Mode",
-        checked: () => this.preferences.manualPhrasesFollowMode(),
-        change: () => this.preferences.toggleManualPhrasesFollowMode()
+        checked: () => this.behavior().manualPhrasesFollowMode,
+        change: (checked: boolean) => this.updateBehavior({ manualPhrasesFollowMode: checked })
       }
     ]
   };
@@ -230,9 +303,9 @@ export class SettingsDialogComponent {
   readonly colorAdjustmentScopeOptions = COLOR_ADJUSTMENT_SCOPE_OPTIONS;
   readonly defaultColorAdjustmentScopes = DEFAULT_COLOR_ADJUSTMENT_SCOPES;
   readonly harmonyGenerations = HARMONY_GENERATIONS;
-  readonly harmonyValues = computed(() => ({ ...DEFAULT_HARMONY_SETTINGS, ...this.projects.project().harmonySettings }));
+  readonly harmonyValues = computed(() => ({ ...DEFAULT_HARMONY_SETTINGS, ...this.soundSettings().harmonySettings }));
   changeHarmony(selection: string): void {
-    this.projects.updateHarmonySettings({ generation: selection as HarmonySettings['generation'] });
+    this.updateHarmony({ generation: selection as HarmonySettings['generation'] });
   }
   changeThemeColor(key: ThemeColor, event: Event): void { this.preferences.setThemeColor(key, (event.target as HTMLInputElement).value); }
   readonly roleNames: Record<ArrangedPart, string> = { melody: 'Melody', bass: 'Bass', chords: 'Chords', arpeggio: 'Arps', drums: 'Drums' };
@@ -253,15 +326,10 @@ export class SettingsDialogComponent {
     } catch { this.transferMessage.set('Could not read the UI preferences file.'); }
     input.value = '';
   }
-  readonly categories = [
-    { id: 'behavior', label: 'Behavior', children: [
-      { id: 'behavior', label: 'General' },
-      { id: 'harmony', label: 'Harmony' },
-      { id: 'arrangement', label: 'Arrangement' },
-      { id: 'variations', label: 'Variations' },
-      { id: 'melody', label: 'Melody' },
-      { id: 'section-types', label: 'Section Types' },
-    ] },
+  readonly categories = this.isProject ? PROJECT_CATEGORIES.map(page => ({ ...page, children: [] })) : [
+    { id: 'midi', label: 'MIDI', children: [] },
+    { id: 'project', label: 'Project', children: [] },
+    { id: 'behavior', label: 'Behavior', children: [] },
     { id: 'appearance', label: 'Appearance', children: [
       { id: 'appearance', label: 'General' },
       { id: 'score', label: 'Score' },
@@ -269,15 +337,15 @@ export class SettingsDialogComponent {
       { id: 'ui-elements', label: 'UI Elements' },
     ] },
     { id: 'shortcuts', label: 'Shortcuts', children: SHORTCUT_PAGES.map(({ id, label }) => ({ id, label })) },
-    { id: 'midi', label: 'MIDI', children: [] },
-    { id: 'project', label: 'Project', children: [] },
-  ] as const;
+    { id: 'defaults', label: 'New Project Defaults', children: PROJECT_CATEGORIES },
+  ];
   readonly categoryScopes: Readonly<Record<string, readonly SettingScope[]>> = {
-    appearance: ['ui'], score: ['ui'], 'arrangement-appearance': ['ui'], 'ui-elements': ['ui'], behavior: ['ui', 'compose', 'sound'],
-    variations: ['compose'], harmony: ['ui', 'compose', 'sound'], arrangement: ['compose'], melody: ['compose', 'sound'], 'section-types': ['compose'],
-    ...Object.fromEntries(SHORTCUT_PAGES.map(page => [page.id, ['ui'] as const])), midi: ['ui', 'sound'], project: ['ui'],
+    appearance: ['ui'], score: ['ui'], 'arrangement-appearance': ['ui'], 'ui-elements': ['ui'], behavior: ['ui'],
+    'project-general': ['compose', 'sound'], variations: ['compose'], harmony: ['ui', 'compose', 'sound'],
+    arrangement: ['compose'], melody: ['compose', 'sound'], 'section-types': ['compose'], 'project-midi': ['ui', 'sound'],
+    ...Object.fromEntries(SHORTCUT_PAGES.map(page => [page.id, ['ui'] as const])), midi: ['ui'], project: ['ui'],
   };
-  readonly selectedCategory = signal<typeof this.categories[number]['id'] | typeof this.categories[number]['children'][number]['id']>('behavior');
+  readonly selectedCategory = signal(this.isProject ? 'harmony' : 'midi');
   readonly preview = signal(false);
 
   private captureUntil = 0;
@@ -339,6 +407,7 @@ export class SettingsDialogComponent {
   };
 
   constructor() {
+    if (this.isProject) return;
     const document = globalThis.document;
     const capture = this.captureShortcut as EventListener;
     for (const type of ['keydown', 'keyup', 'pointerdown', 'wheel']) document.addEventListener(type, capture, { capture: true, passive: false });

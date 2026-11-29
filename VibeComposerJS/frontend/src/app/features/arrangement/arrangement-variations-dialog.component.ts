@@ -11,8 +11,6 @@ import { initialVariationDraft, rerollVariationDraft, resetVariationDraft, varia
   projectWithVariationPresence, rerollVariationPresence, type VariationPresenceDraft, type VariationScope } from '../../core/project/arrangement-variation-draft';
 import { inspectArrangementVariation, type VariationInspection } from '../../core/music/arrangement-variation-inspection';
 import { DEFAULT_VARIATION_POLICY, maximumSectionVariations, validVariationPolicy } from '../../core/music/arrangement-variations';
-import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
-import { SectionTypeSettingsService } from '../../core/project/section-type-settings.service';
 import { resolveVariationContext, variationAmountForContext, VARIATION_GESTURE_LABELS } from '../../core/music/arrangement-variation-context';
 import type { VariationPolicy } from '../../core/music/arrangement-variation.model';
 
@@ -24,9 +22,8 @@ export class ArrangementVariationsDialogComponent {
   readonly scope = inject<VariationScope>(DIALOG_DATA);
   readonly dialog = inject(DialogRef);
   readonly projects = inject(ProjectService);
-  readonly sectionTypes = inject(SectionTypeSettingsService);
-  readonly preferences = inject(UiPreferencesService);
   readonly initialProject = this.projects.project();
+  readonly behavior = this.projects.behaviorSettings();
   readonly wholeArrangement = !this.scope.sectionId && !this.scope.role && !this.scope.trackId;
   readonly initialPolicy = this.initialProject.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY;
   readonly presenceDraft = signal<VariationPresenceDraft | undefined>(undefined);
@@ -61,7 +58,7 @@ export class ArrangementVariationsDialogComponent {
       const withoutChoice = { ...current, variations: current.variations && { ...current.variations,
         choices: current.variations.choices.filter(saved => saved.trackId !== choice.trackId) } };
       const replacementValue = JSON.stringify([track.id, choice.kind, choice.amount]);
-      const compatible = variationAdditions(this.candidateProject(), withoutChoice, [track], this.preferences.variationRerolls());
+      const compatible = variationAdditions(this.candidateProject(), withoutChoice, [track], this.behavior.variationRerolls);
       const replacements = compatible.some(option => option.value === replacementValue) ? compatible
         : [...compatible, { value: replacementValue, label: `${track.name} · ${inspection.label} · ${choice.amount > 0 ? 'Increase' : 'Decrease'}`, choice, disabled: true }];
       const displayLabel = `${inspection.label}${choice.amount > 0 ? '↑' : '↓'}`;
@@ -70,7 +67,7 @@ export class ArrangementVariationsDialogComponent {
     });
     const presenceChanges = this.tracks.filter(track => current.trackPresence[track.id] !== section.trackPresence[track.id])
       .map(track => ({ track, present: current.trackPresence[track.id] }));
-    const additions = variationAdditions(this.candidateProject(), current, this.tracks, this.preferences.variationRerolls());
+    const additions = variationAdditions(this.candidateProject(), current, this.tracks, this.behavior.variationRerolls);
     const additionMenu: ContextMenuItem[] = this.tracks.flatMap(track => {
       const options = additions.filter(option => option.choice.trackId === track.id);
       if (!options.length) return [];
@@ -130,9 +127,9 @@ export class ArrangementVariationsDialogComponent {
   reroll(): void {
     if (this.stale() || !this.policyValid()) return;
     const seed = BigInt(Math.floor(Math.random() * 0x1000000000000));
-    this.presenceDraft.set(this.wholeArrangement && this.preferences.rerollPresenceWithVariations()
-      ? rerollVariationPresence(this.initialProject, this.sectionTypes.chances(), seed) : undefined);
-    this.draft.set(rerollVariationDraft(this.candidateProject(), this.scope, this.draft(), seed, this.policy(), this.preferences.variationRerolls()));
+    this.presenceDraft.set(this.wholeArrangement && this.behavior.rerollPresenceWithVariations
+      ? rerollVariationPresence(this.initialProject, this.behavior.sectionTypeChances, seed) : undefined);
+    this.draft.set(rerollVariationDraft(this.candidateProject(), this.scope, this.draft(), seed, this.policy(), this.behavior.variationRerolls));
   }
   reset(): void {
     if (!this.stale()) this.draft.set(resetVariationDraft(this.candidateProject(), this.scope, this.draft()));

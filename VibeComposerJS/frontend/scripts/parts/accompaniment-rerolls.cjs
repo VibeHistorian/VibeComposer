@@ -21,25 +21,27 @@ function layeredFixture(counts) {
 const members = (project, role) => project.tracks.filter(track => track.role === role);
 const arpGrid = { randomHits: false, fixedHits: 8, maxSplit: 0, randomSpan: false, maxRepeat: 1 };
 
-test('Accompaniment Fitting is a saved preference that can restore independent generation', () => {
+test('Accompaniment Fitting defaults are saved and independent generation follows the project setting', () => {
   const { service, project, uiPreferences, load } = layeredFixture({ chords: 3, arpeggio: 3 });
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   assert.equal(service.importProject(project, 'replace'), true);
   const before = service.exportProjectJson(), history = service.historyPosition();
-  assert.equal(uiPreferences.accompanimentFitting(), true);
-  uiPreferences.toggleAccompanimentFitting();
+  assert.equal(uiPreferences.preferences().accompanimentFitting, true);
+  uiPreferences.updateProjectBehaviorDefaults({ accompanimentFitting: false });
   const disabled = uiPreferences.exportJson();
-  assert.equal(new UiPreferencesService().accompanimentFitting(), false);
+  assert.equal(new UiPreferencesService().preferences().accompanimentFitting, false);
   assert.equal(uiPreferences.importJson(JSON.stringify({ ...JSON.parse(disabled), accompanimentFitting: 'false' })), false);
   const older = JSON.parse(disabled);
   delete older.accompanimentFitting;
   assert.equal(uiPreferences.importJson(JSON.stringify(older)), true);
-  assert.equal(uiPreferences.accompanimentFitting(), true);
+  assert.equal(uiPreferences.preferences().accompanimentFitting, true);
   assert.equal(uiPreferences.importJson(disabled), true);
-  assert.equal(uiPreferences.accompanimentFitting(), false);
+  assert.equal(uiPreferences.preferences().accompanimentFitting, false);
   assert.equal(service.exportProjectJson(), before);
   assert.equal(service.historyPosition(), history);
 
+  service.updateProjectBehavior({ accompanimentFitting: false });
+  const independent = service.exportProjectJson();
   const planner = load('core/project/project-accompaniment-reroll.ts');
   planner.planAccompanimentReroll = () => { throw new Error('Independent generation must skip the planner'); };
   const commands = [
@@ -52,7 +54,7 @@ test('Accompaniment Fitting is a saved preference that can restore independent g
   for (const command of commands) {
     assert.equal(command(), 'changed');
     service.undo();
-    assert.equal(service.exportProjectJson(), before);
+    assert.equal(service.exportProjectJson(), independent);
   }
 });
 

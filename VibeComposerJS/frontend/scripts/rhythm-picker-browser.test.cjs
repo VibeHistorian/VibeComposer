@@ -681,11 +681,12 @@ test('production Angular controls initialize selects from settings and support r
         [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent.trim() === 'Cancel').click();
         await waitFor(() => !document.querySelector('.score-display-header')
           && !document.querySelector('.track-group.drums .group-select').disabled, 'close drum editor');
-        settingsButton.click();
+        document.querySelector('[aria-label="Project Settings"]').click();
+        (await waitFor(() => document.querySelector('.settings-sidebar button[aria-label="General"]'), 'Project Settings General')).click();
         const rerollMode = await waitFor(() => document.querySelector('vc-select[aria-label="Drum reroll mode"]'), 'Drum reroll settings');
         await changeControl(rerollMode, 'legacy');
         await waitFor(() => rerollMode.getAttribute('value') === 'legacy', 'Legacy drum rerolls selected');
-        document.querySelector('[aria-label="Close settings"]').click();
+        document.querySelector('[aria-label="Close project settings"]').click();
         await waitFor(() => !document.querySelector('vc-settings-dialog'), 'close drum reroll settings');
         const drumGroup = document.querySelector('.track-group.drums');
         drumGroup.querySelector('.group-select').click();

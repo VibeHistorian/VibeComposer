@@ -108,20 +108,19 @@ test('output settings validate and round trip; BPM bounds are preferences indepe
   assert.equal(valid({ humanization: { timingBeats: NaN, durationBeats: 0 } }), false);
   assert.equal(valid({ midiPadding: { bass: -1 } }), false);
   const history = f.service.historyEntries().length;
-  f.uiPreferences.setComposeBpmBound('composeBpmMax', 140);
-  f.uiPreferences.setComposeBpmBound('composeBpmMin', 140);
+  f.uiPreferences.updateProjectBehaviorDefaults({ composeBpmMax: 140 });
+  f.uiPreferences.updateProjectBehaviorDefaults({ composeBpmMin: 140 });
   assert.equal(f.service.historyEntries().length, history);
   assert.equal(f.service.project().tempoBpm, p.tempoBpm);
   assert.ok(f.uiPreferences.importJson(f.uiPreferences.exportJson()));
   assert.equal(f.uiPreferences.preferences().composeBpmMin, 140);
-  f.uiPreferences.setComposeBpmBound('composeBpmMax', 139);
+  f.uiPreferences.updateProjectBehaviorDefaults({ composeBpmMax: 139 });
   assert.equal(f.uiPreferences.preferences().composeBpmMax, 140);
 });
 
 test('Compose uses equal inclusive bounds and preserves disabled explicit tempo', () => {
   const f = fixture();
-  f.uiPreferences.setComposeBpmBound('composeBpmMax', 140);
-  f.uiPreferences.setComposeBpmBound('composeBpmMin', 140);
+  f.service.updateProjectBehavior({ composeBpmMax: 140, composeBpmMin: 140 });
   assert.equal(f.service.generateComposition(), 'changed');
   assert.equal(f.service.project().tempoBpm, 140);
   f.service.updateSettings({ tempoBpm: 95, randomizeTempoOnCompose: false });

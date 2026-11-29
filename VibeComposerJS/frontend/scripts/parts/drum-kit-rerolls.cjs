@@ -5,15 +5,15 @@ const { Midi } = require('@tonejs/midi');
 const { fixture, projectData } = require('../support/project-fixture.cjs');
 const { assertStyleSignatures, drums, drumsFixture, hasAccents, seededKitProject } = require('../support/drum-kit-reroll-fixture.cjs');
 
-test('Kit is the default and Legacy is a saved application preference', () => {
+test('Kit is the default and Legacy can be saved as the new-project default', () => {
   const { load, uiPreferences } = fixture();
   const { decodeUiPreferences } = load('core/ui/ui-preferences.ts');
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
-  assert.equal(uiPreferences.drumRerollMode(), 'kit');
+  assert.equal(uiPreferences.preferences().drumRerollMode, 'kit');
   assert.equal(decodeUiPreferences({ ...uiPreferences.preferences(), drumRerollMode: undefined }).drumRerollMode, 'kit');
   assert.equal(decodeUiPreferences({ ...uiPreferences.preferences(), drumRerollMode: 'unknown' }), null);
-  uiPreferences.setDrumRerollMode('legacy');
-  assert.equal(new UiPreferencesService().drumRerollMode(), 'legacy');
+  uiPreferences.updateProjectBehaviorDefaults({ drumRerollMode: 'legacy' });
+  assert.equal(new UiPreferencesService().preferences().drumRerollMode, 'legacy');
 });
 
 test('Any and older policies replay the original Kit draws for global, local and instrument-only rerolls', () => {
@@ -37,7 +37,7 @@ test('representative factory styles favor audible signature hits while seeded re
   t => assertStyleSignatures(t, ['deep-house', 'reggae', 'swing-jazz']));
 
 test('Kit style selection is historical project policy and Legacy ignores it', () => {
-  const { service, uiPreferences } = drumsFixture();
+  const { service } = drumsFixture();
   const original = service.project();
   const unstyled = service.exportProjectJson();
   assert.equal(service.updateTrackGenerationPolicy('drums', { rerollStyle: 'unknown' }), 'invalid');
@@ -58,11 +58,12 @@ test('Kit style selection is historical project policy and Legacy ignores it', (
   assert.equal(service.rerollRoleTracks('drums'), 'changed');
   assert.deepEqual(projectData(service.exportProjectJson()), projectData(generated));
 
-  uiPreferences.setDrumRerollMode('legacy');
   assert.equal(service.importProjectJson(styled), true);
+  service.updateProjectBehavior({ drumRerollMode: 'legacy' });
   assert.equal(service.rerollRoleTracks('drums'), 'changed');
   const legacy = drums(service.project());
   assert.equal(service.importProjectJson(unstyled), true);
+  service.updateProjectBehavior({ drumRerollMode: 'legacy' });
   assert.equal(service.rerollRoleTracks('drums'), 'changed');
   assert.deepEqual(drums(service.project()), legacy);
 });

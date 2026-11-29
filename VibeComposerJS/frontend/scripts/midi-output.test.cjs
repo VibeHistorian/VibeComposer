@@ -11,7 +11,8 @@ function fixture(request, preferences = { drumMapping: () => 'auto' }) {
     read.asReadonly = () => read;
     return read;
   };
-  const angular = { signal, computed: read => read, inject: () => preferences, Injectable: () => type => type };
+  const project = { behaviorSettings: () => ({ drumMapping: preferences.drumMapping() }) };
+  const angular = { signal, computed: read => read, inject: () => project, Injectable: () => type => type };
   const source = fs.readFileSync(path.join(__dirname, '../src/app/core/audio/midi-output.service.ts'), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,

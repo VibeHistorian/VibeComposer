@@ -19,6 +19,7 @@ import type { SectionTypeChanceSettings } from './section-type-chances';
 import { decodeStoredArrangement, decodeStoredTrackPresence } from './project-storage';
 import { validSectionVariations, validVariationPolicy } from '../music/arrangement-variations';
 import { validateMelodyGrids } from './project-codec';
+import { decodeProjectBehavior } from './project-settings';
 
 /** Gather diagnostics only after rejection; these messages do not define acceptance rules. */
 export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSettings, random: () => number): readonly string[] {
@@ -65,9 +66,12 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
   };
   const required = ['name', 'scale', 'tempoBpm', 'seed', 'progression', 'editedPhrases', 'tracks', 'arrangement'];
   const project = object(value, 'project', required, [...required, 'schemaVersion', 'transposeSemitones', 'progressionChords',
-    'melodyGlobal', 'harmonySettings', 'trackGenerationPolicies', 'trackRerollCounts', 'instrumentGenerationPolicies', 'arrangementVariationPolicy', 'drumSlots', 'soundbankName']);
+    'melodyGlobal', 'harmonySettings', 'behaviorSettings', 'trackGenerationPolicies', 'trackRerollCounts', 'instrumentGenerationPolicies', 'arrangementVariationPolicy', 'drumSlots', 'soundbankName']);
   if (project) {
     if (project['soundbankName'] !== undefined) check('project.soundbankName', typeof project['soundbankName'] === 'string', 'expected a soundbank name');
+    const behaviorSettings = decodeProjectBehavior(project['behaviorSettings']);
+    if (project['behaviorSettings'] !== undefined) check('project.behaviorSettings', !!behaviorSettings, 'expected valid project behavior settings');
+    const sectionChances = behaviorSettings?.sectionTypeChances ?? chances;
     check('project.drumSlots', validDrumSlots(project['drumSlots']), `expected up to ${MAX_DRUM_SOUNDS} unique percussion pitches mapped to unique notes 36–${36 + MAX_DRUM_SOUNDS - 1}`);
     if (project['arrangementVariationPolicy'] !== undefined) check('project.arrangementVariationPolicy',
       validVariationPolicy(project['arrangementVariationPolicy'], Array.isArray(project['tracks']) ? project['tracks'].length : 0), 'expected a valid variation policy');
@@ -159,13 +163,13 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
           const track = decodedTracks.find(track => track.id === id);
           if (track) settings(track.role, patch, `${path}.trackPartOverrides.${id}`, true);
         }
-        check(path, !!decodeArrangement(decodeStoredArrangement([raw], decodedTracks), decodedTracks, 0n, chances, random), 'invalid section identity, type, measures, harmony, track references, overrides, or phrases');
+        check(path, !!decodeArrangement(decodeStoredArrangement([raw], decodedTracks), decodedTracks, 0n, sectionChances, random), 'invalid section identity, type, measures, harmony, track references, overrides, or phrases');
       }
       check(`${path}.id`, !arrangement.slice(0, index).some(previous => previous?.id === section['id']), 'duplicate section ID');
     });
     if (Array.isArray(arrangement)) check('project.arrangement', arrangement.reduce((total, section) => total + (section?.measures ?? 0), 0) <= MAX_ARRANGEMENT_MEASURES, `total length must not exceed ${MAX_ARRANGEMENT_MEASURES} measures`);
     const decodedTracks = decodeTracks(tracks), editedPhrases = decodeEditedPhrases(project['editedPhrases']);
-    const decodedArrangement = decodedTracks ? decodeArrangement(decodeStoredArrangement(arrangement, decodedTracks), decodedTracks, 0n, chances, random) : undefined;
+    const decodedArrangement = decodedTracks ? decodeArrangement(decodeStoredArrangement(arrangement, decodedTracks), decodedTracks, 0n, sectionChances, random) : undefined;
     if (decodedTracks && decodedArrangement) {
       try { validateMelodyGrids({ tracks: decodedTracks, arrangement: decodedArrangement }); }
       catch (error) { issues.push(`project: ${(error as Error).message}`); }

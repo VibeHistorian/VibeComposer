@@ -80,6 +80,42 @@ for (const width of [700, 1440]) test(`project pills, context actions, checkpoin
         const replaced=await wait(()=>savedProject('Replaced current tab'),'replacement saved');
         ensure(pills().length===3 && replaced.id===active,'preference replaces the current tab');
         ensure(button('Undo').disabled,'opened file starts its own history');
+        const gear = button('Project Settings');
+        const mode = document.querySelector('.transport-dock [aria-label="Mode"]');
+        ensure(mode.nextElementSibling===gear && gear.getBoundingClientRect().left>=mode.getBoundingClientRect().right,
+          'project settings gear sits immediately right of Mode');
+        const harmony = () => document.querySelector('vc-settings-dialog [aria-label="Harmony generation"]');
+        const openProjectHarmony = async () => {
+          gear.focus(); gear.click();
+          const dialog = await wait(()=>document.querySelector('[role="dialog"][aria-labelledby="settings-title"]'),'Project Settings dialog');
+          await wait(()=>dialog.contains(document.activeElement),'project dialog receives focus');
+          ensure(dialog.querySelector('#settings-title').textContent.trim()==='Project Settings','project dialog title');
+          return await wait(harmony,'project Harmony');
+        };
+        const closeProjectHarmony = async () => {
+          button('Close project settings').click();
+          await wait(()=>!harmony() && document.activeElement===gear,'project dialog restores focus');
+        };
+        const current = await openProjectHarmony();
+        ensure(current.getAttribute('value')==='RANDOM','missing harmony uses Random');
+        await changeControl(current,'FUNCTIONAL');
+        await wait(async ()=>(await savedProject('Replaced current tab'))?.project.harmonySettings?.generation==='FUNCTIONAL','project Harmony saved');
+        await closeProjectHarmony();
+        button('Settings').click();
+        (await wait(()=>button('New Project Defaults Harmony'),'new-project Harmony page')).click();
+        const defaults = await wait(harmony,'Harmony default control');
+        ensure(defaults.getAttribute('value')==='RANDOM','editing the project keeps the app default');
+        await changeControl(defaults,'FIFTHS');
+        await wait(()=>JSON.parse(storedSetting('vibecomposer.ui-preferences.v1'))?.projectDefaults?.harmonySettings?.generation==='FIFTHS','Harmony default saved');
+        button('Close settings').click();
+        checkpoint.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100,button:2}));
+        (await wait(()=>button('Empty Project'),'empty project menu item')).click();
+        await wait(()=>pills().length===4,'new empty project opened');
+        ensure((await openProjectHarmony()).getAttribute('value')==='FIFTHS','new project copies the configured default');
+        await closeProjectHarmony();
+        pills().find(pill=>pill.textContent.trim()==='Replaced current tab').click();
+        ensure((await openProjectHarmony()).getAttribute('value')==='FUNCTIONAL','existing project restores its own value');
+        await closeProjectHarmony();
         ensure(document.documentElement.scrollWidth<=innerWidth,'no page overflow');
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});
       } else {

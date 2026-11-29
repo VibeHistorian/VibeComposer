@@ -1,7 +1,7 @@
 import { JavaRandom } from './java-random';
 import { chordPitches, progressionChords, type ProgressionChord, type ScaleMode } from './harmony';
 import { generateDiatonicProgression } from './progression-generator';
-import type { HarmonySettings } from './harmony-voicing';
+import { DEFAULT_HARMONY_SETTINGS, type HarmonySettings } from './harmony-voicing';
 import type { MelodyGlobalSettings } from './part-settings.model';
 import { spiceHarmony } from './harmony-spiciness';
 import { harmonyScaleNotes } from './scales';
@@ -33,7 +33,7 @@ export function generateHarmony(seed: bigint | number, length: number, key: stri
   if (!Number.isInteger(length) || length < 1 || length > 32) throw new RangeError('Progression length must be 1..32.');
   if (typeof seed === 'number' && !Number.isSafeInteger(seed)) throw new RangeError('Use bigint for 64-bit harmony seeds.');
   const baseSeed = BigInt(seed);
-  let strategy = settings.generation ?? 'CURRENT';
+  let strategy = settings.generation ?? DEFAULT_HARMONY_SETTINGS.generation;
   if (strategy === 'RANDOM') strategy = HARMONY_GENERATIONS[new JavaRandom(baseSeed).nextInt(5)].value;
   const finish = (degrees: number[], chords?: readonly (ProgressionChord | null)[]) => {
     if (!(settings.spiciness ?? 0)) return { degrees, ...(chords ? { chords } : {}) };

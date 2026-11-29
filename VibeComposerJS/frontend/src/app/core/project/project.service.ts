@@ -46,7 +46,8 @@ import type { PhraseNote } from '../music/phrase-note';
 import type { PartSettingsScope, LocalPartSettingsScope, PartWorkflowResult } from './part-settings-scope';
 import type { InstrumentGenerationPolicy, ArpeggioGenerationPolicy, TrackGenerationPolicyPatch } from '../music/generation-policy.model';
 import type { CompositionProject } from './project.model';
-import { SectionTypeSettingsService } from './section-type-settings.service';
+import { DEFAULT_SECTION_TYPE_CHANCES } from './section-type-chances';
+import { decodeProjectBehavior, projectBehaviorOverrides, resolveProjectBehavior, type ProjectBehaviorSettings } from './project-settings';
 import { copyPartSettings, decodePartPatch, preserveLockedPartSettings, resolvePartTrack, sectionTrackSettingsDifferences, settingsValues, partPatchesEqual, partValuesEqual, type PartSettingValue, PART_CONTROLS, MANUAL_PARAMETER_TARGETS } from '../music/part-settings';
 import { JavaRandom } from '../music/java-random';
 import { DRUM_HIT_MULTIPLIERS, multiplyDrumHits } from '../music/drum-hit-multiplier';
@@ -74,16 +75,18 @@ interface ProjectTab {
 interface SessionRecovery {
   readonly tabId: string;
   readonly automaticSeed: boolean;
+  readonly projectSettingsVersion?: number;
   readonly workspaceRevision: string | null;
   readonly pendingWorkspaceRevisions?: readonly string[];
 }
 const MAX_HISTORY = 100;
 const COMPACT_HISTORY_WINDOW_MS = 1000;
+const PROJECT_SETTINGS_VERSION = 1;
 
 @Injectable({ providedIn: 'root' })
 export class ProjectService {
-  private readonly sectionTypeSettings = inject(SectionTypeSettingsService);
   private readonly workspaceStorage = inject(WorkspaceStorage);
+  private readonly uiPreferences = inject(UiPreferencesService);
   private restoredSession = false;
   private sessionRecovery?: SessionRecovery;
   private workspaceRevision: string | null = null;
@@ -96,11 +99,11 @@ export class ProjectService {
   private readonly past: CompositionProject[] = [];
   private readonly future: CompositionProject[] = [];
   private readonly phraseHistoryBoundary = signal<{ pastLength: number; futureLength: number } | null>(null);
-  private readonly uiPreferences = inject(UiPreferencesService);
   private lastControlEdit: { key: string; time: number } | null = null;
   private readonly historyRevision = signal(0);
 
   readonly project = this.state.asReadonly();
+  readonly behaviorSettings = computed(() => resolveProjectBehavior(this.project()));
   readonly projectWithoutVolumeChanges = computed(this.project, { equal: sameProjectExceptVolume });
   private readonly generationFailure = signal<string | null>(null);
   readonly generationError = this.generationFailure.asReadonly();
@@ -144,10 +147,12 @@ export class ProjectService {
     const restored: ProjectTab[] = [];
     let active = '';
     try {
-      const data = this.workspaceStorage.takeInitialWorkspace() as { tabs?: unknown; revision?: unknown; activeId?: unknown } | null;
+      const data = this.workspaceStorage.takeInitialWorkspace() as {
+        tabs?: unknown; revision?: unknown; activeId?: unknown; projectSettingsVersion?: unknown;
+      } | null;
       if (Array.isArray(data?.tabs)) {
         this.workspaceRevision = typeof data.revision === 'string' ? data.revision : null;
-        const decode = (value: unknown) => decodeProject(value, this.sectionTypeSettings.chances(), Math.random);
+        const decode = (value: unknown) => this.decodeStoredProject(value, data.projectSettingsVersion === undefined);
         for (const tab of data.tabs) {
           if (!tab || typeof tab !== 'object') continue;
           const project = decode(tab.project);
@@ -214,7 +219,7 @@ export class ProjectService {
   }
 
   newEmptyProjectTab(): void {
-    const project = copyDefaultProject(this.sectionTypeSettings.chances(), Math.random);
+    const project = this.createDefaultProject();
     const tab: ProjectTab = { id: globalThis.crypto.randomUUID(), project,
       past: [], future: [], automaticSeed: BigInt(project.seed) === 0n };
     this.tabs.update(tabs => [...tabs, tab]);
@@ -235,7 +240,7 @@ export class ProjectService {
     if (index < 0) return;
     const remaining = this.tabs().filter(tab => tab.id !== id);
     if (!remaining.length) remaining.push({ id: globalThis.crypto.randomUUID(),
-      project: copyDefaultProject(this.sectionTypeSettings.chances(), Math.random), past: [], future: [], automaticSeed: BigInt(DEFAULT_PROJECT.seed) === 0n });
+      project: this.createDefaultProject(), past: [], future: [], automaticSeed: BigInt(DEFAULT_PROJECT.seed) === 0n });
     this.tabs.set(remaining);
     if (id === this.activeProjectTabId()) this.activateTab(remaining[Math.min(index, remaining.length - 1)]);
     else this.persist();
@@ -273,6 +278,17 @@ export class ProjectService {
     this.lastControlEdit = null;
   }
 
+  updateProjectBehavior(patch: Partial<ProjectBehaviorSettings>): void {
+    const current = this.state();
+    const behaviorSettings = decodeProjectBehavior({ ...current.behaviorSettings, ...patch });
+    if (!behaviorSettings) return;
+    const previous = this.behaviorSettings(), next = resolveProjectBehavior({ behaviorSettings });
+    const keys = Object.keys(patch) as (keyof ProjectBehaviorSettings)[];
+    if (keys.every(key => JSON.stringify(previous[key]) === JSON.stringify(next[key]))) return;
+    const controlKey = patch.sectionTypeChances || patch.variationRerolls ? undefined : this.controlHistoryKey(['project', 'behavior'], patch);
+    this.commit({ ...current, behaviorSettings: projectBehaviorOverrides(next) }, controlKey);
+  }
+
   updateMelodyGlobal(patch: Partial<MelodyGlobalSettings>): PartWorkflowResult {
     const decoded = decodeMelodyGlobal(patch);
     if (!decoded) return 'invalid';
@@ -307,7 +323,7 @@ export class ProjectService {
   editAllSectionMusic(change: (section: ArrangementSection) => ArrangementSection): PartWorkflowResult {
     const current = this.state();
     const next = { ...current, arrangement: current.arrangement.map(change) };
-    if (!isProject(next, this.sectionTypeSettings.chances(), Math.random)) return 'invalid';
+    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
     if (JSON.stringify(current) === JSON.stringify(next)) return 'unchanged';
     this.commit(this.followMode(current, next));
     return 'changed';
@@ -465,7 +481,7 @@ export class ProjectService {
       && (trackId === undefined || track.id === trackId));
     if (!sources.length) return current;
     if (count >= 2147483647) return undefined;
-    if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
+    if (role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit') {
       return this.buildDrumKitReroll(current, sources, count, { instrumentsOnly: true, forceInstruments: true });
     }
     const targets = rerollInstruments(this.trackRerollSeed(current, role, count), role,
@@ -525,7 +541,7 @@ export class ProjectService {
         mix: { ...source.mix, muted: false, solo: false }, rerollLocked: false, instrumentLocked: false, editedPhrase: undefined, phraseEdits: undefined,
         phraseGlides: undefined,
         ...(role === 'drums' ? { drumSlotPitch: undefined } : {}),
-        ...(role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit' ? {
+        ...(role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit' ? {
           drumPan: undefined, parameterLocks: undefined, mix: { ...source.mix, muted: false, solo: false, panPercent: 0 },
         } : {}) } as CompositionTrack;
       created.push(track); tracks.push(track);
@@ -534,9 +550,9 @@ export class ProjectService {
     const seed = this.trackRerollSeed(current, role, count);
     const presenceRandom = new JavaRandom(BigInt.asIntN(64, seed ^ 0x50524553454e4345n));
     const arrangement = current.arrangement.map(section => ({ ...section, trackPresence: { ...section.trackPresence,
-      ...generateTrackPresence(created, this.sectionTypeSettings.chances()[section.type], () => presenceRandom.nextDouble()) } }));
+      ...generateTrackPresence(created, this.behaviorSettings().sectionTypeChances[section.type], () => presenceRandom.nextDouble()) } }));
     const staged = { ...current, tracks, arrangement };
-    if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
+    if (role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit') {
       const candidate = this.buildDrumKitReroll(staged, created, count);
       return this.commitPartWorkflow({ ...candidate, trackRerollCounts: { ...current.trackRerollCounts, drums: count + 1 } });
     }
@@ -678,7 +694,7 @@ export class ProjectService {
           }
           continue;
         }
-        if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
+        if (role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit') {
           const policy = current.trackGenerationPolicies?.drums ?? DEFAULT_TRACK_POLICIES.drums;
           const plans = this.planDrumKit(current, sources, count, { sectionId: section.id });
           let changed = false;
@@ -732,7 +748,7 @@ export class ProjectService {
     const policy = current.trackGenerationPolicies?.[role] ?? DEFAULT_TRACK_POLICIES[role];
     const count = current.trackRerollCounts?.[role] ?? 0;
     if (count >= 2147483647) return undefined;
-    if (role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit') {
+    if (role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit') {
       return this.buildDrumKitReroll(current, sources, count, { forceInstruments });
     }
     const seed = this.trackRerollSeed(current, role, count);
@@ -752,7 +768,7 @@ export class ProjectService {
 
   private accompanimentTargets(project: CompositionProject, role: ArrangedPart, tracks: readonly CompositionTrack[],
     section?: ArrangementSection): AccompanimentTrack[] {
-    return this.uiPreferences.accompanimentFitting() ? accompanimentTargets(project, role, tracks, section) : [];
+    return this.behaviorSettings().accompanimentFitting ? accompanimentTargets(project, role, tracks, section) : [];
   }
 
   private accompanimentRerollRoles(project: CompositionProject, force = false): AccompanimentRole[] {
@@ -805,8 +821,8 @@ export class ProjectService {
     const random = new JavaRandom(BigInt(seed));
     // Separate stream from track rerolls; always draw transpose and tempo in this order.
     const transpose = random.nextInt(12) - 6;
-    const bounds = this.uiPreferences.preferences();
-    const tempo = random.nextInt(bounds.composeBpmMax - bounds.composeBpmMin + 1) + bounds.composeBpmMin;
+    const behavior = this.behaviorSettings();
+    const tempo = random.nextInt(behavior.composeBpmMax - behavior.composeBpmMin + 1) + behavior.composeBpmMin;
     let next: CompositionProject = { ...current, seed,
       transposeSemitones: current.randomizeTransposeOnCompose === false ? current.transposeSemitones : transpose,
       tempoBpm: current.randomizeTempoOnCompose === false ? current.tempoBpm : tempo };
@@ -829,7 +845,7 @@ export class ProjectService {
         ? this.preserveParameterLocks(track, { ...track,
           generatorSettings: { ...track.generatorSettings, ...contextualRange(BigInt(seed) + BigInt(index)) } }) : track) };
     }
-    const composeKit = this.uiPreferences.drumRerollMode() === 'kit'
+    const composeKit = behavior.drumRerollMode === 'kit'
       && (current.trackGenerationPolicies?.drums ?? DEFAULT_TRACK_POLICIES.drums).onCompose !== false
       && current.tracks.some(track => track.role === 'drums' && !track.rerollLocked);
     const groups = this.accompanimentRerollRoles(next);
@@ -877,11 +893,11 @@ export class ProjectService {
       const random = new JavaRandom(BigInt(next.seed));
       if (next.arrangementManual) {
         next = arrangementCommands.randomizeArrangementPresence(next, undefined,
-          this.sectionTypeSettings.chances(), () => random.nextDouble())!;
-        if (!deferVariations && this.uiPreferences.generateArrangementVariations()) next = arrangementCommands.randomizeArrangementVariations(next,
-          BigInt(next.seed), undefined, next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, this.uiPreferences.variationRerolls())!;
-      } else next = arrangementCommands.randomizeArrangement(next, this.sectionTypeSettings.chances(), BigInt(next.seed),
-        !deferVariations && this.uiPreferences.generateArrangementVariations(), this.uiPreferences.variationRerolls());
+          behavior.sectionTypeChances, () => random.nextDouble())!;
+        if (!deferVariations && behavior.generateArrangementVariations) next = arrangementCommands.randomizeArrangementVariations(next,
+          BigInt(next.seed), undefined, next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, behavior.variationRerolls)!;
+      } else next = arrangementCommands.randomizeArrangement(next, behavior.sectionTypeChances, BigInt(next.seed),
+        !deferVariations && behavior.generateArrangementVariations, behavior.variationRerolls);
       next = arrangementCommands.randomizeArrangementBeatDuration(next, BigInt(next.seed));
     }
     if (composeKit) {
@@ -894,9 +910,9 @@ export class ProjectService {
       if (!candidate) return 'invalid';
       next = candidate;
     }
-    if (deferVariations && next.randomizeArrangementOnCompose && this.uiPreferences.generateArrangementVariations()) {
+    if (deferVariations && next.randomizeArrangementOnCompose && behavior.generateArrangementVariations) {
       next = arrangementCommands.randomizeArrangementVariations(next, BigInt(next.seed), undefined,
-        next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, this.uiPreferences.variationRerolls())!;
+        next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, behavior.variationRerolls)!;
     }
     if (next === current) return 'unchanged';
     // Rendering also asks for the global phrase (note counts) and for section
@@ -1133,7 +1149,7 @@ export class ProjectService {
       this.generationFailure.set(`A project supports at most ${MAX_DRUM_SOUNDS} distinct drum sounds. Choose a sound already in use or replace its final use.`);
       return 'invalid';
     }
-    if (!isProject(next, this.sectionTypeSettings.chances(), Math.random)) return 'invalid';
+    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
     const before = this.state();
     this.commit(next, controlKey);
     if (this.generationFailure()) return 'invalid';
@@ -1148,7 +1164,7 @@ export class ProjectService {
     const source = typeof input === 'string' ? 'imported JSON' : 'imported project';
     try {
       const value: unknown = typeof input === 'string' ? JSON.parse(input) : input;
-      const project = decodeProject(value, this.sectionTypeSettings.chances(), Math.random);
+      const project = decodeProject(value, DEFAULT_SECTION_TYPE_CHANCES, Math.random);
       if (!project) {
         this.warnProjectLoadFailure(source, value);
         return false;
@@ -1216,8 +1232,9 @@ export class ProjectService {
   }
 
   private followMode(current: CompositionProject, proposed: CompositionProject): CompositionProject {
-    const next = followHarmonyMode(current, proposed, this.uiPreferences.harmonyFollowsMode());
-    return this.uiPreferences.manualPhrasesFollowMode() ? followManualPhraseMode(current, next) : next;
+    const { harmonyFollowsMode, manualPhrasesFollowMode } = this.behaviorSettings();
+    const next = followHarmonyMode(current, proposed, harmonyFollowsMode);
+    return manualPhrasesFollowMode ? followManualPhraseMode(current, next) : next;
   }
 
   updateRoleGeneratorSettings(role: ArrangedPart, patch: PartSettingsPatch, compactAs?: string): void {
@@ -1273,7 +1290,7 @@ export class ProjectService {
 
   loadTrackPreset(role: ArrangedPart | 'all', tracks: unknown, replace: boolean): PartWorkflowResult {
     const candidate = loadTrackPreset(this.state(), role, tracks, replace,
-      (added, section) => generateTrackPresence(added, this.sectionTypeSettings.chances()[section.type]));
+      (added, section) => generateTrackPresence(added, this.behaviorSettings().sectionTypeChances[section.type]));
     return candidate ? this.commitPartWorkflow(candidate) : 'invalid';
   }
 
@@ -1298,7 +1315,7 @@ export class ProjectService {
     }, 0) + 1;
     const id = `track-${role}-${nextNumber}`;
     const channel = assignTrackMidiChannel(role, current.tracks);
-    const kit = role === 'drums' && this.uiPreferences.drumRerollMode() === 'kit';
+    const kit = role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit';
     const retainedPitches = kit ? projectDrumPitches(current) : [];
     const drumDefaults = retainedPitches.length === MAX_DRUM_SOUNDS && !retainedPitches.includes(DEFAULT_DRUM_SETTINGS.pitch) && source.role === 'drums'
       ? { ...DEFAULT_DRUM_SETTINGS, pitch: source.generatorSettings.pitch } : DEFAULT_DRUM_SETTINGS;
@@ -1325,7 +1342,7 @@ export class ProjectService {
     let arrangement = current.arrangement.map((section) => ({
       ...section,
       trackPresence: { ...section.trackPresence, ...(scorePoint ? { [id]: scorePoint.scope === 'global' || section.id === scorePoint.sectionId }
-        : generateTrackPresence([track], this.sectionTypeSettings.chances()[section.type])) },
+        : generateTrackPresence([track], this.behaviorSettings().sectionTypeChances[section.type])) },
       ...(scorePoint && role !== 'drums' && section.id === scorePoint.sectionId && section.rolePartOverrides?.[role]?.transpose !== undefined
         ? { trackPartOverrides: { ...section.trackPartOverrides, [id]: { transpose: 0 } } } : {}),
     }));
@@ -1527,7 +1544,7 @@ export class ProjectService {
       }
     }
     const next = { ...current, tracks, arrangement, editedPhrases };
-    if (!isProject(next, this.sectionTypeSettings.chances(), Math.random)) return false;
+    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return false;
     this.commit(next);
     return true;
   }
@@ -1622,8 +1639,8 @@ export class ProjectService {
   }
 
   addSection(type: SectionType = 'VERSE1', afterIndex = this.state().arrangement.length - 1): void {
-    const next = arrangementCommands.addSection(this.state(), type, afterIndex, this.sectionTypeSettings.chances(), Math.random,
-      this.uiPreferences.generateArrangementVariations(), this.uiPreferences.variationRerolls());
+    const next = arrangementCommands.addSection(this.state(), type, afterIndex, this.behaviorSettings().sectionTypeChances, Math.random,
+      this.behaviorSettings().generateArrangementVariations, this.behaviorSettings().variationRerolls);
     if (next) this.commit(next);
   }
 
@@ -1679,18 +1696,18 @@ export class ProjectService {
   /** Explicit toolbar action replaces the whole arrangement independently of Compose policy. */
   randomizeArrangement(): void {
     const seed = BigInt(Math.floor(Math.random() * 0x1000000000000));
-    this.commit(arrangementCommands.randomizeArrangement(this.state(), this.sectionTypeSettings.chances(), seed,
-      this.uiPreferences.generateArrangementVariations(), this.uiPreferences.variationRerolls()));
+    this.commit(arrangementCommands.randomizeArrangement(this.state(), this.behaviorSettings().sectionTypeChances, seed,
+      this.behaviorSettings().generateArrangementVariations, this.behaviorSettings().variationRerolls));
   }
 
   randomizeArrangementPresence(sectionId?: string): void {
-    const next = arrangementCommands.randomizeArrangementPresence(this.state(), sectionId, this.sectionTypeSettings.chances(), Math.random);
+    const next = arrangementCommands.randomizeArrangementPresence(this.state(), sectionId, this.behaviorSettings().sectionTypeChances, Math.random);
     if (next) this.commit(next);
   }
 
   randomizeArrangementVariations(sectionId?: string, policy?: VariationPolicy, seed?: bigint): PartWorkflowResult {
     const next = arrangementCommands.randomizeArrangementVariations(this.state(),
-      seed ?? BigInt(Math.floor(Math.random() * 0x1000000000000)), sectionId, policy, this.uiPreferences.variationRerolls());
+      seed ?? BigInt(Math.floor(Math.random() * 0x1000000000000)), sectionId, policy, this.behaviorSettings().variationRerolls);
     return next ? this.commitPartWorkflow(next) : 'invalid';
   }
 
@@ -1849,7 +1866,7 @@ export class ProjectService {
       return;
     }
     next = kit;
-    if (!isProject(next, this.sectionTypeSettings.chances(), Math.random) || JSON.stringify(current) === JSON.stringify(next)) {
+    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random) || JSON.stringify(current) === JSON.stringify(next)) {
       return;
     }
     // Exercise both the global preview and section/dependency pipeline before
@@ -1927,23 +1944,34 @@ export class ProjectService {
     return `track-${role}-${index}`;
   }
 
+  private createDefaultProject(): CompositionProject {
+    return copyDefaultProject(DEFAULT_SECTION_TYPE_CHANCES, Math.random, this.uiPreferences.newProjectSettings());
+  }
+
+  private decodeStoredProject(value: unknown, applyLegacySettings: boolean): CompositionProject | undefined {
+    // A pre-split workspace used this installation's generation preferences for every open project.
+    const behaviorSettings = applyLegacySettings ? this.uiPreferences.newProjectSettings().behaviorSettings : undefined;
+    const restored = behaviorSettings && value && typeof value === 'object' && !('behaviorSettings' in value)
+      ? { ...value, behaviorSettings } : value;
+    return decodeProject(restored, DEFAULT_SECTION_TYPE_CHANCES, Math.random);
+  }
+
   private loadProject(): CompositionProject {
     try {
       const raw = globalThis.sessionStorage?.getItem(STORAGE_KEY);
       if (raw) {
         const value: unknown = JSON.parse(raw);
-        const decoded = decodeProject(value, this.sectionTypeSettings.chances(), Math.random);
+        const recovery = value && typeof value === 'object' && 'workspaceRecovery' in value
+          ? value.workspaceRecovery as Partial<SessionRecovery> | null : undefined;
+        const decoded = this.decodeStoredProject(value, recovery?.projectSettingsVersion === undefined);
         if (decoded) {
           this.restoredSession = true;
-          if (value && typeof value === 'object' && 'workspaceRecovery' in value) {
-            const recovery = value.workspaceRecovery as Partial<SessionRecovery> | null;
-            if (recovery && typeof recovery.tabId === 'string' && typeof recovery.automaticSeed === 'boolean'
-              && (recovery.workspaceRevision === null || typeof recovery.workspaceRevision === 'string')) {
-              this.sessionRecovery = { tabId: recovery.tabId, automaticSeed: recovery.automaticSeed,
-                workspaceRevision: recovery.workspaceRevision,
-                pendingWorkspaceRevisions: Array.isArray(recovery.pendingWorkspaceRevisions)
-                  ? recovery.pendingWorkspaceRevisions.filter(revision => typeof revision === 'string') : undefined };
-            }
+          if (recovery && typeof recovery.tabId === 'string' && typeof recovery.automaticSeed === 'boolean'
+            && (recovery.workspaceRevision === null || typeof recovery.workspaceRevision === 'string')) {
+            this.sessionRecovery = { tabId: recovery.tabId, automaticSeed: recovery.automaticSeed,
+              workspaceRevision: recovery.workspaceRevision,
+              pendingWorkspaceRevisions: Array.isArray(recovery.pendingWorkspaceRevisions)
+                ? recovery.pendingWorkspaceRevisions.filter(revision => typeof revision === 'string') : undefined };
           }
           return decoded;
         }
@@ -1952,11 +1980,11 @@ export class ProjectService {
     } catch (error) {
       console.warn(`Could not load project from session storage (${STORAGE_KEY}).`, error);
     }
-    return copyDefaultProject(this.sectionTypeSettings.chances(), Math.random);
+    return this.createDefaultProject();
   }
 
   private warnProjectLoadFailure(source: string, value: unknown): void {
-    console.warn(`Could not load project from ${source}.`, projectLoadIssues(value, this.sectionTypeSettings.chances(), Math.random));
+    console.warn(`Could not load project from ${source}.`, projectLoadIssues(value, DEFAULT_SECTION_TYPE_CHANCES, Math.random));
   }
 
   private persist(): void {
@@ -1971,6 +1999,7 @@ export class ProjectService {
     const revision = globalThis.crypto.randomUUID();
     const recovery: SessionRecovery = {
       tabId: activeId, automaticSeed: this.automaticSeed(), workspaceRevision: this.workspaceRevision,
+      projectSettingsVersion: PROJECT_SETTINGS_VERSION,
       pendingWorkspaceRevisions: [...this.pendingWorkspaceRevisions],
     };
     this.pendingWorkspaceRevisions.add(revision);
@@ -1986,7 +2015,7 @@ export class ProjectService {
       console.error('Autosave failed to write the active project to sessionStorage.', error);
     }
     try {
-      await this.workspaceStorage.write({ activeId, revision,
+      await this.workspaceStorage.write({ activeId, revision, projectSettingsVersion: PROJECT_SETTINGS_VERSION,
         tabs: this.tabs().map(tab => ({ ...tab,
           project: tab.id === activeId && activeProject ? activeProject : encodeProjectStorage(tab.project),
           past: tab.past.map(encodeProjectStorage), future: tab.future.map(encodeProjectStorage) })) });

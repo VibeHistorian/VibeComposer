@@ -1535,8 +1535,8 @@ test('all-role rerolls preserve locks and undo as one command', () => {
 });
 
 test('master volume persists, validates, exports MIDI levels and undoes independently of track mix', () => {
-  const { service, load, phrase, uiPreferences } = fixture();
-  assert.equal(uiPreferences.harmonyFollowsMode(), 'all');
+  const { service, load, phrase } = fixture();
+  assert.equal(service.behaviorSettings().harmonyFollowsMode, 'all');
   const before = service.project();
   const generationFailure = 'Previous generation failed';
   service.generationFailure.set(generationFailure);

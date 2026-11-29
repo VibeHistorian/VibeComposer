@@ -17,7 +17,7 @@ export function sameProjectExceptVolume(left: CompositionProject, right: Composi
 
 /** Projects are immutable. Mix settings do not affect generated note data. */
 export function samePhraseInputs(left: CompositionProject, right: CompositionProject): boolean {
-  return left === right || equalExcept(left, right, ['mix', 'tracks', 'drumSlots', 'masterVolumePercent'])
+  return left === right || equalExcept(left, right, ['mix', 'tracks', 'drumSlots', 'masterVolumePercent', 'behaviorSettings'])
     && left.tracks.length === right.tracks.length
     && left.tracks.every((track, index) => equalExcept(track, right.tracks[index], ['mix', 'drumPan', 'instrumentTone']));
 }

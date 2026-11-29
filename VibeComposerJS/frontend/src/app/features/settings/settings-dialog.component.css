@@ -3,6 +3,9 @@
 .settings-dialog { display: flex; flex-direction: column; height: min(720px, 88vh); overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-panel-large); background: var(--surface-base); color: var(--text-primary); box-shadow: 0 24px 80px var(--shadow-ink); }
 .settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 18px; border-bottom: 1px solid var(--border-subtle); }
 .settings-heading .brand { margin: 0; white-space: nowrap; }
+.project-settings-heading { min-width: 0; display: grid; gap: 2px; }
+.project-settings-heading h1 { margin: 0; font: 600 20px var(--font-heading); }
+.project-settings-heading span { overflow: hidden; color: var(--text-muted); font: 12px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
 .brand-version { color: var(--text-muted); font-weight: 400; letter-spacing: normal; }
 .close-button { width: 32px; height: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-button); color: var(--text-primary); font-size: 20px; cursor: pointer; }
 .close-button:hover { background: var(--surface-button-hover); }
@@ -41,6 +44,7 @@ h2 { margin: 0 0 20px; font-size: 18px; font-weight: 550; }
 /* Scope indicators and preference transfer */
 .category-scopes { display: inline-flex; flex: 0 0 auto; gap: 0; }
 .preferences-transfer { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border-subtle); }
+.project-settings-footer { display: flex; }
 .scope-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; justify-self: start; }
 .scope-legend > span { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary); font: 10px var(--font-ui); }
 /* Center symbol glyphs optically with the smaller legend labels. */

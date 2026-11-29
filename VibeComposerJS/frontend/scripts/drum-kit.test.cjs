@@ -170,11 +170,13 @@ test('composition and phrase MIDI agree with saved slots while GM and Auto keep 
   const original = JSON.stringify(project);
   const gm = new Midi(generateCompositionMidi(project, resolveDrumMapping('auto', false)));
   const external = new Midi(generateCompositionMidi(project, resolveDrumMapping('auto', true)));
+  const projectMapping = new Midi(generateCompositionMidi({ ...project, behaviorSettings: { drumMapping: 'chromatic' } }));
   const phrase = new Midi(generatePhraseMidi('Draft', 120, project.tracks.map(track => ({ track, notes: track.editedPhrase })), 4, 'chromatic', 480, slots));
   for (let index = 0; index < project.tracks.length; index++) {
     const pitch = project.tracks[index].generatorSettings.pitch;
     assert.equal(gm.tracks[index].notes[0].midi, pitch);
     assert.equal(external.tracks[index].notes[0].midi, mapDrumPitch(pitch, 'chromatic', slots));
+    assert.equal(projectMapping.tracks[index].notes[0].midi, external.tracks[index].notes[0].midi);
     assert.equal(phrase.tracks[index].notes[0].midi, external.tracks[index].notes[0].midi);
     assert.ok(external.tracks[index].notes[0].midi >= 36 && external.tracks[index].notes[0].midi <= 51);
   }

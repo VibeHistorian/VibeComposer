@@ -841,6 +841,8 @@ function transportFixture() {
     '../tracks/mix-buttons.component': { MixButtonsComponent: class {} },
     '../../shared/compact-knob.component': { CompactKnobComponent: class {} },
     '../harmony/chordlet-editor.component': { ChordletEditorComponent: class {} },
+    '../settings/settings-dialog.component': { SettingsDialogComponent: class {} },
+    '@angular/cdk/dialog': { Dialog: 'dialogs' },
   });
   return { playback, project, context, projectSignal, workspaceUi, TransportDockComponent };
 }

@@ -2,7 +2,7 @@
   <h2 id="section-types-title">Section role preferences</h2>
   <div class="setting-row" vcSettingRow label="Orchestration preferences"
     description="Set role preferences for energy-aware generation and presence rerolls. Zero excludes a role; higher values favor it within the section’s layer budget. Rising sections retain layers and peaks favor bass and drums. Existing sections retain their tracks.">
-    <div class="setting-controls"><button type="button" class="reset-button vc-button" (click)="settings.reset()">Reset defaults</button></div>
+    <div class="setting-controls"><button type="button" class="reset-button vc-button" (click)="reset.emit()">Reset defaults</button></div>
   </div>
   <p class="distribution-description">Filled areas are proportional to role preferences. Each role keeps at least 10% of the bar width, including at zero. Color strength shows its preference.</p>
   @for (row of rows(); track row.type) {
@@ -23,7 +23,8 @@
             <output>{{ role.chance }}%</output>
             <input type="range" min="0" max="100" step="1" [value]="role.chance"
               [attr.aria-label]="sectionLabel(row.type) + ' ' + partName(role.part) + ' preference'"
-              [attr.aria-valuetext]="role.chance + ' percent'" (input)="updateChance(row.type, role.part, $event)" />
+              [attr.aria-valuetext]="role.chance + ' percent'" (input)="previewChance(row.type, role.part, +$any($event.target).value)"
+              (change)="commitChance(row.type, role.part, +$any($event.target).value)" />
           </label>
         }
       </div>

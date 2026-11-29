@@ -286,14 +286,17 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       const modeBounds = mode.getBoundingClientRect(), rowBounds = modeRow.getBoundingClientRect();
       const toggleBounds = modeRow.querySelector('[aria-label="Mode On Compose"]').getBoundingClientRect();
       const groupBounds = modeGroup.getBoundingClientRect();
-      // The Mode selector fills the row to the right of the Compose toggle.
+      const cog = modeRow.querySelector('[aria-label="Project Settings"]').getBoundingClientRect();
+      // The Mode selector fits between the Compose toggle and Project Settings.
       result.modeSizing = { width: modeBounds.width, available: rowBounds.right - toggleBounds.right };
       result.modeFitsRow = modeBounds.width > 0 && modeBounds.height > 0
         && modeBounds.left >= toggleBounds.right - 1
-        && Math.abs(modeBounds.right - rowBounds.right) <= 1
+        && cog.left >= modeBounds.right && cog.right <= rowBounds.right + 1 && modeBounds.width <= 171
         && modeBounds.top >= rowBounds.top - 1 && modeBounds.bottom <= rowBounds.bottom + 1
         && modeBounds.left >= groupBounds.left - 1 && modeBounds.right <= groupBounds.right + 1;
       await change(mode, 'natural-minor'); await wait(() => mode.getAttribute('value') === 'natural-minor', 'mode change');
+      const modeLabel = mode.querySelector('.select-value');
+      if (modeLabel.scrollWidth > modeLabel.clientWidth) throw new Error('long Mode label is clipped');
       if((await selectOptions(mode)).length!==17) throw new Error('missing Java modes');
       await change(mode,'mixolydian'); await wait(()=>mode.getAttribute('value')==='mixolydian'&&document.querySelector('.transport-project span').getAttribute('aria-description')?.includes('MIXOLYDIAN'),'Mixolydian mode');
       await change(mode,'hungarian-minor'); await wait(()=>mode.getAttribute('value')==='hungarian-minor','Hungarian minor mode');
@@ -638,7 +641,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       }
       await wait(() => selectedMelody().generatorSettings.targetDirection === 'ASC', 'saved track direction');
       const projectTracks = JSON.stringify(read().tracks);
-      [...document.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Settings').click();
+      document.querySelector('[aria-label="Project Settings"]').click();
       const dialog = await wait(() => document.querySelector('vc-settings-dialog'), 'Melody settings dialog');
       (await wait(() => [...dialog.querySelectorAll('.settings-sidebar button')].find(button => button.textContent.trim() === 'Melody'), 'Melody settings category')).click();
       const globals = await wait(() => dialog.querySelector('vc-melody-global-settings'), 'project melody settings');
@@ -691,7 +694,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       result.targetPreparation = JSON.stringify(read().tracks) === projectTracks;
       result.catalogue &&= JSON.stringify(read().tracks) === projectTracks;
       result.defaultResets = selectedMelody().generatorSettings.newBlocksChance === 25 && read().melodyGlobal.patternEffect === 2;
-      dialog.querySelector('[aria-label="Close settings"]').click();
+      dialog.querySelector('[aria-label="Close project settings"]').click();
       await wait(() => !document.querySelector('vc-settings-dialog'), 'close melody settings');
       const beforePreparation = JSON.stringify(read().tracks);
       document.querySelector('[aria-label="Compose"]').click();
@@ -832,7 +835,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
     fs.writeFileSync(path.resolve(__dirname, '../.angular/contextual-' + width + '.png'), Buffer.from(screenshot.data, 'base64'));
     const settingsView = await command('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
       const wait = async read => { for (let i=0;i<100;i++) { const value=read(); if(value) return value; await new Promise(r=>setTimeout(r,20)); } throw new Error('Melody settings unavailable'); };
-      document.querySelector('[aria-label="Settings"]').click();
+      document.querySelector('[aria-label="Project Settings"]').click();
       const dialog = await wait(() => document.querySelector('vc-settings-dialog'));
       (await wait(() => [...dialog.querySelectorAll('.settings-sidebar button')].find(button => button.textContent.trim() === 'Melody'))).click();
       const controls = await wait(() => dialog.querySelector('vc-melody-global-settings'));
@@ -845,13 +848,13 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
     assert.deepEqual(settingsView.result.value, { inSettings: true, inspectorGlobals: false, fits: true });
     const globalScreenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/contextual-melody-global-' + width + '.png'), Buffer.from(globalScreenshot.data, 'base64'));
-    await command('Runtime.evaluate', { expression: `document.querySelector('[aria-label="Block target mode"]').closest('fieldset').scrollIntoView({ block: 'center' })` });
+    await command('Runtime.evaluate', { expression: `document.querySelector('[aria-label="Block target mode"]').closest('.setting-row').scrollIntoView({ block: 'center' })` });
     const targetModeScreenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/contextual-melody-target-modes-' + width + '.png'), Buffer.from(targetModeScreenshot.data, 'base64'));
-    await command('Runtime.evaluate', { expression: `document.querySelector('.catalogue-area').scrollIntoView({ block: 'center' })` });
+    await command('Runtime.evaluate', { expression: `document.querySelector('.block-weights').scrollIntoView({ block: 'center' })` });
     const catalogueScreenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/contextual-melody-catalogue-' + width + '.png'), Buffer.from(catalogueScreenshot.data, 'base64'));
-    await command('Runtime.evaluate', { expression: `document.querySelector('vc-settings-dialog [aria-label="Close settings"]').click()` });
+    await command('Runtime.evaluate', { expression: `document.querySelector('vc-settings-dialog [aria-label="Close project settings"]').click()` });
     await new Promise(done => setTimeout(done, 100));
     await command('Runtime.evaluate', { expression: `document.querySelector('.track-group.arpeggio .group-select').click()` });
     await new Promise(done => setTimeout(done, 100));
@@ -864,12 +867,12 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       const change = changeControl;
       await wait(()=>document.querySelector('.part-panel-toggle').getAttribute('aria-label').includes('Global Arps settings'),'global role panel title');
       if (document.querySelector('#part-inspector [aria-label="Flatten voicing"]') || document.querySelector('#part-inspector details summary')?.textContent.includes('Global harmony')) throw new Error('global harmony still in inspector');
-      document.querySelector('.project-tools [aria-label="Settings"]').click();
+      document.querySelector('[aria-label="Project Settings"]').click();
       const harmony = await wait(() => document.querySelector('vc-settings-dialog'),'harmony settings dialog');
-      (await wait(() => harmony.querySelector('[aria-label="Behavior General"]'),'settings categories rendered')).click();
+      (await wait(() => harmony.querySelector('[aria-label="General"]'),'settings categories rendered')).click();
       await new Promise(r => requestAnimationFrame(r));
       if (harmony.querySelector('[aria-label="Harmony generation"]')) throw new Error('harmony generation still in General');
-      harmony.querySelector('[aria-label="Behavior Harmony"]').click();
+      harmony.querySelector('[aria-label="Harmony"]').click();
       await wait(() => harmony.querySelector('[aria-label="Flatten voicing"]'),'harmony settings page');
       if (harmony.querySelector('details, vc-compact-knob, vc-compact-toggle')) throw new Error('harmony should use standard settings fields');
       await change(harmony.querySelector('[aria-label="Flatten voicing"]'),'37');
@@ -884,7 +887,7 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       harmony.querySelector('[aria-label="Flatten large chords"]').click();
       harmony.querySelector('[aria-label="Progressive voicing"]').click();
       await wait(() => read().harmonySettings?.flattenLargeChords && read().harmonySettings?.progressiveVoicing,'global voicing toggles');
-      harmony.querySelector('[aria-label="Close settings"]').click();
+      harmony.querySelector('[aria-label="Close project settings"]').click();
       const canvas = document.querySelector('.arrangement-panel canvas[tabindex]');
       canvas.focus();
       // Walk real focus targets until a section header is reached.

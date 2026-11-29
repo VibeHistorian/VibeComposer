@@ -44,8 +44,8 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
       }
       if (sessionStorage.getItem('ui-preferences-reloaded')) {
         ensure(JSON.parse(storedSetting(key)).scoreNoteShape==='instrument-log','note shape restored after reload');
-        ensure(JSON.parse(storedSetting(key)).drumRerollMode==='legacy','Legacy drum reroll restored after reload');
-        ensure(JSON.parse(storedSetting(key)).accompanimentFitting===false,'Accompaniment Fitting restored after reload');
+        ensure(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.behaviorSettings?.drumRerollMode==='legacy','Legacy drum reroll restored after reload');
+        ensure(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.behaviorSettings?.accompanimentFitting===false,'Accompaniment Fitting restored after reload');
         ensure(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).trackGenerationPolicies.drums.rerollStyle==='dnb',
           'Kit style restored with project after reload');
         ensure(button('Harmony On Compose').getAttribute('aria-pressed')==='false','harmony Compose toggle restored after reload');
@@ -88,8 +88,10 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         checkFonts();
         document.querySelector('[aria-label="Close settings"]').click();
         button('Settings').click();
-        await wait(()=>document.querySelector('#behavior-title'),'Behavior reopens by default');
-        ensure(document.querySelector('vc-select[aria-label="Drum reroll mode"]').getAttribute('value')==='legacy','Legacy mode remains selected');
+        await wait(()=>document.querySelector('#midi-settings-title'),'Settings reopens on MIDI');
+        button('New Project Defaults General').click();
+        const defaultRerollMode = await wait(()=>document.querySelector('vc-select[aria-label="Drum reroll mode"]'),'new-project drum default');
+        ensure(defaultRerollMode.getAttribute('value')==='kit','project Legacy selection leaves the app default on Kit');
         ensure(button('Preview').getAttribute('aria-pressed')==='false','preview resets when reopened');
         ensure(!document.querySelector('.cdk-overlay-backdrop.appearance-preview'),'reopened dialog dims workspace');
         button('Appearance General').click();
@@ -212,8 +214,10 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await wait(()=>document.querySelector('.track-group.bass.group-selected'),'selected bass role');
         button('Settings').click();
         const dialog=await wait(()=>document.querySelector('vc-settings-dialog'),'settings dialog');
-        await wait(()=>dialog.querySelector('#behavior-title'),'Behavior opens by default');
-        ensure(dialog.querySelector('#behavior-title'),'Behavior opens by default');
+        await wait(()=>dialog.querySelector('#midi-settings-title'),'Settings opens on MIDI');
+        const sidebar = dialog.querySelector('.settings-sidebar');
+        ensure([...sidebar.children].slice(0,2).map(category=>category.getAttribute('aria-label')).join(',')==='MIDI,Project',
+          'MIDI and Project are the first two categories');
         ensure(dialog.querySelectorAll('.scope-legend vc-settings-scope-indicator').length===3,'scope legend');
         const scopeColors=['ui','compose','sound'].map(scope=>getComputedStyle(dialog.querySelector('.scope-legend [data-scope="'+scope+'"]')).color);
         ensure(new Set(scopeColors).size===3,'distinct muted UI and musical scope colors');
@@ -316,12 +320,12 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
             await wait(()=>JSON.parse(storedSetting(key))?.shortcuts.transposeNotes[0]?.input==='t','reset shortcuts');
             await wait(()=>JSON.parse(storedSetting(key))?.shortcuts.reroll[0]?.input==='1','mouse defaults restored');
           }
-          if (category.getAttribute('aria-label')==='Behavior Melody') {
+          if (category.getAttribute('aria-label')==='New Project Defaults Melody') {
             ensure(dialog.querySelector('[aria-label="Contextual Melody"]').closest('.setting-row').querySelector('[data-scope="sound"]'),'algorithm affects track sound');
             ensure(dialog.querySelector('[aria-label="Randomize range on Compose"]').closest('.setting-row').querySelector('[data-scope="compose"]'),'range randomization applies on Compose');
           }
-          if (category.getAttribute('aria-label')==='Behavior Section Types') {
-            const setChance=(input,value)=>{input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));};
+          if (category.getAttribute('aria-label')==='New Project Defaults Section Types') {
+            const setChance=(input,value)=>{input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
             const chance=dialog.querySelector('[aria-label="INTRO Melody preference"]');
             ensure(chance?.type==='range','section chance slider');
             await setChance(chance,'37');
@@ -417,7 +421,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         button('Appearance Arrangement').click();
         await wait(()=>dialog.querySelector('#arrangement-appearance-title'),'arrangement appearance');
         ensure(button('Preview').getAttribute('aria-pressed')==='true','arrangement preview defaults on');
-        button('Behavior General').click();
+        button('Behavior').click();
         await wait(()=>!backdrop().classList.contains('appearance-preview'),'leaving Appearance disables preview');
         button('Preview').click();
         await wait(()=>backdrop().classList.contains('appearance-preview'),'Preview works outside Appearance');
@@ -659,18 +663,19 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         ensure(pan.textContent.trim()===panText,'toggle preserves pan value');
         pan.click();
         await wait(()=>pan.getAttribute('aria-pressed')===pressed,'pan readout toggles back');
-        button('Settings').click();
+        button('Project Settings').click();
+        (await wait(()=>button('General'),'project General')).click();
         const rerollMode = await wait(()=>document.querySelector('vc-select[aria-label="Drum reroll mode"]'),'Drum reroll combobox');
         const fitting = button('Accompaniment Fitting');
-        ensure(fitting?.getAttribute('aria-pressed')==='true','Accompaniment Fitting defaults on in Behavior General');
+        ensure(fitting?.getAttribute('aria-pressed')==='true','Accompaniment Fitting defaults on in Project Settings');
         fitting.click();
-        await wait(()=>JSON.parse(storedSetting(key)).accompanimentFitting===false && fitting.getAttribute('aria-pressed')==='false',
+        await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.behaviorSettings?.accompanimentFitting===false && fitting.getAttribute('aria-pressed')==='false',
           'Accompaniment Fitting switched off and saved');
         ensure(rerollMode.getAttribute('value')==='kit','Kit defaults on');
         ensure(JSON.stringify((await selectOptions(rerollMode)).map(option=>option.value))===JSON.stringify(['kit','legacy']),'Drum reroll modes');
         await changeControl(rerollMode,'legacy');
-        await wait(()=>JSON.parse(storedSetting(key)).drumRerollMode==='legacy','Legacy setting committed');
-        document.querySelector('[aria-label="Close settings"]').click();
+        await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'))?.behaviorSettings?.drumRerollMode==='legacy','Legacy setting committed');
+        document.querySelector('[aria-label="Close project settings"]').click();
         await wait(()=>!drumHeader.querySelector('[aria-label="Drum kit reroll rules"]') && !drumHeader.querySelector('[aria-label="Reroll style"]') &&
           drumHeader.querySelector('input[aria-label="Reroll Overrandomize %"]'),'Legacy rules shown in the Drums header');
         ensure(!mix.querySelector('button[aria-label^="Auto pan "]') && mix.querySelectorAll('output.knob-value').length===2,'Legacy keeps the plain pan readout');

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { fixture } = require('./support/project-fixture.cjs');
+const { fixture, projectData } = require('./support/project-fixture.cjs');
 
 test('project tabs isolate edits, undo, redo and automatic seed; checkpoints retain both history directions', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 1, 7, 5).getTime() });
@@ -104,4 +104,74 @@ test('tab renames commit once, retain selection, isolate history and persist ina
   service.renameProjectTab(first, ' ');
   assert.equal(service.project().name, 'Untitled vibe');
   service.undo(); assert.equal(service.project().name, 'Renamed source');
+});
+
+test('new-project defaults are copied once and project settings follow tabs, history and imports', async () => {
+  const { service, uiPreferences, load } = fixture();
+  const first = service.activeProjectTabId(), original = service.exportProjectJson();
+  const history = service.historyPosition();
+  const chances = service.behaviorSettings().sectionTypeChances;
+  const sectionTypeChances = { ...chances, INTRO: { ...chances.INTRO, melody: 90 } };
+  uiPreferences.updateProjectBehaviorDefaults({ composeBpmMin: 120, composeBpmMax: 120, sectionTypeChances, drumMapping: 'chromatic' });
+  uiPreferences.updateProjectSoundDefaults({ harmonySettings: { generation: 'FIFTHS' }, melodyGlobal: { contextualMelody: false },
+    humanization: { timingBeats: .05, durationBeats: 0 }, midiPadding: { drums: 3 } });
+  assert.equal(service.exportProjectJson(), original);
+  assert.equal(service.historyPosition(), history);
+
+  service.newEmptyProjectTab();
+  const second = service.activeProjectTabId(), created = service.exportProjectJson();
+  assert.equal(service.project().harmonySettings.generation, 'FIFTHS');
+  assert.equal(service.project().melodyGlobal.contextualMelody, false);
+  assert.equal(service.project().humanization.timingBeats, .05);
+  assert.equal(service.project().midiPadding.drums, 3);
+  assert.equal(service.behaviorSettings().composeBpmMin, 120);
+  assert.equal(service.behaviorSettings().sectionTypeChances.INTRO.melody, 90);
+  assert.equal(service.behaviorSettings().drumMapping, 'chromatic');
+  assert.equal(service.canUndo(), false);
+
+  service.updateProjectBehavior({ composeBpmMin: 121 });
+  assert.equal(service.exportProjectJson(), created, 'invalid bounds leave the project untouched');
+  service.updateProjectBehavior({ composeBpmMin: 75, composeBpmMax: 75 });
+  assert.equal(service.historyPosition(), 1);
+  service.undo(); assert.equal(service.exportProjectJson(), created);
+  service.redo(); assert.equal(service.behaviorSettings().composeBpmMax, 75);
+  const edited = service.exportProjectJson();
+  uiPreferences.updateProjectSoundDefaults({ harmonySettings: { generation: 'MODAL' } });
+  assert.equal(service.project().harmonySettings.generation, 'FIFTHS');
+  assert.equal(uiPreferences.preferences().composeBpmMin, 120);
+  service.switchProjectTab(first);
+  assert.equal(service.exportProjectJson(), original);
+  assert.equal(service.behaviorSettings().composeBpmMin, 60);
+
+  await service.flushPersistence();
+  const restored = new (load('core/project/project.service.ts').ProjectService)();
+  assert.deepEqual(projectData(restored.exportProjectJson()), projectData(original));
+  restored.switchProjectTab(second);
+  assert.deepEqual(projectData(restored.exportProjectJson()), projectData(edited));
+  assert.equal(restored.importProjectJson(edited), true);
+  assert.equal(restored.behaviorSettings().composeBpmMin, 75);
+  assert.equal(restored.project().harmonySettings.generation, 'FIFTHS');
+  assert.equal(restored.importProjectJson(original), true);
+  assert.equal(restored.behaviorSettings().composeBpmMin, 60);
+  const { DEFAULT_HARMONY_SETTINGS } = load('core/music/harmony-voicing.ts');
+  assert.equal(restored.project().harmonySettings?.generation ?? DEFAULT_HARMONY_SETTINGS.generation, 'RANDOM');
+});
+
+test('a restored pre-split workspace retains its former generation preferences', async () => {
+  const { service, uiPreferences, workspaceStorage, stored, load } = fixture();
+  service.updateSettings({ name: 'Existing project' });
+  await service.flushPersistence();
+  delete workspaceStorage.saved.projectSettingsVersion;
+  stored.delete('vibecomposer.project.v12');
+  uiPreferences.updateProjectBehaviorDefaults({ accompanimentFitting: false, drumRerollMode: 'legacy' });
+  const restored = new (load('core/project/project.service.ts').ProjectService)();
+  assert.equal(restored.project().name, 'Existing project');
+  assert.equal(restored.behaviorSettings().drumRerollMode, 'legacy');
+  assert.equal(restored.behaviorSettings().accompanimentFitting, false);
+  restored.undo();
+  assert.equal(restored.behaviorSettings().drumRerollMode, 'legacy');
+  await restored.flushPersistence();
+  uiPreferences.updateProjectBehaviorDefaults({ drumRerollMode: 'kit' });
+  const reopened = new (load('core/project/project.service.ts').ProjectService)();
+  assert.equal(reopened.behaviorSettings().drumRerollMode, 'legacy');
 });

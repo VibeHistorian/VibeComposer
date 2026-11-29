@@ -54,7 +54,7 @@ test('shared button hover, disabled, toggle and settings-row styles work in prod
     await evaluate(`(async () => {
       document.getElementById('ui-style-probe').remove();
       document.querySelector('[aria-label="Settings"]').click();
-      (await uiStyleWait(() => document.querySelector('[aria-label="Behavior Melody"]'))).click();
+      (await uiStyleWait(() => document.querySelector('[aria-label="New Project Defaults Melody"]'))).click();
       const contextual=await uiStyleWait(() => document.querySelector('[aria-label="Contextual Melody"]'));
       if(contextual.checked)contextual.click();
       const action=await uiStyleWait(() => document.querySelector('[aria-label="Default block change order"]'));
@@ -91,7 +91,7 @@ test('shared button hover, disabled, toggle and settings-row styles work in prod
       window.dispatchEvent(new Event('pagehide'));
       const before = sessionStorage.getItem('vibecomposer.project.v12');
       const rows = [];
-      for (const [category, label] of [['Behavior Arrangement','Generate arrangement variations'], ['Appearance Score','Highlight audible'], ['MIDI','Recording tick']]) {
+      for (const [category, label] of [['New Project Defaults Arrangement','Generate arrangement variations'], ['Appearance Score','Highlight audible'], ['MIDI','Recording tick']]) {
         const navigation = await uiStyleWait(() => [...document.querySelectorAll('.settings-sidebar button')].find(b => b.getAttribute('aria-label') === category || b.querySelector('span')?.textContent.trim() === category));
         navigation.click();
         const input = await uiStyleWait(() => document.querySelector('input[aria-label="' + label + '"]'));
@@ -105,14 +105,17 @@ test('shared button hover, disabled, toggle and settings-row styles work in prod
       }
       window.dispatchEvent(new Event('pagehide'));
       const uiLeavesProjectUnchanged = sessionStorage.getItem('vibecomposer.project.v12') === before;
-      document.querySelector('[aria-label="Behavior Harmony"]').click();
+      document.querySelector('[aria-label="Close settings"]').click();
+      document.querySelector('[aria-label="Project Settings"]').click();
       const harmony = await uiStyleWait(() => document.querySelector('input[aria-label="Progressive voicing"]'));
       harmony.click();
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       window.dispatchEvent(new Event('pagehide'));
       const project = JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
       const fields = [melodyFieldSize, ...['Harmony generation', 'Flatten voicing'].map(label => settingsFieldSize(document.querySelector('[aria-label="' + label + '"]')))];
-      document.querySelector('[aria-label="Appearance General"]').click();
+      document.querySelector('[aria-label="Close project settings"]').click();
+      document.querySelector('[aria-label="Settings"]').click();
+      (await uiStyleWait(() => document.querySelector('[aria-label="Appearance General"]'))).click();
       fields.push(settingsFieldSize(await uiStyleWait(() => document.querySelector('[aria-label="Panel layout"]'))));
       return { rows, fields, uiLeavesProjectUnchanged, harmonySaved: project.harmonySettings.progressiveVoicing === harmony.checked };
     })()`);

@@ -5,6 +5,7 @@ import type { ArrangedPart } from '../music/part-role';
 import type { MelodySettings, BassSettings, ChordSettings, ArpeggioSettings, DrumSettings } from '../music/part-settings.model';
 import { generateContextualPresence } from '../music/arrangement-intent';
 import type { SectionTypeChanceSettings } from './section-type-chances';
+import type { ProjectSoundSettings } from './project-settings';
 
 function defaultSection(id: string, type: SectionType, measures: number): ArrangementSection {
   return {
@@ -81,12 +82,14 @@ export const DEFAULT_PROJECT: CompositionProject = {
   tracks: DEFAULT_TRACKS,
 };
 
-export function copyDefaultProject(chances: SectionTypeChanceSettings, random: () => number): CompositionProject {
+export function copyDefaultProject(chances: SectionTypeChanceSettings, random: () => number,
+  settings: ProjectSoundSettings & Pick<CompositionProject, 'behaviorSettings'> = {}): CompositionProject {
   const tracks = DEFAULT_TRACKS.map((track) => ({ ...track, mix: { ...track.mix }, generatorSettings: { ...track.generatorSettings } } as CompositionTrack));
   return {
     ...DEFAULT_PROJECT,
+    ...settings,
     progression: [...DEFAULT_PROJECT.progression],
-    arrangement: copyDefaultArrangement(tracks, chances, random),
+    arrangement: copyDefaultArrangement(tracks, settings.behaviorSettings?.sectionTypeChances ?? chances, random),
     tracks,
   };
 }

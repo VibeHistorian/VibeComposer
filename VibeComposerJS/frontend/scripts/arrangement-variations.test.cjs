@@ -83,31 +83,35 @@ test('snare fill fallback is deterministic, budgeted, scoped and isolated from e
 
 test('all strength preferences validate, persist and feed manual and automatic realization', () => {
   const {project,track,engine,load,uiPreferences,uiStored}=endFillSetup();
-  const catalogue=load('core/music/arrangement-variation-catalogue.ts'),preferences=load('core/ui/variation-reroll-preferences.ts');
+  const catalogue=load('core/music/arrangement-variation-catalogue.ts'),preferences=load('core/music/variation-reroll-settings.ts');
   const defaults=preferences.defaultVariationRerolls();
   const old={allowedKinds:defaults.allowedKinds,melodySpeedDelta:30};
   assert.deepEqual(preferences.decodeVariationRerolls(old),{...defaults,melodySpeedDelta:30});
+  const settings = () => uiPreferences.preferences().variationRerolls;
+  const setStrength = (kind, value) => uiPreferences.updateProjectBehaviorDefaults({
+    variationRerolls: { ...settings(), strengths: { ...settings().strengths, [kind]: value } },
+  });
   for(const row of preferences.VARIATION_ROWS) {
     const spec=catalogue.variationStrength(row.kind);if(!spec||row.kind==='melody-speed')continue;
     const value=Math.min(spec.max,spec.defaultValue+1);
-    uiPreferences.setVariationStrength(row.kind,value);
-    assert.equal(uiPreferences.variationRerolls().strengths[row.kind],value);
+    setStrength(row.kind,value);
+    assert.equal(settings().strengths[row.kind],value);
     for(const bad of [0,spec.max+1,1.5]) {
-      uiPreferences.setVariationStrength(row.kind,bad);assert.equal(uiPreferences.variationRerolls().strengths[row.kind],value);
+      setStrength(row.kind,bad);assert.equal(settings().strengths[row.kind],value);
       assert.equal(preferences.decodeVariationRerolls({...defaults,strengths:{[row.kind]:bad}}),null);
     }
   }
-  uiPreferences.setVariationStrength('accompaniment-velocity-ramp',35,true);
-  assert.equal(uiPreferences.variationRerolls().velocityFallDelta,35);
-  assert.equal(catalogue.variationParameters('accompaniment-velocity-ramp',-1,uiPreferences.variationRerolls()).velocityDelta,35);
-  assert.equal(catalogue.variationParameters('accompaniment-velocity-ramp',1,uiPreferences.variationRerolls()).velocityDelta,16);
+  uiPreferences.updateProjectBehaviorDefaults({ variationRerolls: { ...settings(), velocityFallDelta: 35 } });
+  assert.equal(settings().velocityFallDelta,35);
+  assert.equal(catalogue.variationParameters('accompaniment-velocity-ramp',-1,settings()).velocityDelta,35);
+  assert.equal(catalogue.variationParameters('accompaniment-velocity-ramp',1,settings()).velocityDelta,16);
   for(const strengths of [null,[],{missing:2},{'bass-weight':2},{'melody-speed':30}])
     assert.equal(preferences.decodeVariationRerolls({...defaults,strengths}),null);
   assert.equal(preferences.decodeVariationRerolls({...defaults,velocityFallDelta:51}),null);
   const stored=JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1')).variationRerolls;
-  assert.deepEqual(preferences.decodeVariationRerolls(stored),uiPreferences.variationRerolls());
-  stored.strengths['arp-contour']=7;assert.notEqual(uiPreferences.variationRerolls().strengths['arp-contour'],7);
-  const generation=uiPreferences.variationRerolls(), additions=load('core/project/arrangement-variation-additions.ts').variationAdditions;
+  assert.deepEqual(preferences.decodeVariationRerolls(stored),settings());
+  stored.strengths['arp-contour']=7;assert.notEqual(settings().strengths['arp-contour'],7);
+  const generation=settings(), additions=load('core/project/arrangement-variation-additions.ts').variationAdditions;
   for(const section of project.arrangement) {
     for(const option of additions(project,section,project.tracks,generation)) {
       const spec=catalogue.variationStrength(option.choice.kind,option.choice.amount);
@@ -488,31 +492,35 @@ test('dialog keeps reroll, delete and reset local until Apply, and rejects stale
   staleDialog.apply(); assert.equal(service.exportProjectJson(), changed);
 });
 
-test('open variation dialogs read presence behavior live without publishing preferences through Apply', () => {
+test('variation dialogs use the project presence settings and isolate new-project defaults', () => {
   const { service, load, uiPreferences } = fixture({ contextualMelody: false, dialogData: {} });
   const Dialog = load('features/arrangement/arrangement-variations-dialog.component.ts').ArrangementVariationsDialogComponent;
   const dialog = new Dialog(), before = service.exportProjectJson();
-  uiPreferences.setArrangementBehavior('rerollPresenceWithVariations', true);
-  assert.equal(dialog.stale(), false, 'UI preference changes do not invalidate project drafts');
-  dialog.reroll(); assert.ok(dialog.presenceDraft());
+  uiPreferences.updateProjectBehaviorDefaults({ rerollPresenceWithVariations: true });
+  assert.equal(dialog.stale(), false, 'new-project defaults do not invalidate project drafts');
+  dialog.reroll();
+  assert.equal(dialog.presenceDraft(), undefined);
   assert.equal(service.exportProjectJson(), before);
-  uiPreferences.setArrangementBehavior('rerollPresenceWithVariations', false);
-  dialog.reroll(); assert.equal(dialog.presenceDraft(), undefined);
-  assert.equal(service.exportProjectJson(), before);
+  service.updateProjectBehavior({ rerollPresenceWithVariations: true });
+  assert.equal(dialog.stale(), true);
+  const reopened = new Dialog(), configured = service.exportProjectJson();
+  reopened.reroll();
+  assert.ok(reopened.presenceDraft());
+  assert.equal(service.exportProjectJson(), configured);
 });
 
-test('musical variation policy is validated and detached while generation behavior stays in UI preferences', () => {
+test('musical variation policy is validated and detached while new-project defaults stay in UI preferences', () => {
   const { service, project, load, uiPreferences } = setup();
   service.importProjectJson(JSON.stringify(project));
   service.updateSettings({ arrangementVariationPolicy: { chance: 65, maxChanges: 3 } });
   service.randomizeArrangementVariations(undefined, undefined, 7n);
   const saved = service.exportProjectJson(), position = service.historyPosition();
-  uiPreferences.setArrangementBehavior('generateArrangementVariations', true);
-  uiPreferences.setArrangementBehavior('rerollPresenceWithVariations', true);
+  uiPreferences.updateProjectBehaviorDefaults({ generateArrangementVariations: true });
+  uiPreferences.updateProjectBehaviorDefaults({ rerollPresenceWithVariations: true });
   assert.equal(service.exportProjectJson(), saved);
   assert.equal(service.historyPosition(), position);
   assert.equal(service.importProjectJson(saved), true);
-  assert.equal(uiPreferences.generateArrangementVariations(), true, 'project import never changes app behavior');
+  assert.equal(uiPreferences.preferences().generateArrangementVariations, true, 'project import never changes app defaults');
   const codec = load('core/project/project-codec.ts'), chances = load('core/project/section-type-chances.ts').DEFAULT_SECTION_TYPE_CHANCES;
   const input = JSON.parse(saved), decoded = codec.decodeProject(input, chances, () => .5);
   input.arrangementVariationPolicy.chance = 99;
@@ -541,8 +549,8 @@ test('new arrangement and insertion consume explicit behavior inputs without shi
   assert.equal(commands.addSection(configured, 'BUILDUP2', 0, chances, () => .5, false).arrangement[1].variations, undefined);
 });
 
-test('Compose, insertion and toolbar rerolls read UI behavior immediately while Regenerate retains choices', () => {
-  const { service, project, load, uiPreferences } = setup();
+test('Compose, insertion and toolbar rerolls use project behavior while Regenerate retains choices', () => {
+  const { service, project, load } = setup();
   const defaults = load('core/music/track-generation.ts').DEFAULT_TRACK_POLICIES;
   project.trackGenerationPolicies = Object.fromEntries(Object.entries(defaults).map(([role, policy]) => [role,
     { ...policy, onCompose: false, ...(role === 'melody' ? { patternsOnCompose: false, targetsOnCompose: false } : {}) }]));
@@ -550,23 +558,24 @@ test('Compose, insertion and toolbar rerolls read UI behavior immediately while 
   project.randomizeArrangementOnCompose = true; project.arrangementManual = true;
   project.arrangementVariationPolicy = { chance: 100, maxChanges: 2 };
   assert.equal(service.importProjectJson(JSON.stringify(project)), true);
+  const arrangement = service.project().arrangement;
+  service.updateProjectBehavior({ generateArrangementVariations: true });
+  assert.equal(service.project().arrangement, arrangement, 'changing the policy leaves realized choices intact');
   const before = service.exportProjectJson();
-  uiPreferences.setArrangementBehavior('generateArrangementVariations', true);
-  assert.equal(service.exportProjectJson(), before, 'no popup Apply needed and no project edits');
   assert.equal(service.generateComposition(), 'changed');
   assert.deepEqual(service.project().arrangement.map(s => [s.id, s.type, s.measures]), project.arrangement.map(s => [s.id, s.type, s.measures]));
   assert.ok(service.project().arrangement.every(s => s.variations));
   const choices = structuredClone(service.project().arrangement.map(s => s.variations));
   const composed = service.exportProjectJson();
   service.undo(); assert.equal(service.exportProjectJson(), before);
-  assert.equal(uiPreferences.generateArrangementVariations(), true, 'project undo preserves app behavior');
+  assert.equal(service.behaviorSettings().generateArrangementVariations, true, 'undoing Compose retains the project policy');
   service.redo(); assert.equal(service.exportProjectJson(), composed);
   service.randomizeArrangementPresence(); assert.deepEqual(service.project().arrangement.map(s => s.variations), choices);
-  uiPreferences.setArrangementBehavior('generateArrangementVariations', false);
+  service.updateProjectBehavior({ generateArrangementVariations: false });
   service.generateComposition(); assert.deepEqual(service.project().arrangement.map(s => s.variations), choices);
   service.updateSettings({ arrangementManual: false }); service.generateComposition();
   assert.ok(service.project().arrangement.every(s => s.variations === undefined));
-  uiPreferences.setArrangementBehavior('generateArrangementVariations', true);
+  service.updateProjectBehavior({ generateArrangementVariations: true });
   service.generateComposition(); assert.ok(service.project().arrangement.every(s => s.variations));
   service.randomizeArrangement(); assert.ok(service.project().arrangement.every(s => s.variations));
   service.addSection('BUILDUP2', 0); assert.ok(service.project().arrangement[1].variations);
@@ -1640,7 +1649,7 @@ test('saved speed strengths validate strictly, preserve overrides and reproduce 
 });
 
 test('authored choices retain seed, strength and slots through rerolls and fixed-section Compose', () => {
-  const {project,track,section,choice,service,uiPreferences,phrase,midi,commands,engine,load}=endFillSetup();
+  const {project,track,section,choice,service,phrase,midi,commands,engine,load}=endFillSetup();
   const authored={...choice,origin:'authored',seed:section.variations.seed};
   project.arrangement[1]={...section,variations:{...section.variations,choices:[authored]}};
   const baseline=phrase.layOutTrackPhrase(project,track),bytes=midi.generateCompositionMidi(project);
@@ -1658,7 +1667,7 @@ test('authored choices retain seed, strength and slots through rerolls and fixed
   assert.equal(drafts.resetVariationDraft(project,{trackId:track.id},draft)[section.id].choices.length,0);
   assert.equal(service.importProjectJson(JSON.stringify(project)),true);
   service.updateSettings({arrangementManual:true,randomizeArrangementOnCompose:true});
-  uiPreferences.setArrangementBehavior('generateArrangementVariations',true);
+  service.updateProjectBehavior({ generateArrangementVariations: true });
   service.generateComposition();
   assert.deepEqual(service.project().arrangement[1].variations.choices.find(c=>c.trackId===track.id),authored);
   const saved=service.exportProjectJson();
@@ -1687,21 +1696,19 @@ test('authored metadata validates strictly and disabled authored drivers remain 
   assert.equal(reduced.arrangement[0].variations.choices.at(-1).origin,'authored');
 });
 
-test('variation reroll preferences persist independently and filter all generation entry points', () => {
-  const {project,service,uiPreferences,uiStored,engine,commands,load}=setup();
+test('project variation reroll settings round trip and filter all generation entry points', () => {
+  const {project,service,engine,commands,load}=setup();
   assert.equal(service.importProjectJson(JSON.stringify(project)),true);
-  const before=service.exportProjectJson();
-  const kinds=[...uiPreferences.variationRerolls().allowedKinds];
-  for(const kind of kinds)uiPreferences.setVariationRerollEnabled(kind,false);
-  uiPreferences.setVariationSpeedDelta(30);
-  assert.equal(service.exportProjectJson(),before);
-  assert.equal(JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1')).variationRerolls.melodySpeedDelta,30);
-  assert.deepEqual(uiPreferences.variationRerolls().allowedKinds,[]);
+  const variationRerolls = { ...service.behaviorSettings().variationRerolls, allowedKinds: [], melodySpeedDelta: 30 };
+  service.updateProjectBehavior({ variationRerolls });
+  const before = service.exportProjectJson();
+  assert.equal(JSON.parse(before).behaviorSettings.variationRerolls.melodySpeedDelta, 30);
+  assert.deepEqual(service.behaviorSettings().variationRerolls.allowedKinds, []);
   service.randomizeArrangementVariations(undefined,undefined,1n);
   assert.ok(service.project().arrangement.every(s=>s.variations.choices.length===0));
   service.undo();assert.equal(service.exportProjectJson(),before);
-  assert.equal(uiPreferences.variationRerolls().melodySpeedDelta,30);
-  uiPreferences.setArrangementBehavior('generateArrangementVariations',true);
+  assert.equal(service.behaviorSettings().variationRerolls.melodySpeedDelta,30);
+  service.updateProjectBehavior({ generateArrangementVariations: true });
   service.randomizeArrangement();assert.ok(service.project().arrangement.every(s=>s.variations.choices.length===0));
   service.addSection();assert.equal(service.project().arrangement.at(-1).variations.choices.length,0);
   service.updateSettings({arrangementManual:true,randomizeArrangementOnCompose:true});
@@ -1709,15 +1716,13 @@ test('variation reroll preferences persist independently and filter all generati
   const melody=project.tracks.find(t=>t.role==='melody');
   const choice={trackId:melody.id,kind:'melody-speed',amount:1,enabled:true,parameters:{speedDelta:40},origin:'authored',seed:'1'};
   const p={...project,arrangement:project.arrangement.map(s=>({...s,variations:{seed:'1',policy:{chance:100,maxChanges:2},choices:[choice]}}))};
-  const retained=commands.randomizeArrangementVariations(p,2n,undefined,undefined,uiPreferences.variationRerolls());
+  const retained=commands.randomizeArrangementVariations(p,2n,undefined,undefined,service.behaviorSettings().variationRerolls);
   assert.ok(retained.arrangement.every(s=>s.variations.choices[0].parameters.speedDelta===40));
   assert.equal(engine.variationPatch(melody,choice).speed,90,'eligibility preferences never affect resolution');
-  const decoder=load('core/ui/variation-reroll-preferences.ts').decodeVariationRerolls;
+  const decoder=load('core/music/variation-reroll-settings.ts').decodeVariationRerolls;
   for(const bad of [null,[],{allowedKinds:['missing'],melodySpeedDelta:30},{allowedKinds:[{}],melodySpeedDelta:30},{allowedKinds:['melody-speed','melody-speed'],melodySpeedDelta:30},{allowedKinds:[],melodySpeedDelta:0}])assert.equal(decoder(bad),null);
-  const exported=uiPreferences.exportJson();
-  uiPreferences.setVariationSpeedDelta(15);
-  assert.equal(uiPreferences.importJson(exported),true);
-  assert.equal(uiPreferences.variationRerolls().melodySpeedDelta,30);
+  assert.equal(service.importProjectJson(before), true);
+  assert.equal(service.behaviorSettings().variationRerolls.melodySpeedDelta, 30);
 });
 
 test('manual addition catalogue ignores random exclusions but enforces scope, occupancy and compatibility', () => {
@@ -1738,7 +1743,9 @@ test('manual addition catalogue ignores random exclusions but enforces scope, oc
   const dialogFixture=fixture({dialogData:{sectionId:section.id,trackId:melody.id},contextualMelody:false});
   assert.equal(dialogFixture.service.importProjectJson(JSON.stringify(project)),true);
   const Dialog=dialogFixture.load('features/arrangement/arrangement-variations-dialog.component.ts').ArrangementVariationsDialogComponent;
-  const dialog=new Dialog();dialog.preferences.setVariationRerollEnabled('melody-speed',false);dialog.preferences.setVariationSpeedDelta(30);
+  const current = dialogFixture.service.behaviorSettings().variationRerolls;
+  dialogFixture.service.updateProjectBehavior({ variationRerolls: { ...current, melodySpeedDelta: 30, allowedKinds: current.allowedKinds.filter(kind => kind !== 'melody-speed') } });
+  const dialog = new Dialog();
   const before=dialogFixture.service.exportProjectJson();
   const candidate=dialog.rows()[0].additions.find(o=>o.choice.kind==='melody-speed');
   dialog.policy.set({chance:101,maxChanges:2});dialog.add(section.id,candidate.value);

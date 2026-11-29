@@ -95,8 +95,8 @@ for (const width of [1440,780]) test(`contextual generation settings and visibil
     const change = changeControl;
     const button=label=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label||b.getAttribute('aria-label')===label);
     const settings=async tab=>{
-      button('Settings').click(); const dialog=await wait(()=>document.querySelector('vc-settings-dialog'),'settings dialog');
-      (await wait(()=>[...dialog.querySelectorAll('.settings-sidebar button')].find(b=>(tab==='Behavior' ? b.getAttribute('aria-label')==='Behavior General' : b.textContent.trim()===tab)),'settings tab '+tab)).click();return dialog;
+      button('Project Settings').click(); const dialog=await wait(()=>document.querySelector('vc-settings-dialog'),'settings dialog');
+      (await wait(()=>[...dialog.querySelectorAll('.settings-sidebar button')].find(b=>b.getAttribute('aria-label')===tab),'settings tab '+tab)).click();return dialog;
     };
     try {
       await wait(()=>innerWidth===${width}&&button('Settings'),'workspace');
@@ -154,10 +154,10 @@ for (const width of [1440,780]) test(`contextual generation settings and visibil
       ensure([...all.querySelectorAll('button, vc-compact-knob')].every(control => control.getBoundingClientRect().right <= bounds.right + 1), 'all-role controls fit');
       let dialog=await settings('Harmony');
       let generation=await wait(()=>dialog.querySelector('[aria-label="Harmony generation"]'),'harmony generation');
-      ensure(generation.getAttribute("value")==='CURRENT','Legacy default');
+      ensure(generation.getAttribute("value")==='RANDOM','Random default');
       ensure((await selectOptions(generation)).map(o=>o.value).join(',')==='CURRENT,FUNCTIONAL,FIFTHS,POP_LOOP,MODAL,RANDOM','harmony choices');
       await change(generation,'FUNCTIONAL');await wait(()=>read()?.harmonySettings?.generation==='FUNCTIONAL','save harmony algorithm');
-      dialog.querySelector('[aria-label="Close settings"]').click();
+      dialog.querySelector('[aria-label="Close project settings"]').click();
       button('Generate chord progression').click();
       await wait(()=>read().progressionChords?.length===4,'functional generation');
       document.querySelector('.track-group.melody .group-select').click();
@@ -182,7 +182,7 @@ for (const width of [1440,780]) test(`contextual generation settings and visibil
       }
       ensure(!globals.querySelector('[aria-label="Melody pattern flip"]'),'global flip removed');
       ensure(!globals.querySelector('[aria-label="Melody Low MIDI"]'),'range removed from globals');
-      dialog.querySelector('[aria-label="Close settings"]').click();
+      dialog.querySelector('[aria-label="Close project settings"]').click();
       const inspectorButton=button('Open inspector'); if(inspectorButton) inspectorButton.click();
       const melodyPattern=await wait(()=>document.querySelector('vc-part-settings-editor vc-menu-select[aria-label="PATTERN"]'),'melody pattern');
       const rhythmGradients=['Syncopation', 'Rhythmic Reuse', 'Entry Placement', 'Rhythmic Grouping', 'Motif Length', 'Variation Location']
@@ -244,7 +244,7 @@ for (const width of [1440,780]) test(`contextual generation settings and visibil
       dialog=await settings('Melody');
       toggle=await wait(()=>dialog.querySelector('[aria-label="Contextual Melody"]'),'disable contextual');toggle.click();
       await wait(()=>read().melodyGlobal?.contextualMelody===false,'save disabled contextual');
-      dialog.querySelector('[aria-label="Close settings"]').click();
+      dialog.querySelector('[aria-label="Close project settings"]').click();
       await wait(()=>document.querySelector('vc-part-settings-editor [aria-label="TONIC%"]'),'restore track block controls');
       ensure(!document.querySelector(rhythmGradients),'hide rhythm gradients in block mode');
       ensure(!document.querySelector('vc-part-settings-editor [aria-label="Pitch Reuse"]'),'hide pitch reuse in block mode');
@@ -253,7 +253,7 @@ for (const width of [1440,780]) test(`contextual generation settings and visibil
       dialog=await settings('Harmony');
       generation=await wait(()=>dialog.querySelector('[aria-label="Harmony generation"]'),'Random selector');await change(generation,'RANDOM');
       await wait(()=>read().harmonySettings?.generation==='RANDOM','save Random');
-      dialog.querySelector('[aria-label="Close settings"]').click();button('Generate chord progression').click();
+      dialog.querySelector('[aria-label="Close project settings"]').click();button('Generate chord progression').click();
       await wait(()=>read().progression.length===4,'Random generation');
       ensure(read().tracks.filter(t=>t.role==='melody').every(t=>t.generatorSettings.rangeMin===62),'hidden track settings retained');
       await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});

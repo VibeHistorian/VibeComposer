@@ -9,13 +9,13 @@ const attacksNear = (a, b) => Math.abs(a.startBeat - b.startBeat) < .02;
 test('every factory style favors audible signature hits while seeded rerolls still vary the kit', t => assertStyleSignatures(t));
 
 test('seeded Kit rerolls reduce loud low-end collisions and duplicate sounds while retaining groove and kit variety', (t) => {
-  const { service, phrase, uiPreferences } = drumsFixture();
+  const { service, phrase } = drumsFixture();
   const input = projectData(service.exportProjectJson());
   for (const section of input.arrangement) section.trackPresence.drums = [1, 2, 3, 4, 5, 6];
   const before = JSON.stringify(input);
   const compare = (mode, density) => {
-    uiPreferences.setDrumRerollMode(mode);
     assert.equal(service.importProjectJson(before), true);
+    service.updateProjectBehavior({ drumRerollMode: mode });
     service.updateTrackGenerationPolicy('drums', { density });
     const rolls = 128, rhythms = new Set(), sounds = new Set();
     let collided = 0, loudLowPairs = 0, repeats = 0, attacks = 0;

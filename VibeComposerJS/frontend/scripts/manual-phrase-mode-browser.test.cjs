@@ -3,7 +3,7 @@ const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, 
 const assert=require('node:assert/strict');
 const fs=require('node:fs'); const path=require('node:path'); const test=require('node:test');
 const browser=findBrowser();
-test('manual Mode behavior setting changes matching phrases and persists in the production browser', {skip:!browser,timeout:60000},async()=>{
+test('project manual Mode setting changes matching phrases and persists in the production browser', {skip:!browser,timeout:60000},async()=>{
  const root=requireProductionBuild();
  const server=createBrowserServer({ root });
  await listen(server);
@@ -31,11 +31,11 @@ test('manual Mode behavior setting changes matching phrases and persists in the 
     const read=()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
     const change = changeControl;
     const settings=async()=>{
-      (await wait(()=>document.querySelector('[aria-label="Settings"]'))).click();
-      (await wait(()=>document.querySelector('[aria-label="Behavior Harmony"]'))).click();
+      (await wait(()=>document.querySelector('[aria-label="Project Settings"]'))).click();
+      (await wait(()=>document.querySelector('[aria-label="Harmony"]'))).click();
       return await wait(()=>document.querySelector('[aria-label="Manual phrases follow Mode"]'));
     };
-    const close=()=>document.querySelector('[aria-label="Close settings"]').click();
+    const close=()=>document.querySelector('[aria-label="Close project settings"]').click();
   `;
   await evaluate(`(async()=>{${waitCode}${helpers}
     const seed=await wait(()=>document.querySelector('[aria-label="Generation seed"]'));await change(seed,'43');

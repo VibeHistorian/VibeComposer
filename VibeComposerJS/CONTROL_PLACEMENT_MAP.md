@@ -8,7 +8,7 @@ All Java paths below are relative to [the Java package](../midimasterpiece/src/m
 
 ## Melody setting scopes
 
-Project-wide melody controls live in **Settings → Behavior → Melody** and are saved in the project's `melodyGlobal`, alongside Contextual Melody (enabled by default). They do not belong to UI preferences or the inspector.
+Project-wide melody controls live in **Project Settings → Melody** and are saved in the project's `melodyGlobal`, alongside Contextual Melody (enabled by default). **Settings → New Project Defaults → Melody** supplies defaults when creating a project.
 
 | Project-wide settings | Melody track settings in the inspector |
 | --- | --- |
@@ -36,7 +36,7 @@ Global Melody controls use a plain settings layout with centered knob labels. Me
 | Global humanization | `gui/ExtraSettingsGUI.java`: `humanizeNotes` and its generation consumer | Global musical settings; explicit deterministic interaction with other timing. |
 | MIDI padding | `gui/ExtraSettingsGUI.java`: `padGeneratedMidi`, `padGeneratedMidiValues`, `MidiGenerator.OutputOptions` | MIDI output-track padding and export preferences. |
 | Arrangement/section velocity scaling | `gui/ArrangementGUI.java`: `arrangementScaleMidiVelocity`; saved `scaleMidiVelocityInArrangement` | Arrangement and section dB knobs with explicit MIDI velocity mapping, separate from mixer gain. |
-| Compose BPM bounds | `gui/ExtraSettingsGUI.java`: `bpmLow`, `bpmHigh` | UI preferences used by tempo randomization on Compose; preference changes do not edit project tempo. |
+| Compose BPM bounds | `gui/ExtraSettingsGUI.java`: `bpmLow`, `bpmHigh` | Project Settings → General sets the range for tempo randomization on Compose. |
 | Instrument pool presets | `InstUtils` pool catalogues; `gui/ExtraSettingsGUI.java`: `bannedInsts`, `useAllInsts`, `reinitInstPools` as source context | Configurable pool library with import/export/reset; genre collections later. No legacy-switch parity requirement. |
 | Section instrument identity | Section customized `InstPart` instruments and Java playback/export consumers | Sparse section/track identity override and explicit playback/MIDI routing. |
 | Per-control locks | Angular design | Per-parameter randomization permission; instrument lock uses the same system. |

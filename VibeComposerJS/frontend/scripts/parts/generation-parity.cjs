@@ -63,7 +63,8 @@ test('harmony strategies are seeded, distinct, and Random chooses a concrete str
   const { generateHarmony, HARMONY_GENERATIONS } = load('core/music/contextual-harmony.ts');
   const { generateDiatonicProgression } = load('core/music/progression-generator.ts');
   const seed = 9223372036854775807n;
-  assert.deepEqual(generateHarmony(seed, 4, 'C', 'major').degrees, generateDiatonicProgression(seed,4));
+  assert.deepEqual(generateHarmony(seed, 4, 'C', 'major', { generation: 'CURRENT' }).degrees, generateDiatonicProgression(seed,4));
+  assert.deepEqual(generateHarmony(seed, 4, 'C', 'major'), generateHarmony(seed, 4, 'C', 'major', { generation: 'RANDOM' }));
   const results = HARMONY_GENERATIONS.slice(0,5).map(({ value }) => generateHarmony(seed,8,'C','natural-minor',{ generation: value }));
   assert.ok(new Set(results.map(r => r.degrees.join(','))).size >= 4);
   for (const { value } of HARMONY_GENERATIONS) {
@@ -742,8 +743,8 @@ for (const role of ['bass', 'chords', 'drums', 'melody']) {
   });
 
   test(`${role} conflicts and unavailable reroll targets preserve history and counters`, () => {
-    const { service, uiPreferences } = fixture();
-    if (role === 'drums') uiPreferences.setDrumRerollMode('legacy');
+    const { service } = fixture();
+    if (role === 'drums') service.updateProjectBehavior({ drumRerollMode: 'legacy' });
     const id = `track-${role}-1`, sectionId = service.project().arrangement[0].id;
     service.updatePartSettings({ kind: 'global-role', role }, { velocityMax: 127 });
     service.updatePartSettings({ kind: 'section-role', sectionId, role }, { velocityMin: 120 });

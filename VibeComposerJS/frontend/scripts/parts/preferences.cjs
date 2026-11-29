@@ -6,25 +6,25 @@ test('arrangement behavior preferences persist immediately, transfer, and stay o
   const { service, uiPreferences: prefs, uiStored, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const before = service.exportProjectJson(), history = service.historyPosition();
-  assert.equal(prefs.generateArrangementVariations(), false);
-  assert.equal(prefs.rerollPresenceWithVariations(), false);
+  assert.equal(prefs.preferences().generateArrangementVariations, false);
+  assert.equal(prefs.preferences().rerollPresenceWithVariations, false);
   for (const key of ['generateArrangementVariations', 'rerollPresenceWithVariations']) {
-    prefs.setArrangementBehavior(key, true);
+    prefs.updateProjectBehaviorDefaults({ [key]: true });
     assert.equal(JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1'))[key], true);
   }
   const saved = prefs.exportJson();
   const reloaded = new UiPreferencesService();
-  assert.equal(reloaded.generateArrangementVariations(), true);
-  assert.equal(reloaded.rerollPresenceWithVariations(), true);
+  assert.equal(reloaded.preferences().generateArrangementVariations, true);
+  assert.equal(reloaded.preferences().rerollPresenceWithVariations, true);
   for (const key of ['generateArrangementVariations', 'rerollPresenceWithVariations']) {
     assert.equal(prefs.importJson(JSON.stringify({ ...JSON.parse(saved), [key]: 'true' })), false);
-    prefs.setArrangementBehavior(key, 'true');
+    prefs.updateProjectBehaviorDefaults({ [key]: 'true' });
     assert.equal(prefs.exportJson(), saved);
   }
   const older = JSON.parse(saved); delete older.generateArrangementVariations; delete older.rerollPresenceWithVariations;
   assert.equal(prefs.importJson(JSON.stringify(older)), true);
-  assert.equal(prefs.generateArrangementVariations(), false);
-  assert.equal(prefs.rerollPresenceWithVariations(), false);
+  assert.equal(prefs.preferences().generateArrangementVariations, false);
+  assert.equal(prefs.preferences().rerollPresenceWithVariations, false);
   assert.equal(prefs.importJson(saved), true);
   assert.equal(service.exportProjectJson(), before);
   assert.equal(service.historyPosition(), history);
@@ -113,20 +113,20 @@ test('drum mapping preferences persist and transfer without editing project note
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const preferences = new UiPreferencesService();
   const project = service.exportProjectJson(), position = service.historyPosition();
-  assert.equal(preferences.drumMapping(), 'auto');
+  assert.equal(preferences.preferences().drumMapping, 'auto');
   for (const mode of ['chromatic', 'general-midi', 'auto']) {
-    preferences.setDrumMapping(mode);
-    assert.equal(new UiPreferencesService().drumMapping(), mode);
+    preferences.updateProjectBehaviorDefaults({ drumMapping: mode });
+    assert.equal(new UiPreferencesService().preferences().drumMapping, mode);
     assert.equal(preferences.importJson(preferences.exportJson()), true);
-    assert.equal(preferences.drumMapping(), mode);
+    assert.equal(preferences.preferences().drumMapping, mode);
   }
   const saved = preferences.exportJson();
   assert.equal(preferences.importJson(JSON.stringify({ ...JSON.parse(saved), drumMapping: 'unknown' })), false);
   assert.equal(preferences.exportJson(), saved, 'invalid mapping import is atomic');
   const withoutMapping = JSON.parse(saved); delete withoutMapping.drumMapping;
-  preferences.setDrumMapping('chromatic');
+  preferences.updateProjectBehaviorDefaults({ drumMapping: 'chromatic' });
   assert.equal(preferences.importJson(JSON.stringify(withoutMapping)), true);
-  assert.equal(preferences.drumMapping(), 'auto');
+  assert.equal(preferences.preferences().drumMapping, 'auto');
   assert.equal(service.exportProjectJson(), project);
   assert.equal(service.historyPosition(), position);
 });
@@ -137,35 +137,35 @@ test('manual Mode preference defaults on for existing preferences and persists e
   const previous = JSON.parse(uiPreferences.exportJson()); delete previous.manualPhrasesFollowMode;
   assert.equal(decodeUiPreferences(previous).manualPhrasesFollowMode, true);
   assert.equal(decodeUiPreferences({ ...previous, manualPhrasesFollowMode: 'true' }), null);
-  uiPreferences.toggleManualPhrasesFollowMode();
+  uiPreferences.updateProjectBehaviorDefaults({ manualPhrasesFollowMode: false });
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
-  assert.equal(new UiPreferencesService().manualPhrasesFollowMode(), false);
+  assert.equal(new UiPreferencesService().preferences().manualPhrasesFollowMode, false);
   assert.equal(uiPreferences.importJson(JSON.stringify(previous)), true);
-  assert.equal(uiPreferences.manualPhrasesFollowMode(), true);
+  assert.equal(uiPreferences.preferences().manualPhrasesFollowMode, true);
 });
 
 test('section chances share UI preference persistence and old imports retain local chances', () => {
   const { load, uiPreferences, uiStored } = fixture();
-  const { SectionTypeSettingsService } = load('core/project/section-type-settings.service.ts');
+  const { DEFAULT_SECTION_TYPE_CHANCES } = load('core/project/section-type-chances.ts');
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
-  const preferences = new SectionTypeSettingsService();
   const older = JSON.parse(uiPreferences.exportJson());
   delete older.sectionTypeChances;
   assert.equal(uiPreferences.importJson(JSON.stringify({ ...older, sectionTypeChances: {
     CHORUS1: { bass: 13, chords: 72, arpeggio: 19, drums: 81 },
   } })), true);
-  assert.equal(preferences.chances().INTRO.melody, 20);
-  assert.equal(preferences.chances().HALF_CHORUS.melody, 0);
-  assert.equal(preferences.chances().CLIMAX.melody, 100);
-  assert.equal(preferences.chances().CHORUS1.melody, 50);
-  assert.equal(preferences.chances().CHORUS1.bass, 13);
-  preferences.setChance('CHORUS1', 'melody', 87);
+  assert.equal(uiPreferences.preferences().sectionTypeChances.INTRO.melody, 20);
+  assert.equal(uiPreferences.preferences().sectionTypeChances.HALF_CHORUS.melody, 0);
+  assert.equal(uiPreferences.preferences().sectionTypeChances.CLIMAX.melody, 100);
+  assert.equal(uiPreferences.preferences().sectionTypeChances.CHORUS1.melody, 50);
+  assert.equal(uiPreferences.preferences().sectionTypeChances.CHORUS1.bass, 13);
+  const chances = uiPreferences.preferences().sectionTypeChances;
+  uiPreferences.updateProjectBehaviorDefaults({ sectionTypeChances: { ...chances, CHORUS1: { ...chances.CHORUS1, melody: 87 } } });
   assert.equal(uiPreferences.importJson(JSON.stringify(older)), true);
-  assert.equal(new UiPreferencesService().sectionTypeChances().CHORUS1.melody, 87);
+  assert.equal(new UiPreferencesService().preferences().sectionTypeChances.CHORUS1.melody, 87);
   assert.equal(JSON.parse(uiStored.get('vibecomposer.ui-preferences.v1')).sectionTypeChances.CHORUS1.bass, 13);
   assert.equal(uiPreferences.importJson(JSON.stringify({ ...older, sectionTypeChances: { CHORUS1: { melody: 101 } } })), false);
-  preferences.reset();
-  assert.equal(preferences.chances().CHORUS1.bass, 90);
+  uiPreferences.updateProjectBehaviorDefaults({ sectionTypeChances: DEFAULT_SECTION_TYPE_CHANCES });
+  assert.equal(uiPreferences.preferences().sectionTypeChances.CHORUS1.bass, 90);
 });
 
 test('Highlight audible filters score tracks and notes from Solo/Mute without changing the mix', () => {
@@ -716,26 +716,26 @@ test('harmony mode preference defaults to all, persists and validates independen
   const { service, uiPreferences: prefs, load } = fixture();
   const { UiPreferencesService } = load('core/ui/ui-preferences.service.ts');
   const before = service.exportProjectJson(), history = service.historyPosition();
-  assert.equal(prefs.harmonyFollowsMode(), 'all');
+  assert.equal(prefs.preferences().harmonyFollowsMode, 'all');
   for (const scope of ['off', 'global', 'all']) {
-    prefs.setHarmonyFollowsMode(scope);
-    assert.equal(new UiPreferencesService().harmonyFollowsMode(), scope);
+    prefs.updateProjectBehaviorDefaults({ harmonyFollowsMode: scope });
+    assert.equal(new UiPreferencesService().preferences().harmonyFollowsMode, scope);
   }
   const saved = prefs.exportJson();
-  prefs.setHarmonyFollowsMode('invalid');
+  prefs.updateProjectBehaviorDefaults({ harmonyFollowsMode: 'invalid' });
   assert.equal(prefs.exportJson(), saved);
   assert.equal(prefs.importJson(JSON.stringify({ ...JSON.parse(saved), harmonyFollowsMode: true })), false);
   const old = JSON.parse(saved); delete old.harmonyFollowsMode;
   assert.equal(prefs.importJson(JSON.stringify(old)), true);
-  assert.equal(prefs.harmonyFollowsMode(), 'all');
+  assert.equal(prefs.preferences().harmonyFollowsMode, 'all');
   assert.equal(service.exportProjectJson(), before);
   assert.equal(service.historyPosition(), history);
 });
 
 test('mode edits reinterpret explicit global and section chords by scope in one undoable edit', () => {
   for (const scope of ['off', 'global', 'all']) {
-    const { service, uiPreferences: prefs } = fixture();
-    prefs.setHarmonyFollowsMode(scope);
+    const { service } = fixture();
+    service.updateProjectBehavior({ harmonyFollowsMode: scope });
     service.updateSettings({ scale: 'major' });
     service.setProgression([1,6,2,5]);
     const chords = [{ root:0, spice:'maj9', inversion:1 }, { root:9, spice:'m7', inversion:0 },

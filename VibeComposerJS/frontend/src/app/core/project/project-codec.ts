@@ -1,14 +1,11 @@
 import { validVolumePercent } from '../audio/mix-values';
 import { validDrumKit, reconcileDrumKit } from './project-drum-kit';
-import { validOutputSettings } from '../music/output-processing';
 import { validVariationPolicy } from '../music/arrangement-variations';
 import type { ArrangedPart } from '../music/part-role';
 import { PROJECT_SCHEMA_VERSION, type CompositionProject } from './project.model';
 import type { TrackGenerationPolicies } from '../music/generation-policy.model';
 import { validProgressionChords } from '../music/harmony';
 import { isScaleMode } from '../music/scales';
-import { decodeMelodyGlobal } from '../music/melody-global-settings';
-import { decodeHarmonySettings } from '../music/harmony-voicing';
 import { decodeTrackGenerationPolicy, validTrackGenerationMetadata } from '../music/track-generation';
 import { decodeInstrumentPolicy, validInstrumentPolicies } from '../music/instrument-generation';
 import { decodeTracks, decodeEditedPhrases } from './project-track-decoder';
@@ -16,6 +13,7 @@ import { decodeArrangement } from './project-arrangement-decoder';
 import { decodeStoredArrangement } from './project-storage';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { melodyGrid } from '../music/melody-grid';
+import { decodeProjectBehavior, decodeProjectSoundSettings } from './project-settings';
 
 /** Check inherited grids even when a manual phrase currently masks generation. */
 export function validateMelodyGrids(project: Pick<CompositionProject, 'tracks' | 'arrangement'>): void {
@@ -37,9 +35,12 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
   }
 
   const project = value as Partial<CompositionProject>;
+  const soundSettings = decodeProjectSoundSettings(project);
+  const behaviorSettings = project.behaviorSettings === undefined ? undefined : decodeProjectBehavior(project.behaviorSettings);
   const validBase = typeof project.name === 'string'
     && (isScaleMode(project.scale))
-    && validOutputSettings(project)
+    && soundSettings !== undefined
+    && (project.behaviorSettings === undefined || behaviorSettings !== undefined)
     && (project.masterVolumePercent === undefined || validVolumePercent(project.masterVolumePercent))
     && (project.soundbankName === undefined || typeof project.soundbankName === 'string')
     && (project.transposeSemitones === undefined || (Number.isInteger(project.transposeSemitones) && project.transposeSemitones >= -24 && project.transposeSemitones <= 24))
@@ -59,15 +60,14 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
     && project.progression.every((degree) => Number.isInteger(degree) && degree >= 1 && degree <= 7)
     && validProgressionChords(project.progressionChords, project.progression.length);
   if (!validBase || !validTrackGenerationMetadata(project.trackGenerationPolicies, project.trackRerollCounts)
-    || !validInstrumentPolicies(project.instrumentGenerationPolicies)
-    || (project.melodyGlobal !== undefined && !decodeMelodyGlobal(project.melodyGlobal))
-    || (project.harmonySettings !== undefined && !decodeHarmonySettings(project.harmonySettings))) {
+    || !validInstrumentPolicies(project.instrumentGenerationPolicies)) {
     return undefined;
   }
 
   const editedPhrases = decodeEditedPhrases(project.editedPhrases);
   const tracks = decodeTracks(project.tracks);
-  const arrangement = tracks ? decodeArrangement(decodeStoredArrangement(project.arrangement, tracks), tracks, BigInt(project.seed!), chances, random) : undefined;
+  const arrangement = tracks ? decodeArrangement(decodeStoredArrangement(project.arrangement, tracks), tracks,
+    BigInt(project.seed!), behaviorSettings?.sectionTypeChances ?? chances, random) : undefined;
   if (!arrangement || !editedPhrases || !tracks) {
     return undefined;
   }
@@ -83,8 +83,8 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
     tempoBpm: project.tempoBpm!,
     ...(project.masterVolumePercent !== undefined ? { masterVolumePercent: project.masterVolumePercent } : {}),
     ...(project.soundbankName !== undefined ? { soundbankName: project.soundbankName } : {}),
-    ...(project.humanization ? { humanization: { ...project.humanization } } : {}),
-    ...(project.midiPadding ? { midiPadding: { ...project.midiPadding } } : {}),
+    ...soundSettings,
+    ...(behaviorSettings ? { behaviorSettings } : {}),
     ...(project.randomizeTempoOnCompose !== undefined ? { randomizeTempoOnCompose: project.randomizeTempoOnCompose } : {}),
     ...(project.randomizeModeOnCompose !== undefined ? { randomizeModeOnCompose: project.randomizeModeOnCompose } : {}),
     ...(project.randomizeHarmonyOnCompose !== undefined ? { randomizeHarmonyOnCompose: project.randomizeHarmonyOnCompose } : {}),
@@ -96,8 +96,6 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
     ...(project.arrangementVariationPolicy !== undefined ? { arrangementVariationPolicy: structuredClone(project.arrangementVariationPolicy) } : {}),
     progression: [...project.progression!],
     ...(project.progressionChords ? { progressionChords: project.progressionChords.map(chord => chord ? { ...chord } : null) } : {}),
-    ...(project.harmonySettings !== undefined ? { harmonySettings: decodeHarmonySettings(project.harmonySettings)! } : {}),
-    ...(project.melodyGlobal !== undefined ? { melodyGlobal: decodeMelodyGlobal(project.melodyGlobal)! } : {}),
     editedPhrases,
     tracks,
     arrangement,
@@ -120,10 +118,12 @@ export function isProject(value: unknown, chances: SectionTypeChanceSettings, ra
   }
   const project = value as Partial<CompositionProject>;
   const tracks = decodeTracks(project.tracks);
+  const behaviorSettings = project.behaviorSettings === undefined ? undefined : decodeProjectBehavior(project.behaviorSettings);
   return typeof project.name === 'string'
     && !Object.hasOwn(project, 'key')
     && (isScaleMode(project.scale))
-    && validOutputSettings(project)
+    && decodeProjectSoundSettings(project) !== undefined
+    && (project.behaviorSettings === undefined || behaviorSettings !== undefined)
     && (project.masterVolumePercent === undefined || validVolumePercent(project.masterVolumePercent))
     && (project.soundbankName === undefined || typeof project.soundbankName === 'string')
     && (project.transposeSemitones === undefined || (Number.isInteger(project.transposeSemitones) && project.transposeSemitones >= -24 && project.transposeSemitones <= 24))
@@ -144,11 +144,9 @@ export function isProject(value: unknown, chances: SectionTypeChanceSettings, ra
     && project.progression.every((degree) => Number.isInteger(degree) && degree >= 1 && degree <= 7)
     && validProgressionChords(project.progressionChords, project.progression.length)
     && tracks !== undefined
-    && decodeArrangement(project.arrangement, tracks, BigInt(project.seed!), chances, random) !== undefined
+    && decodeArrangement(project.arrangement, tracks, BigInt(project.seed!), behaviorSettings?.sectionTypeChances ?? chances, random) !== undefined
     && decodeEditedPhrases(project.editedPhrases) !== undefined
     && validTrackGenerationMetadata(project.trackGenerationPolicies, project.trackRerollCounts)
     && validInstrumentPolicies(project.instrumentGenerationPolicies)
-    && (project.harmonySettings === undefined || decodeHarmonySettings(project.harmonySettings) !== undefined)
-    && (project.melodyGlobal === undefined || decodeMelodyGlobal(project.melodyGlobal) !== undefined)
     && validDrumKit(project as CompositionProject);
 }

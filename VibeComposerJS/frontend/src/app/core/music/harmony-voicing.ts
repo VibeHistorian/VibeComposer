@@ -10,7 +10,7 @@ export interface HarmonySettings {
   readonly progressiveVoicing?: boolean;
 }
 
-export const DEFAULT_HARMONY_SETTINGS = { generation: 'CURRENT', spiciness: 0, flattenVoicingChance: 100, flattenLargeChords: false, progressiveVoicing: false } as const;
+export const DEFAULT_HARMONY_SETTINGS = { generation: 'RANDOM', spiciness: 0, flattenVoicingChance: 100, flattenLargeChords: false, progressiveVoicing: false } as const;
 
 export function decodeHarmonySettings(value: unknown): HarmonySettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;

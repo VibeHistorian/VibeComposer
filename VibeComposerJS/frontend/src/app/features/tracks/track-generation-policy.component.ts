@@ -5,7 +5,7 @@ import type { InstrumentGenerationPolicy, TrackGenerationPolicy, TrackGeneration
 import { DEFAULT_INSTRUMENT_POLICIES, instrumentPoolOptions } from '../../core/music/instrument-generation';
 import { DRUM_KIT_CONTROLS, TRACK_POLICY_CONTROLS, DEFAULT_TRACK_POLICIES, automaticPolicyDefault, type PolicyControl } from '../../core/music/track-generation';
 import { DRUM_REROLL_STYLE_OPTIONS } from '../../core/music/drum-reroll-styles';
-import type { DrumRerollMode } from '../../core/ui/ui-preferences';
+import type { DrumRerollMode } from '../../core/project/project-settings';
 import { CompactToggleComponent } from '../../shared/compact-toggle.component';
 import { SelectComponent } from '../../shared/select.component';
 import { CompactKnobComponent } from '../../shared/compact-knob.component';

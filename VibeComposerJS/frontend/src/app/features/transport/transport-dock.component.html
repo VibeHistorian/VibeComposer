@@ -27,6 +27,8 @@
               [disabled]="projects.phraseHistoryActive()"
               (click)="toggleComposeRandomization('randomizeModeOnCompose')">✦</button>
             <vc-menu-select [groups]="scaleMenuGroups" [options]="scaleOptions()" selectDefault="major" aria-label="Mode" [value]="project().scale" (valueChange)="updateScale($event)"></vc-menu-select>
+            <button type="button" class="transport-button project-settings-button" aria-label="Project Settings" aria-haspopup="dialog"
+              vcTooltip="Project Settings" (click)="openProjectSettings()"><span aria-hidden="true">⚙</span></button>
           </div>
           <vc-chordlet-editor>
             <button type="button" chordletAction class="global-compose-star harmony-compose-star" aria-label="Harmony On Compose"
