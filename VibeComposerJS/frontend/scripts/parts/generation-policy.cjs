@@ -954,6 +954,21 @@ test('combined instrument and parameter rerolls reject effective conflicts witho
   assert.equal(service.exportProjectJson(), before); assert.equal(service.canRedo(), true);
 });
 
+test('instrument pool membership reflects General MIDI roles', () => {
+  const { load } = fixture();
+  const { INSTRUMENT_POOLS: pools } = load('core/music/instrument-generation.ts');
+  const { instrumentEnvelope } = load('core/music/gm-instruments.ts');
+  assert.deepEqual(pools.ALL, Array.from({ length: 120 }, (_, index) => index));
+  assert.deepEqual(pools.BASS, [32, 33, 34, 35, 36, 37, 38, 39, 43, 58, 70]);
+  for (const program of [40, 65, 66, 68]) assert.ok(pools.MELODY.includes(program));
+  assert.ok(pools.PLUCK.includes(0) && pools.PLUCK.every(program => instrumentEnvelope(program) === 'plucky'));
+  assert.ok(pools.CHORD.every(program => instrumentEnvelope(program) === 'sustained'));
+  for (let program = 88; program <= 95; program++) assert.ok(pools.LONG_PAD.includes(program));
+  assert.deepEqual(pools.DRUM_FULL, Array.from({ length: 48 }, (_, index) => index + 35));
+  assert.ok(pools.DRUM_ACOUSTIC.includes(38) && [39, 40].every(pitch => !pools.DRUM_ACOUSTIC.includes(pitch)));
+  assert.ok(pools.DRUM_HAND.includes(82) && [71, 72].every(pitch => !pools.DRUM_HAND.includes(pitch)));
+});
+
 test('chord pool identity drives creation branches and manual instrument edits release it', () => {
   const { service, load } = fixture({ contextualMelody: false });
   const instruments = load('core/music/instrument-generation.ts'), policies = load('core/music/track-generation.ts');
@@ -962,9 +977,13 @@ test('chord pool identity drives creation branches and manual instrument edits r
   assert.equal(long.instrumentPool, 'LONG_PAD');
   const settings = policies.rerollRoleSettings(23n, 'chords', policies.DEFAULT_TRACK_POLICIES.chords, [long], [1])[0];
   assert.equal(settings.rhythm, 'single'); assert.equal(settings.chordSpanFill, 'ALL');
-  const pluck = { ...source, mix: { ...source.mix, program: 32 }, instrumentPool: 'PLUCK' };
+  const pluck = { ...source, mix: { ...source.mix, program: 0 }, instrumentPool: 'PLUCK' };
   const chosen = policies.rerollRoleSettings(1n, 'chords', policies.DEFAULT_TRACK_POLICIES.chords, [pluck], [1])[0];
   assert.ok(chosen.noteLengthPercent >= 50 && chosen.noteLengthPercent <= 75);
+  assert.equal(instruments.chordInstrumentArticulation(0, undefined), 'pluck');
+  assert.equal(instruments.chordInstrumentArticulation(88, undefined), 'pad');
+  assert.equal(instruments.chordInstrumentArticulation(48, undefined), 'other');
+  assert.equal(instruments.chordInstrumentArticulation(48, 'LONG_PAD'), 'pad');
   service.updateInstrumentPolicy('chords', { pool: 'LONG_PAD', randomize: true });
   assert.equal(service.rerollRoleTracks('chords'), 'changed');
   assert.equal(service.project().tracks.find(track => track.id === source.id).instrumentPool, 'LONG_PAD');

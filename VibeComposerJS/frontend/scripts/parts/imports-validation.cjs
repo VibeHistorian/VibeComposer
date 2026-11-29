@@ -241,6 +241,25 @@ test('instrument rules and locks strictly validate and persist without schema ga
   assert.equal(service.exportProjectJson(), snapshot); assert.equal(service.canRedo(), true);
 });
 
+test('mismatched saved track pool membership falls back to All without changing the program', () => {
+  const { service } = fixture();
+  const project = JSON.parse(service.exportProjectJson());
+  const bass = project.tracks.find(track => track.role === 'bass');
+  const chords = project.tracks.find(track => track.role === 'chords');
+  const melody = project.tracks.find(track => track.role === 'melody');
+  Object.assign(bass, { instrumentPool: 'BASS', mix: { ...bass.mix, program: 73 } });
+  Object.assign(chords, { instrumentPool: 'LONG_PAD', mix: { ...chords.mix, program: 48 } });
+  Object.assign(melody, { instrumentPool: 'MELODY', mix: { ...melody.mix, program: 127 } });
+
+  assert.equal(service.importProjectJson(JSON.stringify(project)), true);
+  const loaded = JSON.parse(service.exportProjectJson()).tracks;
+  assert.deepEqual(loaded.find(track => track.id === bass.id), { ...bass, instrumentPool: 'ALL' });
+  assert.deepEqual(loaded.find(track => track.id === chords.id), chords);
+  assert.deepEqual(loaded.find(track => track.id === melody.id), { ...melody, instrumentPool: 'ALL' });
+  assert.equal(service.importProjectJson(service.exportProjectJson()), true);
+  assert.deepEqual(JSON.parse(service.exportProjectJson()).tracks, loaded);
+});
+
 test('other role rules leave musical values untouched and strictly validate persisted metadata', () => {
   const { service, load, phrase } = fixture();
   const core = load('core/music/track-generation.ts');

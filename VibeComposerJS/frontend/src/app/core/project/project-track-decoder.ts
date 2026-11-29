@@ -32,8 +32,7 @@ export function decodeTracks(value: unknown): CompositionTrack[] | undefined {
     const phraseGlides = track.phraseGlides === undefined ? undefined : decodePhraseGlideEdits(track.phraseGlides);
     if (track.phraseGlides !== undefined && !phraseGlides || !validTrackVoicing(track)) return undefined;
     if (track.instrumentPool !== undefined && (typeof track.instrumentPool !== 'string' || track.role === 'drums' || track.instrumentPool.startsWith('DRUM')
-      || !Object.hasOwn(INSTRUMENT_POOLS, track.instrumentPool)
-      || !INSTRUMENT_POOLS[track.instrumentPool]?.includes(mix.program))) return undefined;
+      || !Object.hasOwn(INSTRUMENT_POOLS, track.instrumentPool))) return undefined;
     let decoded: CompositionTrack | undefined;
     switch (track.role) {
       case 'melody': {
@@ -91,7 +90,10 @@ export function decodeTracks(value: unknown): CompositionTrack[] | undefined {
     if (track.orderOffset !== undefined) decoded = { ...decoded, orderOffset: track.orderOffset };
     if (track.rerollLocked !== undefined) decoded = { ...decoded, rerollLocked: track.rerollLocked };
     if (track.instrumentLocked !== undefined) decoded = { ...decoded, instrumentLocked: track.instrumentLocked };
-    if (track.instrumentPool !== undefined) decoded = { ...decoded, instrumentPool: track.instrumentPool };
+    if (track.instrumentPool !== undefined) {
+      const instrumentPool = INSTRUMENT_POOLS[track.instrumentPool].includes(mix.program) ? track.instrumentPool : 'ALL';
+      decoded = { ...decoded, instrumentPool };
+    }
     ids.add(decoded.id);
     tracks.push(decoded);
   }

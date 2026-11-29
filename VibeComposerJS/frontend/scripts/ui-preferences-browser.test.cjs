@@ -440,7 +440,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         const selectedProgram=bassInstrument().getAttribute("value");
         const projectBeforePoolToggle=sessionStorage.getItem('vibecomposer.project.v12');
         poolToggle.click();
-        const bassPool=[0,1,4,53,54,73,74,75,82,85,91,102];
+        const bassPool=[32,33,34,35,36,37,38,39,43,58,70];
         await wait(async()=>(await selectOptions(bassInstrument())).length<128,'instrument options filtered immediately');
         const expected=[...new Set([...bassPool,Number(selectedProgram)])].sort((a,b)=>a-b);
         ensure(JSON.stringify((await selectOptions(bassInstrument())).map(option=>Number(option.value)))===JSON.stringify(expected),'bass pool plus selected instrument');

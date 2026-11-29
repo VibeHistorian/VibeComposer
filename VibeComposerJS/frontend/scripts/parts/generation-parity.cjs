@@ -640,14 +640,12 @@ test('drum pitch selection matches 480 cases extracted verbatim from production 
   }
 });
 
-test('instrument pool catalogues retain production Java membership and order', () => {
+test('classic drums retain production Java membership and order', () => {
   const { load } = fixture();
   const { INSTRUMENT_POOLS } = load('core/music/instrument-generation.ts');
   const java = fs.readFileSync(path.resolve(__dirname, '..', '../../../midimasterpiece/src/main/java/org/vibehistorian/vibecomposer/InstUtils.java'), 'utf8');
-  for (const [pool, symbol] of Object.entries({ ALL: 'ALL', MELODY: 'MELODY', BASS: 'BASS', CHORD: 'CHORD', PLUCK: 'PLUCK', LONG_PAD: 'LONG', DRUM: 'DRUM' })) {
-    const declaration = java.match(new RegExp(symbol + '_INST_NAMES\\s*=\\s*\\{([\\s\\S]*?)\\};'))[1];
-    assert.deepEqual(INSTRUMENT_POOLS[pool], [...declaration.matchAll(/"(\d+):/g)].map(match => Number(match[1])));
-  }
+  const declaration = java.match(/DRUM_INST_NAMES\s*=\s*\{([\s\S]*?)\};/)[1];
+  assert.deepEqual(INSTRUMENT_POOLS.DRUM, [...declaration.matchAll(/"(\d+):/g)].map(match => Number(match[1])));
 });
 
 for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) {

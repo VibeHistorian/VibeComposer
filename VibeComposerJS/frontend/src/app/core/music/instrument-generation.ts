@@ -6,18 +6,29 @@ import { JavaRandom } from './java-random';
 import { CLASSIC_DRUM_INSTRUMENTS, DRUM_INSTRUMENTS, MAX_DRUM_SOUNDS, drumFamily } from './drum-instruments';
 import { chooseDrumPitches, type DrumRerollContext } from './drum-reroll';
 
-/** Ordered production InstUtils catalogues. ALL excludes Java's effects/noise programs 120–127. */
+/** Ordered General MIDI pools for seeded selection. Classic drums retain the Java order. */
 export const INSTRUMENT_POOLS: Readonly<Record<Exclude<InstrumentPool, 'AUTO'>, readonly number[]>> = {
   ALL: Array.from({ length: 120 }, (_, index) => index),
-  MELODY: [0,1,3,4,5,6,7,8,10,11,12,14,16,17,18,20,21,23,24,25,26,28,29,32,33,34,36,37,38,41,42,43,44,45,46,48,49,50,52,53,54,56,57,58,59,60,63,64,69,70,71,72,73,74,75,76,77,78,79,80,81,82,85,87,88,89,90,91,92,93,94,96,98,99,100,103,105,106,107,108],
-  BASS: [0,1,4,53,54,73,74,75,82,85,91,102],
-  CHORD: [4,16,17,32,44,48,49,52,70],
-  PLUCK: [1,3,5,8,10,11,12,13,15,25,27,32,33,34,35,36,45,46,88],
-  LONG_PAD: [16,17,20,21,22,23,40,41,42,43,44,48,49,51,56,57,58,60,61,64,65,67,68,69,70,71,72,74,76,91,92,93,94,95],
+  MELODY: [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    40, 41, 42, 44, 45, 46, 56, 57, 59, 60,
+    64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
+    104, 105, 106, 107, 108, 109, 110, 111, 112, 114,
+  ],
+  BASS: [32, 33, 34, 35, 36, 37, 38, 39, 43, 58, 70],
+  CHORD: [16, 17, 18, 19, 20, 21, 23, 48, 49, 50, 52, 53, 54, 61, 62, 63],
+  PLUCK: [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15,
+    24, 25, 26, 27, 28, 31, 45, 46, 104, 105, 106, 107, 108, 112, 114,
+  ],
+  LONG_PAD: [44, 48, 49, 50, 51, 52, 53, 54, 88, 89, 90, 91, 92, 93, 94, 95],
   DRUM: CLASSIC_DRUM_INSTRUMENTS.map(instrument => instrument.midi),
   DRUM_FULL: DRUM_INSTRUMENTS.map(instrument => instrument.midi),
-  DRUM_ACOUSTIC: DRUM_INSTRUMENTS.filter(instrument => instrument.family !== 'other').map(instrument => instrument.midi),
-  DRUM_HAND: DRUM_INSTRUMENTS.filter(instrument => instrument.family === 'other').map(instrument => instrument.midi),
+  DRUM_ACOUSTIC: DRUM_INSTRUMENTS.filter(({ family, midi }) => family !== 'other' && midi !== 39 && midi !== 40)
+    .map(instrument => instrument.midi),
+  DRUM_HAND: DRUM_INSTRUMENTS.filter(({ family, midi }) => family === 'other' && midi !== 71 && midi !== 72)
+    .map(instrument => instrument.midi),
 };
 export const DEFAULT_INSTRUMENT_POLICIES: Readonly<Record<ArrangedPart, InstrumentGenerationPolicy>> = {
   melody: { randomize: true, pool: 'MELODY' }, bass: { randomize: true, pool: 'BASS' },
@@ -26,11 +37,11 @@ export const DEFAULT_INSTRUMENT_POLICIES: Readonly<Record<ArrangedPart, Instrume
   drums: { randomize: true, pool: 'DRUM' },
 };
 
-/** Pool identity disambiguates programs that can serve as either plucks or sustained sounds. */
+/** Programs shared by Chord and Long Pad default to ordinary chord articulation. */
 export function chordInstrumentArticulation(program: number, pool: CompositionTrack['instrumentPool']): 'pluck' | 'pad' | 'other' {
   if (pool !== undefined && pool !== 'ALL') return pool === 'PLUCK' ? 'pluck' : pool === 'LONG_PAD' ? 'pad' : 'other';
-  if ([1, 3, 5, 8, 10, 11, 12, 13, 15, 25, 27, 33, 34, 35, 36, 45, 46, 88].includes(program)) return 'pluck';
-  return program >= 89 && program <= 95 ? 'pad' : 'other';
+  if (INSTRUMENT_POOLS.PLUCK.includes(program)) return 'pluck';
+  return INSTRUMENT_POOLS.LONG_PAD.includes(program) && !INSTRUMENT_POOLS.CHORD.includes(program) ? 'pad' : 'other';
 }
 
 export function instrumentPoolOptions(role: ArrangedPart): readonly InstrumentPool[] {
@@ -53,7 +64,7 @@ export function validInstrumentPolicies(value: unknown): boolean {
 }
 
 /** Separate deterministic stream: instrument permission never shifts parameter reroll draws.
- * Java uses unseeded Random here; pool membership/order is ported, not full GUI draw parity.
+ * Most Java GUI instrument draws use unseeded Random.
  * Shared Arp instruments apply to eligible targets only; locked/non-target tracks never anchor them.
  */
 export function rerollInstruments(seed: bigint, role: ArrangedPart, policy: InstrumentGenerationPolicy,
