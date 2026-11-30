@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const ts = require('typescript');
 
-function fixture(request, preferences = { drumMapping: () => 'auto' }) {
+function fixture(request, preferences = { drumMapping: () => 'auto' }, clock = performance) {
   const signal = value => {
     const read = () => value;
     read.set = next => { value = next; };
@@ -18,12 +18,12 @@ function fixture(request, preferences = { drumMapping: () => 'auto' }) {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
   } }).outputText;
   const module = { exports: {} };
-  new Function('require', 'module', 'exports', 'navigator', compiled)(name => name.includes('drum-instruments')
+  new Function('require', 'module', 'exports', 'navigator', 'performance', compiled)(name => name.includes('drum-instruments')
     ? require('./music-loader.cjs').loadMusic('drum-instruments.ts')
     : name === '../music/midi-glides' ? require('./music-loader.cjs').loadMusic('midi-glides.ts')
     : name === '../music/track-voicing' ? require('./music-loader.cjs').loadMusic('track-voicing.ts')
     : name === './mix-values' ? require('./music-loader.cjs').loadMusic('../audio/mix-values.ts') : angular, module, module.exports,
-    request ? { requestMIDIAccess: request } : {});
+    request ? { requestMIDIAccess: request } : {}, clock);
   return new module.exports.MidiOutputService();
 }
 
@@ -56,11 +56,15 @@ test('legato and time controls reach the MIDI device and file before notes, with
   const { generatePhraseMidi } = loadMusic('midi-export.ts');
   const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
   const output = port('legato');
-  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }));
+  let now = 0;
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => now });
   await service.refresh(); await service.select(output.id);
   const track = { ...DEFAULT_PROJECT.tracks.find(track => track.role === 'bass'), midiChannel: 3, voiceMode: 'legato', glideMs: 1000 };
   service.schedule(track, 60, 90, 1000, .5);
   assert.deepEqual(output.messages.slice(1, 5).map(({ data }) => data), [[0xb2, 126, 1], [0xb2, 68, 127], [0xb2, 5, 64], [0xb2, 65, 127]]);
+  assert.ok(output.messages.slice(0, -1).every(message => message.timestamp === 1000));
+  now = 1001;
   service.configure({ ...track, glideMs: 0 });
   assert.deepEqual(output.messages.at(-1).data, [0xb2, 65, 0]);
   service.silence();
@@ -71,6 +75,35 @@ test('legato and time controls reach the MIDI device and file before notes, with
   assert.deepEqual(before.filter(event => [126, 68, 5, 65].includes(event.controllerType)).map(event => [event.controllerType, event.value]),
     [[126, 1], [68, 127], [5, 64], [65, 127]]);
   assert.ok(events.every(event => event.type !== 'pitchBend'));
+  service.ngOnDestroy();
+});
+
+test('shared MIDI channels queue setup before each changed note and keep live volume on the current track', async () => {
+  const output = port('shared');
+  let now = 0;
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => now });
+  await service.refresh(); await service.select(output.id);
+  const a = { id: 'a', role: 'bass', midiChannel: 3, mix: { program: 32, volumePercent: 100, panPercent: 0 } };
+  const b = { ...a, id: 'b', mix: { program: 20, volumePercent: 50, panPercent: -100 } };
+  service.schedule(a, 60, 90, 1000, .02);
+  service.schedule(b, 61, 90, 1050, .02);
+  service.schedule(b, 62, 90, 1100, .02);
+  for (const [time, track, pitch] of [[1000, a, 60], [1050, b, 61]]) {
+    const messages = output.messages.filter(message => message.timestamp === time).map(message => message.data);
+    assert.deepEqual(messages, [
+      [0xc2, track.mix.program], [0xb2, 7, track === a ? 127 : 64], [0xb2, 10, track === a ? 64 : 0], [0x92, pitch, 90],
+    ]);
+  }
+  assert.ok(output.messages.every(message => message.timestamp !== undefined));
+  assert.deepEqual(output.messages.filter(message => message.timestamp === 1100).map(message => message.data), [[0x92, 62, 90]]);
+  now = 1010;
+  service.updateVolume(a, 25);
+  assert.deepEqual(output.messages.at(-1), { data: [0xb2, 7, 32], timestamp: undefined });
+  service.silence();
+  output.messages.length = 0;
+  service.schedule(b, 63, 90, 1120, .02);
+  assert.deepEqual(output.messages[0], { data: [0xc2, 20], timestamp: 1120 });
   service.ngOnDestroy();
 });
 
@@ -142,9 +175,9 @@ test('permission is requested on demand without SysEx, ports update, selection o
   const track = { midiChannel: 3, role: 'bass', mix: { program: 32, volumePercent: 80, panPercent: 0 } };
   service.schedule(track, 48, 100, 1000, .5);
   assert.deepEqual(one.messages, [
-    { data: [0xc2, 32], timestamp: undefined },
-    { data: [0xb2, 7, 102], timestamp: undefined },
-    { data: [0xb2, 10, 64], timestamp: undefined },
+    { data: [0xc2, 32], timestamp: 1000 },
+    { data: [0xb2, 7, 102], timestamp: 1000 },
+    { data: [0xb2, 10, 64], timestamp: 1000 },
     { data: [0x92, 48, 100], timestamp: 1000 },
     { data: [0x82, 48, 0], timestamp: 1500 },
   ]);

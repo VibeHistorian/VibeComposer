@@ -56,12 +56,27 @@ function midiFixture(request) {
 test('MIDI requests permission on demand, filters note events, and releases held inputs on disconnect', async () => {
   let calls=0, change;
   const port={id:'p',name:'Keys',state:'connected'};
-  const service=midiFixture(async options=>{calls++;assert.deepEqual(options,{sysex:false});return {inputs:new Map([['p',port]]),addEventListener:(_,fn)=>{change=fn;}};});
+  const inputs = new Map([[port.id, port]]);
+  const service=midiFixture(async options=>{calls++;assert.deepEqual(options,{sysex:false});return {inputs,addEventListener:(_,fn)=>{change=fn;}};});
   assert.equal(calls,0);await service.refresh();assert.equal(calls,1);
   service.select('p');const events=[];service.listener=e=>events.push(e);
   for(const data of [[0x92,61,99],[0xb2,1,70],[0x92,61,0],[0x82,62,12]])port.onmidimessage({data});
   assert.deepEqual(events.map(e=>[e.id,e.down,e.velocity]),[['midi:2:61',true,99],['midi:2:61',false,0],['midi:2:62',false,12]]);
-  port.state='disconnected';change();assert.equal(service.selected(),'');assert.equal(events.at(-1).id,'*');assert.equal(port.onmidimessage,null);
+  const handler = port.onmidimessage;
+  handler({ data: [0x92, 63, 100] });
+  inputs.set('other', { id: 'other', state: 'connected' });
+  change();
+  await service.refresh();
+  service.select('p');
+  assert.equal(port.onmidimessage, handler);
+  assert.equal(events.length, 4, 'refresh and unrelated changes keep the held note');
+  port.state = 'disconnected';
+  change();
+  assert.equal(service.selected(), '');
+  assert.deepEqual(events.slice(4), [{ id: 'midi:2:63', midi: 63, velocity: 0, down: false }]);
+  assert.equal(port.onmidimessage, null);
+  handler({ data: [0x92, 64, 100] });
+  assert.equal(events.length, 5, 'a detached input cannot send late events');
 });
 test('MIDI denial and unsupported browsers leave keyboard fallback available and permit retry', async () => {
   const service=midiFixture(async()=>{throw Error('Denied');}); await service.refresh();assert.equal(service.error(),'Denied');assert.equal(service.busy(),false);

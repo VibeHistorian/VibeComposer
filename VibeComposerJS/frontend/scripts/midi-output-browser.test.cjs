@@ -9,8 +9,9 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
   const root = requireProductionBuild();
   const script = `<script>
     let requests=0, denied=true, changed;
+    const messages=[];
     const output={id:'test',name:'External synthesizer with a very long device name',manufacturer:'Test',state:'connected',
-      async open(){},async close(){},clear(){},send(){}};
+      async open(){},async close(){},clear(){},send(data,timestamp){messages.push({data,timestamp});}};
     Object.defineProperty(navigator,'requestMIDIAccess',{value:async options=>{
       requests++; if(options.sysex!==false) throw Error('Unexpected SysEx');
       if(denied) throw new DOMException('Denied','NotAllowedError');
@@ -56,6 +57,13 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
         await wait(()=>trigger.classList.contains('midi-connected'),'connected glow');
         ensure(!tone(),'external MIDI hides instrument tone');
         ensure(trigger.textContent.includes(output.name),'selected name');
+        document.querySelector('[aria-label="Play"]').click();
+        const firstNote=await wait(()=>messages.find(message=>(message.data[0]&0xf0)===0x90 && (message.data[0]&0x0f)!==9),'scheduled MIDI note');
+        const channel=firstNote.data[0]&0x0f;
+        ensure(messages.slice(0,messages.indexOf(firstNote)).some(message=>message.data[0]===(0xc0|channel)
+          && message.timestamp===firstNote.timestamp && Number.isFinite(message.timestamp)),
+          'program change precedes note-on at its Web MIDI timestamp');
+        document.querySelector('[aria-label="Stop"]').click();
         const selectedBounds=trigger.getBoundingClientRect();
         ensure(selectedBounds.left>=0 && selectedBounds.right<=innerWidth,'long device name stays inside viewport');
         const files=document.querySelector('[aria-label="Project files"]').getBoundingClientRect();

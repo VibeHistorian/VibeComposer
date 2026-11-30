@@ -3,6 +3,8 @@ export interface LiveMidiNote { id: string; midi: number; velocity: number; down
 @Injectable({ providedIn: 'root' })
 export class MidiInputService {
   private access?: MIDIAccess;
+  private activePort?: MIDIInput;
+  private readonly heldNotes = new Map<string, number>();
   readonly inputs = signal<readonly MIDIInput[]>([]);
   readonly selected = signal('');
   readonly error = signal('');
@@ -13,11 +15,15 @@ export class MidiInputService {
   /** The newest mounted/recording editor owns input; closing it restores the previous editor. */
   listen(listener: (note: LiveMidiNote) => void): () => void {
     this.dispatch({ id: '*', midi: 0, velocity: 0, down: false });
+    this.heldNotes.clear();
     this.listeners.push(listener);
     return () => {
       const index = this.listeners.indexOf(listener);
       if (index < 0) return;
-      if (index === this.listeners.length - 1) listener({ id: '*', midi: 0, velocity: 0, down: false });
+      if (index === this.listeners.length - 1) {
+        listener({ id: '*', midi: 0, velocity: 0, down: false });
+        this.heldNotes.clear();
+      }
       this.listeners.splice(index, 1);
     };
   }
@@ -34,20 +40,33 @@ export class MidiInputService {
     finally { this.busy.set(false); }
   }
   private readonly refreshPorts = (): void => {
-    this.inputs.set([...this.access!.inputs.values()].filter(port => port.state === 'connected'));
-    if (!this.inputs().some(port => port.id === this.selected())) this.select('');
-    else this.select(this.selected());
+    const inputs = [...this.access!.inputs.values()].filter(port => port.state === 'connected');
+    this.inputs.set(inputs);
+    this.select(this.selected());
   };
   select(id: string): void {
-    this.dispatch({ id: '*', midi: 0, velocity: 0, down: false });
-    for (const port of this.access?.inputs.values() ?? []) port.onmidimessage = null;
-    this.selected.set(id);
     const port = this.inputs().find(port => port.id === id);
+    if (port === this.activePort) return;
+    if (this.activePort) this.activePort.onmidimessage = null;
+    this.activePort = port;
+    this.selected.set(port?.id ?? '');
+    for (const [id, midi] of this.heldNotes) this.dispatch({ id, midi, velocity: 0, down: false });
+    this.heldNotes.clear();
     if (port) port.onmidimessage = event => {
+      if (this.activePort !== port) return;
       const [status, midi, velocity] = event.data ?? [];
       const command = status & 0xf0;
-      if (command === 0x90 || command === 0x80) this.dispatch({ id: 'midi:' + (status & 15) + ':' + midi, midi,
-        velocity, down: command === 0x90 && velocity > 0 });
+      if (event.data?.length !== 3 || command !== 0x90 && command !== 0x80) return;
+      const id = 'midi:' + (status & 15) + ':' + midi;
+      const down = command === 0x90 && velocity > 0;
+      if (down) this.heldNotes.set(id, midi);
+      else this.heldNotes.delete(id);
+      this.dispatch({ id, midi, velocity, down });
     };
+  }
+
+  ngOnDestroy(): void {
+    this.access?.removeEventListener('statechange', this.refreshPorts);
+    this.select('');
   }
 }

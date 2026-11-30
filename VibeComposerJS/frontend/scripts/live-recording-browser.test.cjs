@@ -19,8 +19,10 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  const press=(type,code,key,shiftKey=false)=>(document.activeElement || window).dispatchEvent(new KeyboardEvent(type,{code,key,shiftKey,bubbles:true,cancelable:true}));
  try {
-  const port={id:'test-input',name:'Test MIDI keys',state:'connected'};
-  Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:async()=>({inputs:new Map([[port.id,port]]),addEventListener(){}})});
+  let port={id:'test-input',name:'Test MIDI keys',state:'connected'};
+  const inputs=new Map([[port.id,port]]);
+  let change;
+  Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:async()=>({inputs,addEventListener(type,listener){if(type==='statechange')change=listener;}})});
   (await wait(()=>document.querySelector('[aria-label="Settings"]'),'settings')).click();
   (await wait(()=>button('MIDI'),'MIDI page')).click();
   (await wait(()=>button('Find MIDI inputs'),'input discovery')).click();
@@ -38,7 +40,20 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   await wait(()=>document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="60"]'),'idle MIDI key highlight');
   press('keyup','KeyQ','q');
   await wait(()=>!document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="53"]') && document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="60"]'),'independent key release');
-  port.onmidimessage({data:[0x80,60,0]});
+  press('keydown','KeyQ','q');
+  const other={id:'other-input',name:'Other MIDI keys',state:'connected'};
+  inputs.set(other.id,other);
+  change({port:other});
+  await wait(()=>document.querySelector('.pitch-key.sounding[data-midi="53"]')
+    && document.querySelector('.pitch-key.sounding[data-midi="60"]'),'unrelated hotplug keeps both held notes');
+  const oldPort=port;
+  port={id:oldPort.id,name:oldPort.name,state:'connected'};
+  inputs.set(port.id,port);
+  change({port});
+  await wait(()=>document.querySelector('.pitch-key.sounding[data-midi="53"]')
+    && !document.querySelector('.pitch-key.sounding[data-midi="60"]'),'replacing selected input releases MIDI but keeps keyboard held');
+  check(oldPort.onmidimessage===null && typeof port.onmidimessage==='function','handler moves to replacement input');
+  press('keyup','KeyQ','q');
   await wait(()=>!document.querySelector('.pitch-key.sounding'),'all idle keys released');
   check(button('Apply').disabled,'idle audition does not change the phrase');
   port.onmidimessage({data:[0x90,108,100]});
