@@ -1427,11 +1427,12 @@ test('recording backing loops other tracks on the transport clock and restores l
  const {playback,project,context}=fixture();
  project.tracks.push({...project.tracks[0],id:'other',notes:[{id:'backing',midi:67,startBeat:4,durationBeats:1,velocity:90}]});
  playback.setLoopRange({startBeat:0,endBeat:2});const original=JSON.stringify(project);
- const session=playback.beginRecordingBacking({project,startBeat:4,trackIds:['bass']},4);await session.ready;
+ const session=playback.beginRecordingBacking({project,startBeat:4,tempoBpm:60,trackIds:['bass']},4);await session.ready;
  assert.equal(playback.state(),'playing');assert.deepEqual(playback.loopBounds(),{startBeat:4,endBeat:8});
  assert.ok(playback.notes.every(n=>n.trackId==='other'));assert.equal(playback.loopEnabled(),true);
- context.currentTime=2.5;playback.tick();assert.ok(Math.abs(session.beat()-5)<1e-7);assert.ok(playback.beat()>=4&&playback.beat()<8);
+ context.currentTime=5;playback.tick();assert.ok(Math.abs(session.beat()-5)<1e-7);assert.ok(playback.beat()>=4&&playback.beat()<8);
  session.stop();assert.equal(playback.state(),'paused');assert.equal(playback.loopEnabled(),false);assert.deepEqual(playback.selectedLoopRange,{startBeat:0,endBeat:2});
+ assert.equal(playback.tempoMap[0].bpm, project.tempoBpm);
  assert.equal(JSON.stringify(project),original);
 });
 test('cancelling backing preparation cannot start transport after recording stops', async () => {

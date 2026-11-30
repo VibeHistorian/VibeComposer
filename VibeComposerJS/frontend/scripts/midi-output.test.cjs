@@ -308,6 +308,34 @@ test('song and phrase MIDI exports use the requested PPQ without changing musica
     assert.equal(note.durationTicks, .25 * ppq);
   }
 });
+
+test('song MIDI rounds absolute event positions and keeps silent tracks from configuring shared channels', () => {
+  const { parseMidi } = require('midi-file');
+  const { loadMusic } = require('./music-loader.cjs');
+  const { generateCompositionMidi } = loadMusic('midi-export.ts');
+  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const base = DEFAULT_PROJECT.tracks.find(track => track.role === 'melody');
+  const audible = { ...base, id: 'audible', name: 'Audible', mix: { ...base.mix, program: 10, volumePercent: 100 } };
+  const muted = { ...base, id: 'muted', name: 'Muted', mix: { ...base.mix, muted: true, program: 30, volumePercent: 0 } };
+  const note = { id: 'note', midi: 65, startBeat: 1.004, durationBeats: 1.004, velocity: 90 };
+  const arrangement = [120, 130, 140, 150].map((tempoBpm, index) => ({
+    ...DEFAULT_PROJECT.arrangement[0], id: `section-${index}`, measures: 1, customDurations: [4.009], context: { tempoBpm },
+    trackPresence: { audible: true, muted: true }, trackPhrases: { audible: [note], muted: [note] },
+  }));
+  const { tracks } = parseMidi(generateCompositionMidi({ ...DEFAULT_PROJECT, arrangement, tracks: [muted, audible] }, 'general-midi', 96));
+  function eventTicks(track, types) {
+    let tick = 0;
+    return track.flatMap(event => {
+      tick += event.deltaTime;
+      return types.includes(event.type) ? [tick] : [];
+    });
+  }
+  assert.deepEqual(eventTicks(tracks[0], ['setTempo']), [0, 385, 770, 1155]);
+  assert.deepEqual(tracks[1].map(event => event.type), ['trackName', 'endOfTrack']);
+  assert.equal(tracks[1][0].text, 'Muted');
+  assert.equal(tracks[2].find(event => event.type === 'programChange').programNumber, 10);
+  assert.deepEqual(eventTicks(tracks[2], ['noteOn', 'noteOff']).slice(0, 2), [96, 193]);
+});
 test('held MIDI preview sends note-on immediately and note-off only on release to its original output', async () => {
  const output=port('live');const service=fixture(async()=>({outputs:new Map([[output.id,output]]),addEventListener(){},removeEventListener(){}}));
  await service.refresh();await service.select(output.id);

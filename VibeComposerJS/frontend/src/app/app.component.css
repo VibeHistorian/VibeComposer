@@ -21,6 +21,18 @@
 .midi-status { margin: 0; padding: 9px 12px; color: var(--text-muted); font: 12px var(--font-ui); }
 
 /* Export completion glow */
+.project-notices {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: calc(100% + 6px);
+  max-width: calc(100% - 24px);
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.project-notices .project-message { position: relative; inset: auto; max-width: 100%; }
+
 @property --export-border-angle {
   syntax: '<angle>';
   initial-value: 0deg;

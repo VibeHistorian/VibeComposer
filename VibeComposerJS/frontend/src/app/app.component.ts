@@ -36,6 +36,7 @@ export class AppComponent {
     destroyRef.onDestroy(() => this.fileOpen?.abort());
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
     afterNextRender(() => {
+      this.watchForOtherTabs(destroyRef);
       const frame = host.nativeElement.querySelector<HTMLElement>('.app-frame')!;
       const dock = frame.querySelector<HTMLElement>('.transport-dock')!;
       const updateHeight = () => frame.style.setProperty('--transport-height', `${dock.getBoundingClientRect().height}px`);
@@ -46,6 +47,7 @@ export class AppComponent {
     });
   }
   readonly projectMessage = signal('');
+  readonly multipleTabsWarning = signal(false);
   readonly openingProject = signal(false);
   readonly hosted = inject(HostedContentService);
   readonly audioExport = inject(AudioExportService);
@@ -62,6 +64,28 @@ export class AppComponent {
   private readonly dialogs = inject(Dialog);
   private readonly workspace = viewChild(WorkspaceCanvasComponent);
   private fileOpen?: AbortController;
+
+  private watchForOtherTabs(destroyRef: DestroyRef): void {
+    if (typeof BroadcastChannel !== 'function') return;
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel('vibecomposer-workspace-presence');
+    } catch {
+      return;
+    }
+    const announce = () => channel.postMessage('opened');
+    channel.onmessage = ({ data }) => {
+      if (data !== 'opened' && data !== 'present') return;
+      this.multipleTabsWarning.set(true);
+      if (data === 'opened') channel.postMessage('present');
+    };
+    window.addEventListener('pageshow', announce);
+    destroyRef.onDestroy(() => {
+      window.removeEventListener('pageshow', announce);
+      channel.close();
+    });
+    announce();
+  }
 
   private lastProjectTab = this.projects.projectActivation();
   private readonly projectTabEffect = effect(() => {
@@ -165,6 +189,8 @@ export class AppComponent {
     this.fileOpen = controller;
     this.openingProject.set(true);
     const activation = this.projects.projectActivation();
+    // A tab switched during import should never be the target of a replacement.
+    const destination = () => activation === this.projects.projectActivation() ? 'preference' : 'new-tab';
     try {
       const isMidi = /\.(mid|midi)$/i.test(file.name)
         || new TextDecoder().decode(await file.slice(0, 4).arrayBuffer()) === 'MThd';
@@ -174,9 +200,7 @@ export class AppComponent {
         const { readMidiProjectFile } = await import('./core/ui/midi-file-import');
         const { project, warnings } = await readMidiProjectFile(file, controller.signal);
         if (controller.signal.aborted) return;
-        // A tab switched during conversion should never be the target of a replacement.
-        const destination = activation === this.projects.projectActivation() ? 'preference' : 'new-tab';
-        const valid = this.projects.importProject(project, destination);
+        const valid = this.projects.importProject(project, destination());
         const tracks = project.tracks.length;
         this.projectMessage.set(valid ? [`Loaded ${project.name} from MIDI (${tracks} ${tracks === 1 ? 'track' : 'tracks'}).`, ...warnings].join(' ')
           : 'Could not open a project from that MIDI file.');
@@ -186,7 +210,7 @@ export class AppComponent {
       if (controller.signal.aborted) return;
       const translation = contents.trimStart().startsWith('<')
         ? translateJavaConfig(contents, { name: file.name.replace(/\.xml$/i, '') }) : undefined;
-      const valid = this.projects.importProjectJson(translation ? JSON.stringify(translation.project) : contents);
+      const valid = this.projects.importProjectJson(translation ? JSON.stringify(translation.project) : contents, destination());
       if (translation?.diagnostics.length) console.info('Java XML translation notes:', translation.diagnostics);
       this.projectMessage.set(valid ? `Loaded ${this.project().name}.${translation?.diagnostics.length
         ? ` ${translation.diagnostics.length} translation notes (see console).` : ''}` : 'That project file is invalid or unsupported.');

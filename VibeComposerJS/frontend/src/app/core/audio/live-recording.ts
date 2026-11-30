@@ -56,10 +56,15 @@ export function recordedSegments(span: RecordedSpan, length: number, grid: numbe
   const start = grid === null ? span.start : Math.floor(span.start / grid + 1e-7) * grid;
   const end = live ? Math.max(start + 0.02, span.end) : grid === null ? Math.max(start + 1 / 960, span.end) : Math.max(start + grid, Math.round(span.end / grid) * grid);
   const result: RecordedSpan[] = [];
-  for (let cursor = start; cursor < end; ) {
-    const local = (cursor % length + length) % length;
-    const duration = Math.min(end - cursor, length - local);
-    result.push({ ...span, start: local, end: local + duration }); cursor += duration;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(length) || length <= 0) return result;
+  const firstCycle = Math.floor(start / length);
+  const lastCycle = Math.ceil(end / length);
+  if (!Number.isSafeInteger(firstCycle) || !Number.isSafeInteger(lastCycle)) return result;
+  for (let cycle = firstCycle; cycle < lastCycle; cycle++) {
+    const origin = cycle * length;
+    const localStart = Math.max(0, start - origin);
+    const localEnd = Math.min(length, end - origin);
+    if (localEnd > localStart) result.push({ ...span, start: localStart, end: localEnd });
   }
   return result;
 }

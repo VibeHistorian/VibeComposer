@@ -38,6 +38,16 @@ test('recording quantizes taps and splits held notes across loops without droppi
   assert.equal(helpers.recordingCell(3.99,4,16),15);
   assert.equal(helpers.recordingCell(4,4,16),0);
 });
+test('a fractional loop boundary splits held notes without stalling or losing duration', () => {
+  const span = { start: 28.66, end: 29.1, midi: 60, velocity: 90 };
+  for (const live of [false, true]) {
+    const segments = helpers.recordedSegments(span, 4.1, null, live);
+    assert.equal(segments.length, 2);
+    assert.equal(segments[0].end, 4.1);
+    assert.equal(segments[1].start, 0);
+    assert.ok(Math.abs(segments.reduce((total, segment) => total + segment.end - segment.start, 0) - (span.end - span.start)) < 1e-12);
+  }
+});
 function midiFixture(request) {
   const signal = value => Object.assign(()=>value,{set:next=>{value=next;}});
   const angular = { signal, computed:read=>read, Injectable:()=>type=>type };
@@ -131,6 +141,20 @@ test('four beat count-in gates notes and cursors, and cancelling it leaves no re
  assert.ok(c.heldNotes.values.at(-1)[0].end>0);assert.equal(c.noteInput.values.length,1);
  c.stop();assert.equal(c.noteInput.values.at(-1).down,false);assert.equal(f.session.phraseBeat(),null);c.ngOnDestroy();assert.equal(f.listeners.size,0);
  const g=recordingFixture();g.component.toggle();g.component.stop();assert.equal(g.component.began.values.length,0);assert.equal(g.component.ended.values.length,0);
+});
+test('phrase count-in and capture use the section tempo without backing', () => {
+  const f = recordingFixture(), c = f.component;
+  c.playback = { seek() {} };
+  c.backingContext.set({ project: { tempoBpm: 120 }, startBeat: 4, tempoBpm: 60, trackIds: [] });
+  c.toggle();
+  f.advance(2500);
+  assert.equal(c.began.values.length, 0);
+  f.advance(4000);
+  c.input({ id: 'key', midi: 60, velocity: 90, down: true });
+  f.advance(5000);
+  c.input({ id: 'key', midi: 60, velocity: 0, down: false });
+  assert.deepEqual(c.span.values.map(({ start, end }) => [start, end]), [[0, 1]]);
+  c.stop();
 });
 test('held phrase notes are visible and growing without changing the draft until release', () => {
  const f=fixture(),editor=new (f.load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent)();editor.ngOnInit();

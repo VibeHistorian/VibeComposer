@@ -30,7 +30,7 @@ interface PartBus {
   track: CompositionTrack;
   audible: boolean;
 }
-export interface RecordingBackingContext { readonly project: CompositionProject; readonly startBeat: number; readonly captureBeat?: () => number; readonly trackIds: readonly string[]; }
+export interface RecordingBackingContext { readonly project: CompositionProject; readonly startBeat: number; readonly tempoBpm?: number; readonly captureBeat?: () => number; readonly trackIds: readonly string[]; }
 export interface RecordingBackingSession { readonly ready: Promise<void>; beat(): number; active(): boolean; stop(): void; }
 export interface PlaybackRange { readonly startBeat: number; readonly endBeat: number; }
 export interface PlaybackPhrasePreview extends PlaybackRange, GlideReplacement {
@@ -92,7 +92,7 @@ export class AudioPlaybackService {
   private mixProject?: CompositionProject;
   private midiDrumPan?: number;
   private scheduledProject?: CompositionProject;
-  private recordingBacking: { range: PlaybackRange; excluded: ReadonlySet<string>; offset: number; previousRange: PlaybackRange | null; previousLoop: boolean; stop(): void } | null = null;
+  private recordingBacking: { range: PlaybackRange; tempoBpm: number; excluded: ReadonlySet<string>; offset: number; previousRange: PlaybackRange | null; previousLoop: boolean; stop(): void } | null = null;
   private phrasePreview: PlaybackPhrasePreview | null = null;
   private previewDrumSlots?: { project: CompositionProject; preview: PlaybackPhrasePreview | null; slots: ReturnType<typeof resolvedDrumSlots> };
   private notes: ScheduledNote[] = [];
@@ -273,7 +273,7 @@ export class AudioPlaybackService {
   beginRecordingBacking(context: RecordingBackingContext, beats: number): RecordingBackingSession {
     this.recordingBacking?.stop();
     this.pause();
-    const session = { range: { startBeat: context.startBeat, endBeat: context.startBeat + beats },
+    const session = { range: { startBeat: context.startBeat, endBeat: context.startBeat + beats }, tempoBpm: context.tempoBpm ?? context.project.tempoBpm,
       excluded: new Set(context.trackIds), offset: 0, previousRange: this.selectedLoopRange,
       previousLoop: this.loopEnabled(), stop: () => {
         if (this.recordingBacking !== session) return;
@@ -282,7 +282,7 @@ export class AudioPlaybackService {
         this.selectedLoopRange = session.previousRange; this.loopState.set(session.previousLoop);
         const project = this.scheduledProject ?? context.project;
         this.notes = this.createSchedule(project); this.setTimelineBounds(project, this.notes);
-        this.tempoMap = this.recordingBacking ? [{ beat: 0, bpm: project.tempoBpm, seconds: 0 }] : resolveProjectTimeline(project).tempoMap;
+        this.tempoMap = resolveProjectTimeline(project).tempoMap;
         this.position.set(Math.max(this.timelineStart(), Math.min(this.duration(), position)));
         this.playbackState.set('paused');
       } };
@@ -328,7 +328,7 @@ export class AudioPlaybackService {
       this.scheduleAheadSeconds = SCHEDULE_AHEAD_SECONDS;
       this.lastDelayedTickTime = context.currentTime;
 
-      this.tempoMap = this.recordingBacking ? [{ beat: 0, bpm: project.tempoBpm, seconds: 0 }] : resolveProjectTimeline(project).tempoMap;
+      this.tempoMap = this.recordingBacking ? [{ beat: 0, bpm: this.recordingBacking.tempoBpm, seconds: 0 }] : resolveProjectTimeline(project).tempoMap;
       this.notes = this.createSchedule(project);
       this.setTimelineBounds(project, this.notes);
       this.scheduledProject = project;
@@ -464,7 +464,7 @@ export class AudioPlaybackService {
       this.position.set(duration);
       return;
     }
-    this.tempoMap = this.recordingBacking ? [{ beat: 0, bpm: project.tempoBpm, seconds: 0 }] : resolveProjectTimeline(project).tempoMap;
+    this.tempoMap = this.recordingBacking ? [{ beat: 0, bpm: this.recordingBacking.tempoBpm, seconds: 0 }] : resolveProjectTimeline(project).tempoMap;
     this.duration.set(duration);
     this.notes = notes;
     this.channelGlides = glides;
@@ -673,6 +673,7 @@ export class AudioPlaybackService {
     const preview = this.phrasePreview;
     const range = preview?.noteRange ?? preview;
     const timeline = resolveProjectTimeline(project);
+    const backingTempo = this.recordingBacking?.tempoBpm;
     return project.tracks.flatMap((track) => {
       if (this.recordingBacking?.excluded.has(track.id)) return [];
       const notes = timeline.notesByTrack[track.id];
@@ -681,8 +682,8 @@ export class AudioPlaybackService {
           || preview.noteRange?.sectionId !== undefined && note.sectionId !== preview.noteRange.sectionId),
           ...preview.notes.filter(note => note.trackId === track.id)] : notes;
       const constrained = track.voiceMode && track.voiceMode !== 'poly' && !this.midi.selectedOutput();
-      const planned = constrained ? planVoices(audible, track, this.recordingBacking
-        ? beat => beat * 60 / project.tempoBpm : timeline.beatToSeconds) : audible;
+      const planned = constrained ? planVoices(audible, track, backingTempo !== undefined
+        ? beat => beat * 60 / backingTempo : timeline.beatToSeconds) : audible;
       return planned.map(note => ({ ...note, trackId: track.id, role: track.role }));
     })
       .sort((left, right) => left.startBeat - right.startBeat || left.midi - right.midi);

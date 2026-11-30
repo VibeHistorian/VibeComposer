@@ -182,6 +182,7 @@ export class EditWorkspaceComponent {
   });
   readonly phrasePlayheadBeat = computed(() => this.audio.beat() - this.recordingBackingContext().startBeat);
   readonly recordingBackingContext = computed(() => ({ project: this.project(),
+    tempoBpm: this.section()?.context?.tempoBpm ?? this.project().tempoBpm,
     startBeat: (resolveProjectTimeline(this.project()).sections.find(section => section.sectionId === this.sectionId())?.startBeat ?? 0) + this.phraseStartBeat(),
     trackIds: this.editedTracks().map(track => track.id) }));
   readonly keyboardScale = computed(() => this.selectedPart() === 'drums' ? [] : this.scalePitchClasses());

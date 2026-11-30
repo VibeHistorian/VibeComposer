@@ -116,6 +116,40 @@ for (const width of [700, 1440]) test(`project pills, context actions, checkpoin
         pills().find(pill=>pill.textContent.trim()==='Replaced current tab').click();
         ensure((await openProjectHarmony()).getAttribute('value')==='FUNCTIONAL','existing project restores its own value');
         await closeProjectHarmony();
+        const beforeImport = pills().map(pill => pill.textContent.trim());
+        const nativeText = File.prototype.text;
+        let finishReading;
+        File.prototype.text = function() {
+          return new Promise(resolve => {
+            finishReading = () => resolve(nativeText.call(this));
+          });
+        };
+        try {
+          const pending = open({ ...exported, name: 'Opened after switching tabs' });
+          await wait(() => finishReading, 'project file read started');
+          pills().find(pill => !pill.classList.contains('active')).click();
+          finishReading();
+          await pending;
+        } finally {
+          File.prototype.text = nativeText;
+        }
+        ensure(pills().length === beforeImport.length + 1
+          && beforeImport.every(tabName => pills().some(pill => pill.textContent.trim() === tabName)),
+          'a delayed import never replaces the tab selected during the read');
+
+        const peer = new BroadcastChannel('vibecomposer-workspace-presence');
+        try {
+          const warning = () => [...document.querySelectorAll('[role="alert"]')].find(element => element.textContent.includes('Edits may be lost'));
+          ensure(!warning(), 'no browser-tab warning before another instance opens');
+          let replied = false;
+          peer.onmessage = event => { replied ||= event.data === 'present'; };
+          peer.postMessage('opened');
+          await wait(() => replied && warning(), 'browser-tab warning and reply');
+          button('Dismiss multiple-tab warning').click();
+          await wait(() => !warning(), 'dismissed browser-tab warning');
+        } finally {
+          peer.close();
+        }
         ensure(document.documentElement.scrollWidth<=innerWidth,'no page overflow');
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});
       } else {

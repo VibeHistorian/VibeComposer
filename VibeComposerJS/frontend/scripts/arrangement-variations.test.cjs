@@ -30,7 +30,8 @@ test('snare fills share score and MIDI notes, preserve baseline draws and surviv
     const parsed=decodedMidi.tracks.find(t=>t.name===track.name),sort=(a,b)=>a[1]-b[1]||a[0]-b[0];
     const offset=-service.project().tracks.flatMap(t=>phrase.layOutTrackPhrase(service.project(),t)).reduce((minimum,n)=>Math.min(minimum,n.startBeat),0);
     assert.deepEqual(parsed.notes.map(n=>[n.midi,n.ticks,Math.round(n.velocity*127)]).sort(sort),actual.map(n=>[n.midi,Math.round((n.startBeat+offset)*decodedMidi.header.ppq),n.velocity]).sort(sort));
-    assert.deepEqual(parsed.notes.map(n=>[n.midi,n.ticks+n.durationTicks]).sort(sort),actual.map(n=>[n.midi,Math.round((n.startBeat+offset)*decodedMidi.header.ppq)+Math.round(n.durationBeats*decodedMidi.header.ppq)]).sort(sort));
+    assert.deepEqual(parsed.notes.map(n=>[n.midi,n.ticks+n.durationTicks]).sort(sort),actual.map(n=>[n.midi,Math.max(
+      Math.round((n.startBeat+offset)*decodedMidi.header.ppq)+1,Math.round((n.startBeat+offset+n.durationBeats)*decodedMidi.header.ppq))]).sort(sort));
     service.undo();assert.equal(service.exportProjectJson(),before);service.redo();assert.equal(service.exportProjectJson(),saved);
     assert.equal(service.importProjectJson(saved),true);assert.deepEqual(midi.generateCompositionMidi(service.project()),bytes);
     assert.deepEqual(commands.duplicateSection(service.project(),1).arrangement[2].variations,section.variations);

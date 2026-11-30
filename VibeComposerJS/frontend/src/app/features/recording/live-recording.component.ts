@@ -74,6 +74,7 @@ export class LiveRecordingComponent {
   private frame = 0;
   private lastTime = 0;
   private elapsed = 0;
+  private tempoBpm = 120;
   private audio?: AudioContext;
   private tickTimer?: ReturnType<typeof setInterval>;
   private nextTick = 0;
@@ -87,8 +88,9 @@ export class LiveRecordingComponent {
     this.session.stop?.(); this.releaseAll(0); this.attachInput(); this.session.stop = this.stop;
     const positionedBeat = this.startBeat();
     this.offset = this.armed() && positionedBeat >= 0 && positionedBeat < this.loopBeats() ? positionedBeat : 0;
+    const context = this.notes() ? this.backingContext() : null;
+    this.tempoBpm = context?.tempoBpm ?? this.projects.project().tempoBpm;
     if (this.notes()) {
-      const context = this.backingContext();
       if (context) this.playback.seek(context.project, context.startBeat + this.offset);
       this.session.phraseBeat.set(this.offset);
     }
@@ -107,7 +109,9 @@ export class LiveRecordingComponent {
     const context = this.backingContext();
     if (this.notes() && context && this.preferences.preferences().recordingOtherTracks) {
       this.preparingBacking.set(true);
-      const backing = this.playback.beginRecordingBacking({ ...context, captureBeat: this.armed() ? () => { this.time(); return this.offset + this.elapsed; } : undefined }, this.loopBeats()); this.backing = backing;
+      const backing = this.playback.beginRecordingBacking({ ...context, tempoBpm: this.tempoBpm,
+        captureBeat: this.armed() ? () => { this.time(); return this.offset + this.elapsed; } : undefined }, this.loopBeats());
+      this.backing = backing;
       void backing.ready.then(() => {
         if (!this.running() || this.backing !== backing) return;
         this.elapsed = 0; this.lastTime = performance.now(); this.nextTick = this.offset; this.preparingBacking.set(false); if (!this.started) this.beginCapture();
@@ -131,7 +135,7 @@ export class LiveRecordingComponent {
   private time(): number {
     if (this.backing && this.started && !this.preparingBacking()) return this.backing.beat();
     const now = performance.now();
-    this.elapsed += (now - this.lastTime) / 60000 * this.projects.project().tempoBpm;
+    this.elapsed += (now - this.lastTime) / 60000 * this.tempoBpm;
     this.lastTime = now;
     if (this.waiting() && this.elapsed >= 0) {
       this.elapsed = -this.countInBeats() + recordingPosition(this.elapsed, this.countInBeats()); this.nextTick = recordingTickAtOrAfter(this.elapsed + this.countInBeats(), Math.max(1 / 960, this.measureBeats())) - this.countInBeats();
@@ -155,7 +159,7 @@ export class LiveRecordingComponent {
   private readonly tick = (): void => {
     if (!this.audio || this.preparingBacking()) return;
     const tickLength = Math.max(1 / 960, this.measureBeats());
-    const beat = this.time(), bpm = this.projects.project().tempoBpm, ahead = 0.12 * bpm / 60;
+    const beat = this.time(), bpm = this.tempoBpm, ahead = 0.12 * bpm / 60;
     if (beat >= 0 && this.notes() && this.backingContext() && this.preferences.preferences().recordingOtherTracks && !this.started) return;
     const tickOrigin = this.started ? 0 : -this.countInBeats();
     if (this.nextTick < beat - ahead) this.nextTick = recordingTickAtOrAfter(beat - tickOrigin, tickLength) + tickOrigin;
