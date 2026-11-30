@@ -78,10 +78,27 @@ interface SessionRecovery {
   readonly projectSettingsVersion?: number;
   readonly workspaceRevision: string | null;
   readonly pendingWorkspaceRevisions?: readonly string[];
+  readonly pastSnapshotKeys?: readonly (string | null)[];
+  readonly futureSnapshotKeys?: readonly (string | null)[];
 }
 const MAX_HISTORY = 100;
 const COMPACT_HISTORY_WINDOW_MS = 1000;
 const PROJECT_SETTINGS_VERSION = 1;
+type EncodedSnapshot = ReturnType<typeof encodeProjectStorage>;
+
+function restoreHistory(value: unknown, decode: (snapshot: unknown) => CompositionProject | undefined) {
+  const stack: CompositionProject[] = [];
+  if (!Array.isArray(value)) return { stack, damaged: value !== undefined };
+  // Both stacks store the nearest state at the end. Keep only the states
+  // reachable from the current project without crossing a corrupt entry.
+  const length = Math.min(value.length, MAX_HISTORY);
+  for (let offset = 1; offset <= length; offset++) {
+    const project = decode(value[value.length - offset]);
+    if (!project) return { stack: stack.reverse(), damaged: true };
+    stack.push(project);
+  }
+  return { stack: stack.reverse(), damaged: false };
+}
 
 @Injectable({ providedIn: 'root' })
 export class ProjectService {
@@ -93,7 +110,8 @@ export class ProjectService {
   private readonly pendingWorkspaceRevisions = new Set<string>();
   private latestWorkspaceRevision?: string;
   private latestWrite?: Promise<void>;
-  private readonly encodedSnapshots = new WeakMap<CompositionProject, ReturnType<typeof encodeProjectStorage>>();
+  private readonly encodedSnapshots = new WeakMap<CompositionProject, EncodedSnapshot>();
+  private readonly restoredSnapshots = new WeakMap<CompositionProject, EncodedSnapshot>();
   /** Captured before the initial workspace is persisted; hosted defaults must not replace restored work. */
   readonly hasSavedWorkspace: boolean;
   private readonly state = signal<CompositionProject>(this.loadProject());
@@ -111,6 +129,9 @@ export class ProjectService {
   dismissGenerationError(): void { this.generationFailure.set(null); }
   private readonly persistenceFailure = signal<string | null>(null);
   readonly persistenceError = this.persistenceFailure.asReadonly();
+  private readonly historyRecovery = signal<string | null>(null);
+  readonly historyRecoveryWarning = this.historyRecovery.asReadonly();
+  dismissHistoryRecoveryWarning(): void { this.historyRecovery.set(null); }
   private readonly automaticSeed = signal(BigInt(this.state().seed) === 0n);
   readonly seedInput = computed(() => this.automaticSeed() ? '0' : this.project().seed);
   readonly phraseHistoryActive = computed(() => this.phraseHistoryBoundary() !== null);
@@ -146,6 +167,8 @@ export class ProjectService {
 
   constructor() {
     const restored: ProjectTab[] = [];
+    const recoverySnapshots = new Map<string, CompositionProject>();
+    let shortenedHistories = 0;
     let active = '';
     try {
       const data = this.workspaceStorage.takeInitialWorkspace() as {
@@ -153,27 +176,48 @@ export class ProjectService {
       } | null;
       if (Array.isArray(data?.tabs)) {
         this.workspaceRevision = typeof data.revision === 'string' ? data.revision : null;
-        const decode = (value: unknown) => this.decodeStoredProject(value, data.projectSettingsVersion === undefined);
-        for (const tab of data.tabs) {
-          if (!tab || typeof tab !== 'object') continue;
-          const project = decode(tab.project);
-          const past = Array.isArray(tab.past) ? tab.past.slice(-MAX_HISTORY).map(decode) : [];
-          const future = Array.isArray(tab.future) ? tab.future.slice(-MAX_HISTORY).map(decode) : [];
-          if (typeof tab.id === 'string' && project && past.every(Boolean) && future.every(Boolean)
-              && !restored.some(item => item.id === tab.id)) {
-            restored.push({ id: tab.id, project, past: past as CompositionProject[], future: future as CompositionProject[],
-              automaticSeed: tab.automaticSeed === true });
+        const applyLegacySettings = data.projectSettingsVersion === undefined;
+        const decode = (value: unknown) => {
+          const key = this.workspaceStorage.snapshotKey(value);
+          const cached = key && recoverySnapshots.get(key);
+          if (cached) return cached;
+          let project: CompositionProject | undefined;
+          try { project = this.decodeStoredProject(value, applyLegacySettings); }
+          catch { return undefined; }
+          if (project && key) {
+            recoverySnapshots.set(key, project);
+            const stored = value as EncodedSnapshot;
+            if (data.projectSettingsVersion === PROJECT_SETTINGS_VERSION && stored.schemaVersion === project.schemaVersion) {
+              this.restoredSnapshots.set(project, stored);
+            }
           }
+          return project;
+        };
+        const ids = new Set<string>();
+        for (const tab of data.tabs) {
+          if (!tab || typeof tab !== 'object' || typeof tab.id !== 'string' || ids.has(tab.id)) continue;
+          const project = decode(tab.project);
+          if (!project) continue;
+          const past = restoreHistory(tab.past, decode), future = restoreHistory(tab.future, decode);
+          if (past.damaged || future.damaged) shortenedHistories++;
+          restored.push({ id: tab.id, project, past: past.stack, future: future.stack, automaticSeed: tab.automaticSeed === true });
+          ids.add(tab.id);
         }
         active = typeof data.activeId === 'string' ? data.activeId : '';
       }
     } catch { /* Keep the session project when workspace storage is unavailable. */ }
+    if (shortenedHistories) this.historyRecovery.set(shortenedHistories === 1
+      ? 'A project was restored with shorter history because some saved history could not be read.'
+      : `${shortenedHistories} projects were restored with shorter history because some saved history could not be read.`);
     this.hasSavedWorkspace = restored.length > 0 || this.restoredSession;
     const recovery = this.sessionRecovery;
     // A newer successful workspace write supersedes a session recovery copy.
     if (recovery && (!restored.length || recovery.workspaceRevision === this.workspaceRevision
       || (this.workspaceRevision !== null && recovery.pendingWorkspaceRevisions?.includes(this.workspaceRevision)))) {
-      const recovered: ProjectTab = { id: recovery.tabId, project: this.state(), past: [], future: [],
+      const lookup = (key: unknown) => typeof key === 'string' ? recoverySnapshots.get(key) : undefined;
+      const recovered: ProjectTab = { id: recovery.tabId, project: this.state(),
+        past: restoreHistory(recovery.pastSnapshotKeys, lookup).stack,
+        future: restoreHistory(recovery.futureSnapshotKeys, lookup).stack,
         automaticSeed: recovery.automaticSeed };
       const index = restored.findIndex(tab => tab.id === recovery.tabId);
       if (index < 0) restored.push(recovered);
@@ -1978,7 +2022,9 @@ export class ProjectService {
             this.sessionRecovery = { tabId: recovery.tabId, automaticSeed: recovery.automaticSeed,
               workspaceRevision: recovery.workspaceRevision,
               pendingWorkspaceRevisions: Array.isArray(recovery.pendingWorkspaceRevisions)
-                ? recovery.pendingWorkspaceRevisions.filter(revision => typeof revision === 'string') : undefined };
+                ? recovery.pendingWorkspaceRevisions.filter(revision => typeof revision === 'string') : undefined,
+              pastSnapshotKeys: Array.isArray(recovery.pastSnapshotKeys) ? recovery.pastSnapshotKeys : undefined,
+              futureSnapshotKeys: Array.isArray(recovery.futureSnapshotKeys) ? recovery.futureSnapshotKeys : undefined };
           }
           return decoded;
         }
@@ -2001,7 +2047,7 @@ export class ProjectService {
     this.persistence.schedule();
   }
 
-  private readonly encodeSnapshot = (project: CompositionProject): ReturnType<typeof encodeProjectStorage> => {
+  private readonly encodeSnapshot = (project: CompositionProject): EncodedSnapshot => {
     const cached = this.encodedSnapshots.get(project);
     if (cached) return cached;
     const encoded = encodeProjectStorage(project);
@@ -2012,28 +2058,30 @@ export class ProjectService {
   private async writeWorkspace(): Promise<void> {
     const activeId = this.activeProjectTabId();
     const revision = globalThis.crypto.randomUUID();
+    const snapshotKey = (project: CompositionProject) => this.workspaceStorage.snapshotKey(
+      this.restoredSnapshots.get(project) ?? this.encodedSnapshots.get(project)) ?? null;
     const recovery: SessionRecovery = {
       tabId: activeId, automaticSeed: this.automaticSeed(), workspaceRevision: this.workspaceRevision,
       projectSettingsVersion: PROJECT_SETTINGS_VERSION,
       pendingWorkspaceRevisions: [...this.pendingWorkspaceRevisions],
+      pastSnapshotKeys: this.past.map(snapshotKey), futureSnapshotKeys: this.future.map(snapshotKey),
     };
     this.pendingWorkspaceRevisions.add(revision);
     this.latestWorkspaceRevision = revision;
-    let activeProject: ReturnType<typeof encodeProjectStorage> | undefined;
     let sessionSaved = false;
     // The session copy must be available even if a pagehide transaction is interrupted.
     try {
-      activeProject = this.encodeSnapshot(this.state());
+      const activeProject = this.encodeSnapshot(this.state());
       globalThis.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...activeProject, workspaceRecovery: recovery }));
       sessionSaved = true;
     } catch (error) {
       console.error('Autosave failed to write the active project to sessionStorage.', error);
     }
     try {
+      const diskSnapshot = (project: CompositionProject) => this.restoredSnapshots.get(project) ?? this.encodeSnapshot(project);
       await this.workspaceStorage.write({ activeId, revision, projectSettingsVersion: PROJECT_SETTINGS_VERSION,
         tabs: this.tabs().map(tab => ({ ...tab,
-          project: tab.id === activeId && activeProject ? activeProject : this.encodeSnapshot(tab.project),
-          past: tab.past.map(this.encodeSnapshot), future: tab.future.map(this.encodeSnapshot) })) });
+          project: diskSnapshot(tab.project), past: tab.past.map(diskSnapshot), future: tab.future.map(diskSnapshot) })) });
       this.workspaceRevision = revision;
       if (revision === this.latestWorkspaceRevision) this.persistenceFailure.set(null);
     } catch (error) {

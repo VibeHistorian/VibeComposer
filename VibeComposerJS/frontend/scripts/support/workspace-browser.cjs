@@ -1,10 +1,10 @@
 // These functions run in the production browser, through a script or CDP.
 function storageRequest(mode, perform, storeName = 'workspaces') {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('vibecomposer', 2);
+    const open = indexedDB.open('vibecomposer', 3);
     open.onupgradeneeded = event => {
       if (event.oldVersion < 1) open.result.createObjectStore('workspaces');
-      open.result.createObjectStore('settings');
+      if (event.oldVersion < 2) open.result.createObjectStore('settings');
     };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -17,7 +17,28 @@ function storageRequest(mode, perform, storeName = 'workspaces') {
   });
 }
 
-const readWorkspace = `() => (${storageRequest})('readonly', store => store.get('current'))`;
+function loadWorkspace(store) {
+  const current = store.get('current');
+  const snapshots = new Map();
+  current.onsuccess = () => {
+    if (current.result?.snapshotVersion !== 1) return;
+    const ids = new Set(current.result.tabs.flatMap(tab => [tab.project, ...tab.past, ...tab.future]));
+    for (const id of ids) {
+      const request = store.get(id);
+      request.onsuccess = () => snapshots.set(id, request.result);
+    }
+  };
+  return { get result() {
+    const workspace = current.result;
+    return workspace?.snapshotVersion !== 1 ? workspace : { ...workspace, tabs: workspace.tabs.map(tab => ({
+      ...tab, project: snapshots.get(tab.project), past: tab.past.map(id => snapshots.get(id)), future: tab.future.map(id => snapshots.get(id)),
+    })) };
+  } };
+}
+
+const readWorkspace = `() => (${storageRequest})('readonly', ${loadWorkspace})`;
+const readWorkspaceManifest = `() => (${storageRequest})('readonly', store => store.get('current'))`;
+const workspaceStore = `(mode, perform) => (${storageRequest})(mode, perform)`;
 const clearWorkspace = `() => {
   dispatchEvent(new Event('pagehide'));
   return (${storageRequest})('readwrite', store => store.delete('current'));
@@ -76,5 +97,5 @@ function observeSettings() {
   return key => values.get(key) ?? null;
 }
 
-module.exports = { readWorkspace, clearWorkspace, readSessionProject, readSetting, writeSetting, arrangementPoint: arrangementPoint.toString(),
+module.exports = { readWorkspace, readWorkspaceManifest, workspaceStore, clearWorkspace, readSessionProject, readSetting, writeSetting, arrangementPoint: arrangementPoint.toString(),
   observeSettings: `const storedSetting = (${observeSettings})();` };

@@ -1,4 +1,4 @@
-@if (projects.generationError() || projects.persistenceError()) {
+@if (projects.generationError() || projects.persistenceError() || projects.historyRecoveryWarning()) {
   <div class="workspace-alerts">
     @if (projects.generationError(); as error) {
       <div class="workspace-alert" role="alert">
@@ -8,6 +8,12 @@
     }
     @if (projects.persistenceError(); as error) {
       <div class="workspace-alert" role="alert">{{ error }}</div>
+    }
+    @if (projects.historyRecoveryWarning(); as warning) {
+      <div class="workspace-alert" role="alert">
+        <span>{{ warning }}</span>
+        <button type="button" (click)="projects.dismissHistoryRecoveryWarning()" aria-label="Dismiss history recovery warning">Dismiss</button>
+      </div>
     }
   </div>
 }

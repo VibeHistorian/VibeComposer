@@ -9,11 +9,13 @@ export class BrowserDatabase {
   async initialize(): Promise<void> {
     try {
       this.connection = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = globalThis.indexedDB.open('vibecomposer', 2);
+        // Version 3 keeps the same stores and prevents older writers from
+        // treating the workspace manifest as a full-project record.
+        const request = globalThis.indexedDB.open('vibecomposer', 3);
         let blocked = false;
         request.onupgradeneeded = event => {
           if (event.oldVersion < 1) request.result.createObjectStore('workspaces');
-          request.result.createObjectStore('settings');
+          if (event.oldVersion < 2) request.result.createObjectStore('settings');
         };
         request.onsuccess = () => {
           const database = request.result;
@@ -45,7 +47,7 @@ export class BrowserDatabase {
   /** The read and resulting write are serialized with other windows' writes to this store. */
   update<T extends object>(store: BrowserStore, key: string, change: (value: unknown) => T): Promise<T> {
     return new Promise((resolve, reject) => {
-      const transaction = this.start(store, 'readwrite');
+      const transaction = this.openTransaction(store, 'readwrite');
       const records = transaction.objectStore(store);
       const request = records.get(key);
       let next: T;
@@ -64,7 +66,7 @@ export class BrowserDatabase {
     });
   }
 
-  private start(store: BrowserStore, mode: IDBTransactionMode): IDBTransaction {
+  openTransaction(store: BrowserStore, mode: IDBTransactionMode): IDBTransaction {
     if (!this.connection) throw new Error('The VibeComposer database is unavailable.');
     return this.connection.transaction(store, mode);
   }
@@ -72,7 +74,7 @@ export class BrowserDatabase {
   private transaction(store: BrowserStore, mode: IDBTransactionMode,
     perform: (records: IDBObjectStore) => IDBRequest): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      const transaction = this.start(store, mode);
+      const transaction = this.openTransaction(store, mode);
       const request = perform(transaction.objectStore(store));
       transaction.oncomplete = () => resolve(request.result);
       transaction.onabort = () => reject(transaction.error);

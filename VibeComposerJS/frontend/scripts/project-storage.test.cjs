@@ -131,6 +131,45 @@ test('pending saves retain both tabs, undo/redo, inactive edits and the latest a
   service.ngOnDestroy(); restored.ngOnDestroy();
 });
 
+test('a valid inactive project retains the contiguous undo and redo history nearest to it', async () => {
+  const { service, load, stored, workspaceStorage } = fixture();
+  const inactiveId = service.activeProjectTabId();
+  for (const name of ['Old past', 'Invalid past', 'Nearest past', 'Current', 'Nearest future', 'Invalid future', 'Old future']) {
+    service.updateSettings({ name });
+  }
+  service.undo(); service.undo(); service.undo();
+  service.newEmptyProjectTab();
+  const activeId = service.activeProjectTabId();
+  await service.flushPersistence();
+  const inactive = workspaceStorage.saved.tabs.find(tab => tab.id === inactiveId);
+  inactive.past.find(project => project.name === 'Invalid past').tempoBpm = 29;
+  inactive.future.find(project => project.name === 'Invalid future').tempoBpm = 29;
+  stored.delete('vibecomposer.project.v12');
+
+  const { ProjectService } = load('core/project/project.service.ts');
+  const restored = new ProjectService();
+  assert.equal(restored.activeProjectTabId(), activeId);
+  assert.equal(restored.projectForTab(inactiveId).name, 'Current');
+  assert.match(restored.historyRecoveryWarning(), /restored with shorter history/);
+  restored.dismissHistoryRecoveryWarning();
+  assert.equal(restored.historyRecoveryWarning(), null);
+  restored.switchProjectTab(inactiveId);
+  restored.undo();
+  assert.equal(restored.project().name, 'Nearest past');
+  assert.equal(restored.canUndo(), false);
+  restored.redo(); restored.redo();
+  assert.equal(restored.project().name, 'Nearest future');
+  assert.equal(restored.canRedo(), false);
+  restored.undo();
+  await restored.flushPersistence();
+
+  const reloaded = new ProjectService();
+  assert.equal(reloaded.project().name, 'Current');
+  assert.equal(reloaded.historyRecoveryWarning(), null);
+  assert.equal(reloaded.canUndo(), true);
+  assert.equal(reloaded.canRedo(), true);
+});
+
 test('visibility, pagehide and destruction flush the latest workspace and release callbacks', () => {
   const { service, stored, advancePersistence, persistencePage, persistenceDocument, persistenceTimers } = fixture();
   service.flushPersistence();

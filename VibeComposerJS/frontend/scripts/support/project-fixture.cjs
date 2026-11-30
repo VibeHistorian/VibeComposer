@@ -90,6 +90,7 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
   const workspaceStorage = {
     saved: undefined,
     takeInitialWorkspace() { return structuredClone(this.saved); },
+    snapshotKey() { return undefined; },
     async write(workspace) { this.saved = structuredClone(workspace); },
   };
   // Persistence uses a fixture-owned clock and lifecycle, never timers that can
