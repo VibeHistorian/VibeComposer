@@ -33,12 +33,12 @@ export class AudioExportService {
           this.status.set(`Rendering audio: ${total}%${label}...`);
         };
         onProgress(0);
-        const buffer = await renderPreparedAudio(prepared, tracks, {
+        const { buffer, frameCount } = await renderPreparedAudio(prepared, tracks, {
           kind, bank, onProgress,
           calibrationProgress: message => this.status.set(message),
           onWarning: warning => warnings.push(stem ? `${stem}: ${warning}` : warning),
         });
-        return this.encode(buffer);
+        return this.encode(buffer, frameCount);
       };
       if (mode === 'mix') return { blob: await render(prepared.tracks), warnings };
 
@@ -65,7 +65,7 @@ export class AudioExportService {
     }
   }
 
-  private encode(buffer: AudioBuffer): Promise<Blob> {
+  private encode(buffer: AudioBuffer, frameCount: number): Promise<Blob> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./opus-encoder.worker', import.meta.url), { type: 'module' });
       const finish = () => worker.terminate();
@@ -78,7 +78,7 @@ export class AudioExportService {
       worker.onmessageerror = () => { finish(); reject(new Error('The audio encoder returned an invalid result.')); };
       try {
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
-        worker.postMessage({ channels, sampleRate: buffer.sampleRate }, channels.map(channel => channel.buffer));
+        worker.postMessage({ channels, sampleRate: buffer.sampleRate, frameCount }, channels.map(channel => channel.buffer));
       } catch (error) { finish(); reject(error); }
     });
   }

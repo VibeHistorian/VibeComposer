@@ -1392,6 +1392,23 @@ test('appended duplicates selectively copy track-owned events in one transaction
   }
 });
 
+test('duplicating a 48-unit track name preserves the suffix and whole Unicode characters', () => {
+  const { service, load } = fixture();
+  const { MAX_TRACK_NAME_LENGTH } = load('core/project/project-limits.ts');
+  const id = service.project().tracks[0].id;
+  const prefix = 'a'.repeat(MAX_TRACK_NAME_LENGTH - ' copy'.length - 1);
+  const name = prefix + '🎵abcd';
+  assert.equal(name.length, MAX_TRACK_NAME_LENGTH);
+  service.updateTrack(id, { name });
+  const before = service.exportProjectJson();
+  const copyId = service.duplicateTrack(id);
+  assert.ok(copyId);
+  assert.equal(service.project().tracks.find(track => track.id === copyId).name, prefix + ' copy');
+  assert.equal(service.project().tracks.find(track => track.id === id).name, name);
+  service.undo();
+  assert.equal(service.exportProjectJson(), before);
+});
+
 test('preview loop selection preserves inspector scopes and tolerates removed sections', () => {
   const { service, workspace } = multiSectionFixture();
   const ui = workspace.workspaceUi;

@@ -23,7 +23,7 @@ import { validTrackVoicing, type TrackVoicing } from '../music/track-voicing';
 import { decodeProject, isProject, validateMelodyGrids } from './project-codec';
 import { formatProjectJson } from './project-json';
 import { encodeProjectStorage } from './project-storage';
-import { MAX_LOCAL_PHRASE_END_BEAT } from './project-limits';
+import { MAX_LOCAL_PHRASE_END_BEAT, MAX_TRACK_NAME_LENGTH } from './project-limits';
 import { ProjectPersistence } from './project-persistence';
 import { WorkspaceStorage } from './workspace-storage';
 import { copyDefaultProject, DEFAULT_DRUM_SETTINGS, DEFAULT_PROJECT, DEFAULT_TRACKS } from './project-defaults';
@@ -93,6 +93,7 @@ export class ProjectService {
   private readonly pendingWorkspaceRevisions = new Set<string>();
   private latestWorkspaceRevision?: string;
   private latestWrite?: Promise<void>;
+  private readonly encodedSnapshots = new WeakMap<CompositionProject, ReturnType<typeof encodeProjectStorage>>();
   /** Captured before the initial workspace is persisted; hosted defaults must not replace restored work. */
   readonly hasSavedWorkspace: boolean;
   private readonly state = signal<CompositionProject>(this.loadProject());
@@ -1380,7 +1381,9 @@ export class ProjectService {
     const source = current.tracks[sourceIndex];
     const id = this.nextTrackId(current.tracks, source.role);
     const channel = assignTrackMidiChannel(source.role, current.tracks);
-    const duplicate = { ...source, id, name: `${source.name} copy`, midiChannel: channel,
+    const suffix = ' copy';
+    const baseName = source.name.slice(0, MAX_TRACK_NAME_LENGTH - suffix.length).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
+    const duplicate = { ...source, id, name: (baseName + suffix).trimStart(), midiChannel: channel,
       mix: { ...source.mix, muted: false, solo: false },
       generatorSettings: copyPartSettings(source.generatorSettings),
       ...(source.role === 'drums' && options && !options.manualNotes ? { drumSlotPitch: undefined } : {}),
@@ -1407,7 +1410,8 @@ export class ProjectService {
   updateTrack(trackId: string, patch: TrackVoicing & { name?: string; midiChannel?: number; mix?: Partial<MixChannelSettings> }): void {
     const current = this.state();
     const index = current.tracks.findIndex((track) => track.id === trackId);
-    if (index < 0 || !validTrackVoicing(patch) || (patch.name !== undefined && (!patch.name.trim() || patch.name.length > 48))
+    if (index < 0 || !validTrackVoicing(patch)
+        || (patch.name !== undefined && (!patch.name.trim() || patch.name.length > MAX_TRACK_NAME_LENGTH))
         || (patch.midiChannel !== undefined && (!Number.isInteger(patch.midiChannel) || patch.midiChannel < 1 || patch.midiChannel > 16))
         || (patch.mix?.program !== undefined && (!Number.isInteger(patch.mix.program) || patch.mix.program < 0 || patch.mix.program > 127))
         || (patch.mix?.volumePercent !== undefined && !validVolumePercent(patch.mix.volumePercent))
@@ -1997,6 +2001,14 @@ export class ProjectService {
     this.persistence.schedule();
   }
 
+  private readonly encodeSnapshot = (project: CompositionProject): ReturnType<typeof encodeProjectStorage> => {
+    const cached = this.encodedSnapshots.get(project);
+    if (cached) return cached;
+    const encoded = encodeProjectStorage(project);
+    this.encodedSnapshots.set(project, encoded);
+    return encoded;
+  };
+
   private async writeWorkspace(): Promise<void> {
     const activeId = this.activeProjectTabId();
     const revision = globalThis.crypto.randomUUID();
@@ -2011,7 +2023,7 @@ export class ProjectService {
     let sessionSaved = false;
     // The session copy must be available even if a pagehide transaction is interrupted.
     try {
-      activeProject = encodeProjectStorage(this.state());
+      activeProject = this.encodeSnapshot(this.state());
       globalThis.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...activeProject, workspaceRecovery: recovery }));
       sessionSaved = true;
     } catch (error) {
@@ -2020,8 +2032,8 @@ export class ProjectService {
     try {
       await this.workspaceStorage.write({ activeId, revision, projectSettingsVersion: PROJECT_SETTINGS_VERSION,
         tabs: this.tabs().map(tab => ({ ...tab,
-          project: tab.id === activeId && activeProject ? activeProject : encodeProjectStorage(tab.project),
-          past: tab.past.map(encodeProjectStorage), future: tab.future.map(encodeProjectStorage) })) });
+          project: tab.id === activeId && activeProject ? activeProject : this.encodeSnapshot(tab.project),
+          past: tab.past.map(this.encodeSnapshot), future: tab.future.map(this.encodeSnapshot) })) });
       this.workspaceRevision = revision;
       if (revision === this.latestWorkspaceRevision) this.persistenceFailure.set(null);
     } catch (error) {

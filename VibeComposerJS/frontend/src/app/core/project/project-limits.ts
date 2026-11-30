@@ -1,4 +1,5 @@
 export const MAX_PROJECT_TRACKS = 64;
+export const MAX_TRACK_NAME_LENGTH = 48;
 export const MAX_ARRANGEMENT_SECTIONS = 32;
 export const MAX_ARRANGEMENT_MEASURES = 128;
 export const MAX_SECTION_MEASURES = 32;

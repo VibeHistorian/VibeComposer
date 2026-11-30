@@ -9,7 +9,7 @@ import { decodeMelody, decodeBass, decodeChords, decodeArpeggio, decodeDrums } f
 import { decodePhraseGlideEdits } from './project-glide-decoder';
 import { validTrackVoicing } from '../music/track-voicing';
 import { decodeTrackInstrumentTone } from '../audio/instrument-tone';
-import { MAX_LOCAL_PHRASE_END_BEAT, MAX_PHRASE_NOTES, MAX_PROJECT_TRACKS } from './project-limits';
+import { MAX_LOCAL_PHRASE_END_BEAT, MAX_PHRASE_NOTES, MAX_PROJECT_TRACKS, MAX_TRACK_NAME_LENGTH } from './project-limits';
 
 export function decodeTracks(value: unknown): CompositionTrack[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_PROJECT_TRACKS) return undefined;
@@ -19,7 +19,7 @@ export function decodeTracks(value: unknown): CompositionTrack[] | undefined {
     if (!raw || typeof raw !== 'object') return undefined;
     const track = raw as Partial<CompositionTrack> & { generatorSettings?: unknown; mix?: unknown; editedPhrase?: unknown };
     if (typeof track.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(track.id) || ids.has(track.id)
-        || typeof track.name !== 'string' || !track.name.trim() || track.name.length > 48
+        || typeof track.name !== 'string' || !track.name.trim() || track.name.length > MAX_TRACK_NAME_LENGTH
         || !Number.isInteger(track.midiChannel) || (track.midiChannel ?? 0) < 1 || (track.midiChannel ?? 17) > 16) return undefined;
     const mix = decodeTrackMix(track.mix);
     if (track.orderOffset !== undefined && (!Number.isInteger(track.orderOffset)

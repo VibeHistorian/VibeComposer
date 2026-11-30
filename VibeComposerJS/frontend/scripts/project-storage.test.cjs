@@ -73,6 +73,32 @@ test('sustained project changes save at the deadline and resume coalescing after
   service.ngOnDestroy();
 });
 
+test('autosave encodes only a new snapshot and restores cached undo and redo states', async () => {
+  const { service, load, workspaceStorage } = fixture();
+  const storage = load('core/project/project-storage.ts');
+  const encode = storage.encodeProjectStorage;
+  service.updateSettings({ name: 'First edit' });
+  await service.flushPersistence();
+  service.updateSettings({ name: 'Second edit' });
+  const encoded = [];
+  storage.encodeProjectStorage = project => {
+    encoded.push(project.name);
+    return encode(project);
+  };
+  await service.flushPersistence();
+  service.undo();
+  await service.flushPersistence();
+  assert.deepEqual(encoded, ['Second edit']);
+  const [tab] = workspaceStorage.saved.tabs;
+  assert.equal(tab.project.name, 'First edit');
+  assert.deepEqual(tab.future.map(project => project.name), ['Second edit']);
+  const restored = new (load('core/project/project.service.ts').ProjectService)();
+  restored.redo();
+  assert.equal(restored.project().name, 'Second edit');
+  restored.ngOnDestroy();
+  service.ngOnDestroy();
+});
+
 test('pending saves retain both tabs, undo/redo, inactive edits and the latest active identity', () => {
   const { service, load, stored, workspaceStorage, advancePersistence } = fixture();
   service.flushPersistence();

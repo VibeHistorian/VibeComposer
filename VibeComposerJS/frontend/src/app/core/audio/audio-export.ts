@@ -38,6 +38,11 @@ interface AudioRenderOptions {
   readonly onWarning?: (message: string) => void;
 }
 
+interface RenderedAudio {
+  readonly buffer: AudioBuffer;
+  readonly frameCount: number;
+}
+
 /** Resolve audibility and timing against the full project before splitting tracks into stems. */
 export function prepareProjectAudio(project: CompositionProject, region?: AudioExportRegion) {
   if (!globalThis.OfflineAudioContext) throw new Error('This browser does not support offline audio export.');
@@ -68,12 +73,19 @@ export function prepareProjectAudio(project: CompositionProject, region?: AudioE
 export async function renderProjectAudio(project: CompositionProject, onProgress?: (percent: number) => void, kind: InstrumentEngineKind = 'synth', bank?: Sf2Bank, region?: AudioExportRegion,
   normalize?: boolean, calibrationProgress?: (message: string) => void, onWarning?: (message: string) => void): Promise<AudioBuffer> {
   const prepared = prepareProjectAudio(project, region);
-  return renderPreparedAudio(prepared, prepared.tracks, { kind, bank, normalize, onProgress, calibrationProgress, onWarning });
+  const { buffer, frameCount } = await renderPreparedAudio(prepared, prepared.tracks,
+    { kind, bank, normalize, onProgress, calibrationProgress, onWarning });
+  if (frameCount === buffer.length) return buffer;
+  const trimmed = new AudioBuffer({ numberOfChannels: buffer.numberOfChannels, length: frameCount, sampleRate: buffer.sampleRate });
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    trimmed.copyToChannel(buffer.getChannelData(channel).subarray(0, frameCount), channel);
+  }
+  return trimmed;
 }
 
 export async function renderPreparedAudio({ project, region, timeline, glides }: ReturnType<typeof prepareProjectAudio>,
   tracks: readonly AudioExportTrack[], { kind = 'synth', bank, normalize = resolveProjectBehavior(project).normalizeInstrumentLoudness,
-    onProgress, calibrationProgress, onWarning }: AudioRenderOptions): Promise<AudioBuffer> {
+    onProgress, calibrationProgress, onWarning }: AudioRenderOptions): Promise<RenderedAudio> {
   const { startBeat, endBeat } = region ?? timeline.soundingBounds;
   const offsetSeconds = -timeline.beatToSeconds(startBeat);
   const songSeconds = timeline.beatToSeconds(endBeat) + offsetSeconds;
@@ -174,19 +186,16 @@ export async function renderPreparedAudio({ project, region, timeline, glides }:
     // Browsers without suspend/resume pre-schedule the full arrangement.
     await scheduleBefore(checkpoints[0]?.frame ?? length);
     const advancing = advance(0);
-    const [rendered] = await Promise.all([context.startRendering(), advancing]);
-    const trimmed = context.createBuffer(2, Math.min(length, Math.ceil((lastStop + END_PADDING_SECONDS) * SAMPLE_RATE)), SAMPLE_RATE);
-    for (let channel = 0; channel < 2; channel++) {
-      trimmed.copyToChannel(rendered.getChannelData(channel).subarray(0, trimmed.length), channel);
-    }
+    const [buffer] = await Promise.all([context.startRendering(), advancing]);
+    const frameCount = Math.min(length, Math.ceil((lastStop + END_PADDING_SECONDS) * SAMPLE_RATE));
     if (lateNotes) {
       onWarning?.(`Timing may differ from playback. ${lateNotes} ${lateNotes === 1 ? 'note was' : 'notes were'} scheduled late (up to ${Math.ceil(maxLateness * 1000)} ms).`);
     }
-    if (!region && lastStop > rendered.duration + 1 / SAMPLE_RATE) {
+    if (!region && lastStop > buffer.duration + 1 / SAMPLE_RATE) {
       onWarning?.('A release tail extended past the end of the render and may be clipped.');
     }
     onProgress?.(100);
-    return trimmed;
+    return { buffer, frameCount };
   } finally {
     synth.dispose();
     disposeChannelGlideAudio(channels);
