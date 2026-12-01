@@ -1432,6 +1432,29 @@ test('transport forwards changed shared-channel mix rows without configuring idl
   } finally { playback.stop(); }
 });
 
+test('MIDI scheduling follows solo and removed tracks in the latest mix', async () => {
+  const { playback, project, midi } = fixture();
+  const [bass] = project.tracks;
+  const sibling = { ...bass, id: 'sibling', notes: [] };
+  project.tracks.push(sibling);
+  midi.selectedOutput.set({ id: 'external' });
+  const scheduled = [];
+  midi.schedule = track => scheduled.push([track.id, track.mix.program]);
+  await playback.start(project);
+  try {
+    playback.toggleLive();
+    const note = { ...bass.notes[0], trackId: bass.id, role: bass.role };
+    playback.updateMix({ ...project, tracks: [bass, { ...sibling, mix: { ...sibling.mix, solo: true } }] });
+    playback.scheduleNote(note, 0);
+    playback.updateMix({ ...project, tracks: [sibling] });
+    playback.scheduleNote(note, 0);
+    const updated = { ...bass, mix: { ...bass.mix, program: 73 } };
+    playback.updateMix({ ...project, tracks: [updated, sibling] });
+    playback.scheduleNote(note, 0);
+    assert.deepEqual(scheduled, [[bass.id, 32], [bass.id, 73]]);
+  } finally { playback.stop(); }
+});
+
 test('MIDI audition skips silent notes before selecting one note per pitch', async () => {
   const { playback, project, midi } = fixture();
   const [track] = project.tracks;

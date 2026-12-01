@@ -20,7 +20,8 @@ export interface Sf2Preset { name: string; bank: number; program: number; region
 /** SF2 Hydra resolver. Presets select instruments, which select samples; neither
  * instrument order nor sample names carry MIDI program identity. No Angular/DOM. */
 export class Sf2Bank {
-  readonly presets: Sf2Preset[] = [];
+  readonly presets: readonly Sf2Preset[];
+  private readonly presetsByBank = new Map<number, Map<number, Sf2Preset>>();
   private readonly view: DataView;
   private readonly chunks = new Map<string, Chunk>();
   constructor(data: ArrayBuffer) {
@@ -45,6 +46,7 @@ export class Sf2Bank {
     }
     this.chunk('smpl');
     const count = this.chunk('phdr').size / 38 - 1;
+    const presets: Sf2Preset[] = [];
     for (let i = 0; i < count; i++) {
       const p = this.chunk('phdr').offset + i * 38;
       const preset: Sf2Preset = { name: this.name(p), program: this.u16(p + 20), bank: this.u16(p + 22), regions: [] };
@@ -56,11 +58,18 @@ export class Sf2Bank {
           if (region) preset.regions.push(region);
         }
       }
-      this.presets.push(preset);
+      presets.push(preset);
+      let bank = this.presetsByBank.get(preset.bank);
+      if (!bank) {
+        bank = new Map();
+        this.presetsByBank.set(preset.bank, bank);
+      }
+      if (!bank.has(preset.program)) bank.set(preset.program, preset);
     }
+    this.presets = presets;
   }
   resolve(bank: number, program: number): Sf2Preset {
-    const preset = this.presets.find(p => p.bank === bank && p.program === program);
+    const preset = this.presetsByBank.get(bank)?.get(program);
     if (!preset) throw new Error(`SoundFont has no preset ${bank}:${program}.`);
     return preset;
   }

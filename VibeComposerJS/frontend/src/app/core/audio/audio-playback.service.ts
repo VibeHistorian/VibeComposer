@@ -101,6 +101,7 @@ export class AudioPlaybackService {
   private cycle = 0;
   private scheduleSignature = '';
   private readonly buses = new Map<string, PartBus>();
+  private readonly audibleMidiTracks = new Map<string, CompositionTrack>();
   private readonly programs = new Map<string, number>();
   private channelGlides: ReadonlyMap<number, PhraseGlides> = new Map();
   private glideAudio: ReadonlyMap<number, ChannelGlideAudio> = new Map();
@@ -544,10 +545,12 @@ export class AudioPlaybackService {
     const previousTracks = external ? new Map(previous?.tracks.map(track => [track.id, track])) : undefined;
     const previousSolo = previousTracks !== undefined && previous?.tracks.some(track => track.mix.solo) === true;
     const midiChanges: { track: CompositionTrack; audible: boolean }[] = [];
+    this.audibleMidiTracks.clear();
     for (const track of project.tracks) {
       const settings = track.mix;
       this.programs.set(track.id, settings.program);
       const audible = mixEnabled(settings, anySolo);
+      if (audible) this.audibleMidiTracks.set(track.id, track);
       if (previousTracks) {
         const before = previousTracks.get(track.id);
         const pan = track.role === 'drums' ? this.midiDrumPan : settings.panPercent;
@@ -644,6 +647,7 @@ export class AudioPlaybackService {
       disconnect();
     }
     this.buses.clear();
+    this.audibleMidiTracks.clear();
     this.programs.clear();
     if (!this.master) {
       this.master = context.createGain();
@@ -663,6 +667,7 @@ export class AudioPlaybackService {
       const settings = track.mix;
       this.programs.set(track.id, settings.program);
       const audible = mixEnabled(settings, anySolo);
+      if (audible) this.audibleMidiTracks.set(track.id, track);
       const gain = context.createGain();
       gain.gain.value = audible ? this.trackVolume(track) / 100 : 0;
       const pan = context.createStereoPanner();
@@ -879,11 +884,11 @@ export class AudioPlaybackService {
     const duration = Math.max(note.pitchChanges ? 0 : 0.035, this.absoluteSeconds(absoluteBeat + note.durationBeats) - this.absoluteSeconds(absoluteBeat));
     if (external) {
       const project = this.mixProject;
-      const track = project?.tracks.find(track => track.id === note.trackId);
-      if (track && mixEnabled(track.mix, project!.tracks.some(track => track.mix.solo))) {
+      const track = this.audibleMidiTracks.get(note.trackId);
+      if (track && project) {
         this.midi.schedule(this.midiTrack(track), note.midi, note.velocity,
           performance.now() + (startTime - context.currentTime) * 1000, duration,
-          track.role === 'drums' ? this.drumSlotsFor(project!) : undefined);
+          track.role === 'drums' ? this.drumSlotsFor(project) : undefined);
         this.scheduledNotes.push({ trackId: note.trackId, noteId: note.id, startTime, endTime: startTime + duration });
       }
       return;

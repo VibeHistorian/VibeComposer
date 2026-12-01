@@ -33,7 +33,7 @@ test('malformed SF2 banks are rejected before reading outside their tables', () 
 
 // A deliberately tiny bank distinguishes preset zones from instrument zones,
 // and sample-header pitch from a global overridingRootKey generator.
-function syntheticBank() {
+function syntheticBank(duplicatePreset = false) {
   const chunk = (name, data) => {
     const header = Buffer.alloc(8); header.write(name); header.writeUInt32LE(data.length, 4);
     return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
@@ -42,7 +42,15 @@ function syntheticBank() {
     const b = Buffer.alloc(4); b.writeUInt16LE(op); b.writeUInt16LE(value & 65535, 2); return b;
   }));
   const bags = values => Buffer.concat(values.map(value => { const b = Buffer.alloc(4); b.writeUInt16LE(value); return b; }));
-  const phdr = Buffer.alloc(76); phdr.write('Synthetic'); phdr.writeUInt16LE(7, 20); phdr.writeUInt16LE(2, 24 + 38);
+  const phdr = Buffer.alloc(duplicatePreset ? 114 : 76);
+  phdr.write('Synthetic');
+  phdr.writeUInt16LE(7, 20);
+  phdr.writeUInt16LE(2, 24 + 38);
+  if (duplicatePreset) {
+    phdr.write('Duplicate', 38);
+    phdr.writeUInt16LE(7, 20 + 38);
+    phdr.writeUInt16LE(2, 24 + 76);
+  }
   const inst = Buffer.alloc(44); inst.write('Not a GM name'); inst.writeUInt16LE(2, 20 + 22);
   const shdr = Buffer.alloc(92); shdr.write('duplicate names safe'); shdr.writeUInt32LE(128, 24);
   shdr.writeUInt32LE(16, 28); shdr.writeUInt32LE(96, 32); shdr.writeUInt32LE(8000, 36);
@@ -59,6 +67,12 @@ function syntheticBank() {
   const riff = chunk('RIFF', body);
   return riff.buffer.slice(riff.byteOffset, riff.byteOffset + riff.byteLength);
 }
+test('preset lookup preserves the first file entry when bank and program repeat', () => {
+  const bank = new Sf2Bank(syntheticBank(true));
+  assert.deepEqual(bank.presets.map(preset => preset.name), ['Synthetic', 'Duplicate']);
+  assert.equal(bank.resolve(0, 7), bank.presets[0]);
+});
+
 test('preset and instrument globals resolve with local overrides, additive offsets and range intersection', () => {
   const bank = new Sf2Bank(syntheticBank());
   const preset = bank.resolve(0, 7);
