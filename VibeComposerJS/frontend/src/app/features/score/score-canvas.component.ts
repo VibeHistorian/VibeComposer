@@ -78,6 +78,7 @@ export interface ScoreViewport {
 }
 
 type NoteHitArea = HitArea<ScoreCanvasNote> & { readonly glideBrightness?: number; readonly pitchShifted?: boolean };
+type ScoreDraw = 'guides' | 'overlay' | 'static';
 
 interface NoteGlideSamples {
   readonly curves: PhraseGlides;
@@ -275,8 +276,20 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private staticSprite?: Sprite;
   private staticTextureLimit = 0;
   private dynamicGraphics?: PixiGraphics;
+  private guides?: { hover: Sprite; left: Sprite; right: Sprite };
+  private pendingDraw: ScoreDraw | null = null;
   private colorClass?: typeof PixiColor;
   private readonly preferences = inject(UiPreferencesService);
+  private readonly overlayColors = computed(() => {
+    this.preferences.appearance();
+    const Color = this.colorClass!;
+    const style = getComputedStyle(document.documentElement);
+    const parse = (token: string) => new Color(style.getPropertyValue(token).trim() || '#3ee3fa');
+    const accent = parse('--accent-primary');
+    const flash = adjustColor(accent.toHex(), { brightness: 0, hueShift: 50, saturation: 0 });
+    const glowColors = new Map(ARRANGED_PARTS.map(role => [role, parse(COLORS[role].note).toNumber()]));
+    return { accent: accent.toNumber(), alpha: accent.alpha, flash: new Color(flash).toNumber(), glowColors };
+  });
   private readonly modifiers = inject(ModifierKeysService);
   private stopModifiers?: () => void;
   private readonly midi = inject(MidiOutputService);
@@ -336,7 +349,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.playhead = this.playheadPercent();
     this.playheadFlashing();
     this.selectedNoteIds();
-    this.drawDynamic();
+    this.placementDuration();
+    this.requestDraw();
   });
 
   private app?: PixiApplication;
@@ -436,7 +450,14 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         this.staticSprite.visible = false;
         app.stage.addChild(this.staticSprite);
       }
-      app.stage.addChild(this.dynamicGraphics);
+      const makeGuide = () => {
+        const guide = new pixi.Sprite(pixi.Texture.WHITE);
+        guide.width = 1;
+        guide.visible = false;
+        return guide;
+      };
+      this.guides = { hover: makeGuide(), left: makeGuide(), right: makeGuide() };
+      app.stage.addChild(this.guides.hover, this.guides.left, this.guides.right, this.dynamicGraphics);
       const canvas = app.canvas;
       // Pixi creates this element outside Angular's scoped template styles.
       // Absolute positioning prevents its backing size from growing the grid.
@@ -477,7 +498,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private readonly onContextRestored = (): void => this.drawDynamic(true);
+  private readonly onContextRestored = (): void => this.requestDraw('static');
 
   readonly onCanvasWheel = (event: WheelEvent): void => {
     this.noteTooltip.set(null); this.timeTooltip.set(null);
@@ -589,7 +610,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const area = this.hitAreaAt(event);
     this.focusedNoteIndex = area ? this.hitAreas.indexOf(area) : -1;
     this.describeCanvas(area?.note);
-    this.drawDynamic();
+    this.requestDraw();
     if (area) {
       if (this.preferences.matchesShortcut('editScoreNote', event)) this.noteSelected.emit(area.note);
       else if (this.preferences.matchesShortcut('selectScoreNoteTrack', event)) this.noteTrackSelected.emit(area.note);
@@ -693,7 +714,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     canvas.style.cursor = this.drag?.timeScale ? 'ew-resize'
       : this.hoveredNote ? (this.hoveredNote.zone === 'move' ? 'grab' : this.hoveredNote.zone === 'velocity' ? 'ns-resize' : 'ew-resize')
       : area ? 'pointer' : 'default';
-    this.drawDynamic();
+    this.requestDraw(this.editable() ? 'overlay' : 'guides');
     const hidden = this.box || this.shape || event.pointerType === 'touch' || (y >= this.scoreHeight && this.drag?.mode !== 'velocity');
     if (hidden) this.timeTooltip.set(null);
     else if (this.drag) {
@@ -745,14 +766,14 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.placementPreview = null;
     this.hoverX = null;
     this.hoveredNote = null;
-    this.drawDynamic();
+    this.requestDraw(this.editable() ? 'overlay' : 'guides');
   };
 
   private readonly onCanvasFocus = (): void => {
     if (this.focusedNoteIndex < 0 && this.hitAreas.length > 0) {
       this.focusedNoteIndex = 0;
       this.describeCanvas(this.hitAreas[0].note);
-      this.drawDynamic();
+      this.requestDraw();
     }
   };
 
@@ -776,7 +797,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     }
     const note = this.hitAreas[this.focusedNoteIndex].note;
     this.describeCanvas(note);
-    this.drawDynamic();
+    this.requestDraw();
   };
 
   private describeCanvas(note?: ScoreCanvasNote): void {
@@ -862,7 +883,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         this.shape = null;
         this.seekDrag = null;
         this.pinch = this.pinchPosition();
-        this.drawDynamic();
+        this.requestDraw();
         return;
       }
       if (this.touchGesture) return;
@@ -966,7 +987,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.placementPreview = null;
     this.app.canvas.setPointerCapture(event.pointerId);
     this.hoveredNote = null;
-    this.drawDynamic();
+    this.requestDraw();
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
@@ -1030,7 +1051,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.middlePress = null;
       this.applyRequested.emit();
     }
-    this.drawDynamic();
+    this.requestDraw();
   };
   private pinchPosition(): { distance: number; x: number; y: number } | null {
     const [first, second] = [...this.touches.values()];
@@ -1047,7 +1068,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.touchGesture = this.touches.size > 0;
     this.drag = null; this.box = null; this.shape = null; this.middlePress = null;
     this.timeTooltip.set(null);
-    this.drawDynamic();
+    this.requestDraw();
   };
   private readonly onLostPointerCapture = (event: PointerEvent): void => {
     if (this.seekDrag?.pointerId === event.pointerId) this.seekDrag = null;
@@ -1092,7 +1113,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       if (this.app) this.app.canvas.style.cursor = this.hoveredNote.zone === 'move' ? 'grab' : this.hoveredNote.zone === 'velocity' ? 'ns-resize' : 'ew-resize';
     }
     if (previous?.midi !== next?.midi || previous?.startBeat !== next?.startBeat || previous?.trackId !== next?.trackId
-      || !!previous !== !!next || previousZone !== this.hoveredNote?.zone) this.drawDynamic();
+      || !!previous !== !!next || previousZone !== this.hoveredNote?.zone) this.requestDraw();
   };
   private readonly onDoubleClick = (event: MouseEvent): void => {
     if (event.detail > 1 || !(this.preferences.matchesShortcut('addNote', event) || this.preferences.matchesShortcut('addNoteFree', event))
@@ -1126,6 +1147,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (width <= 0 || height <= 0) return;
     this.width = width;
     this.height = height;
+    if (this.guides) for (const guide of Object.values(this.guides)) guide.height = height;
     this.app?.renderer.resize(width, height);
     this.drawStatic(true);
   }
@@ -1516,8 +1538,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
 
     this.focusedNoteIndex = focusedNote ? this.hitAreas.findIndex((area) => area.note.id === focusedNote.id && area.note.part === focusedNote.part && area.note.startBeat === focusedNote.startBeat) : -1;
     this.describeCanvas(this.hitAreas[this.focusedNoteIndex]?.note);
-    // Overlay inputs must not become dependencies of the static model effect.
-    untracked(() => this.drawDynamic(true));
+    this.requestDraw('static');
   }
 
   private sampleNoteGlides(note: ScoreCanvasNote, curves: PhraseGlides): NoteGlideSamples {
@@ -1554,34 +1575,65 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     return polygon.length >= 6 ? graphics.poly(polygon) : undefined;
   }
 
-  private drawDynamic(staticChanged = false): void {
+  private requestDraw(change: ScoreDraw = 'overlay'): void {
+    if (!this.app || this.destroyed) return;
+    // Merge updates from this turn before paint, including input delivered within an animation frame.
+    if (!this.pendingDraw) queueMicrotask(this.flushDraw);
+    if (!this.pendingDraw || this.pendingDraw === 'guides' || change === 'static') this.pendingDraw = change;
+  }
+
+  private readonly flushDraw = (): void => {
+    const change = this.pendingDraw;
+    this.pendingDraw = null;
+    if (!this.destroyed && change) this.drawDynamic(change);
+  };
+
+  private updateGuides(accent: number, alpha: number, flash: number): void {
+    if (!this.guides) return;
+    const { hover, left, right } = this.guides;
+    hover.visible = this.hoverX !== null;
+    if (this.hoverX !== null) {
+      hover.x = Math.floor(this.hoverX);
+      hover.tint = accent;
+      hover.alpha = alpha * 0.25;
+    }
+
+    const x = (this.playhead / 100 - this.horizontalOffset) * this.width * this.horizontalScale;
+    left.visible = x >= 0 && x <= this.width;
+    if (!left.visible) {
+      right.visible = false;
+      return;
+    }
+    const position = Math.min(this.width - 1, x);
+    left.x = Math.floor(position);
+    const fraction = position - left.x;
+    const flashing = this.playheadFlashing();
+    const opacity = flashing ? 1 : alpha;
+    left.tint = flashing ? flash : accent;
+    // Split intensity across adjacent columns, preserving the original gamma correction.
+    left.alpha = opacity * Math.pow(1 - fraction, 1 / 2.2);
+    right.visible = fraction > 0;
+    if (right.visible) {
+      right.x = left.x + 1;
+      right.tint = left.tint;
+      right.alpha = opacity * Math.pow(fraction, 1 / 2.2);
+    }
+  }
+
+  private drawDynamic(change: ScoreDraw = 'overlay'): void {
     if (!this.app || this.width <= 0 || this.height <= 0) return;
     const graphics = this.dynamicGraphics;
-    const Color = this.colorClass;
-    if (!graphics || !Color) return;
+    if (!graphics || !this.colorClass) return;
+    const { accent, alpha, flash } = this.overlayColors();
+    this.updateGuides(accent, alpha, flash);
+    if (change !== 'guides') this.drawNoteOverlays(graphics);
+    this.updateStaticCache(change === 'static');
+    this.app.render();
+  }
+
+  private drawNoteOverlays(graphics: PixiGraphics): void {
     graphics.clear();
-    const style = getComputedStyle(document.documentElement);
-    const accent = new Color(style.getPropertyValue('--accent-primary').trim() || '#3ee3fa');
-    if (this.hoverX !== null) {
-      const hoverX = Math.floor(this.hoverX) + 0.5;
-      graphics.moveTo(hoverX, 0).lineTo(hoverX, this.height)
-        .stroke({ color: accent.toNumber(), alpha: accent.alpha * 0.25, width: 1 });
-    }
-    const playheadColor = this.playheadFlashing()
-      ? new Color(adjustColor('#' + accent.toNumber().toString(16).padStart(6, '0'), { brightness: 0, hueShift: 50, saturation: 0 })) : accent;
-    const x = (this.playhead / 100 - this.horizontalOffset) * this.width * this.horizontalScale;
-    if (x >= 0 && x <= this.width) {
-      const position = Math.min(this.width - 1, x);
-      const left = Math.floor(position);
-      const fraction = position - left;
-      // Approximate gamma correction keeps the split line from dimming between columns.
-      for (const [column, weight] of [[left, 1 - fraction], [left + 1, fraction]]) {
-        if (weight === 0) continue;
-        graphics.moveTo(column + 0.5, 0).lineTo(column + 0.5, this.height)
-          .stroke({ color: playheadColor.toNumber(), alpha: playheadColor.alpha * Math.pow(weight, 1 / 2.2), width: 1 });
-      }
-    }
-    const glowColors = new Map<string, number>();
+    const { accent, glowColors } = this.overlayColors();
     const noteShapeMode = this.editable() ? 'classic' : this.preferences.scoreNoteShape();
     const beat = this.playhead / 100 * (this.model?.totalBeats ?? 1) + (this.model?.timelineStartBeat ?? 0);
     for (const area of this.hitAreas) {
@@ -1589,11 +1641,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const bounds = noteShapeMode !== 'classic' ? (area.visualBounds ?? area) : area;
       const tipOffset = area.tipOffset ?? 0;
       const glowStrength = (1 - (beat - area.note.startBeat) / area.note.durationBeats) * (area.glideBrightness ?? 1);
-      let glow = glowColors.get(area.note.color);
-      if (glow === undefined) {
-        glow = new Color(style.getPropertyValue(COLORS[area.note.color].note).trim() || '#3ee3fa').toNumber();
-        glowColors.set(area.note.color, glow);
-      }
+      const glow = glowColors.get(area.note.color)!;
       this.noteShape(graphics, bounds.x - 3, bounds.y - 2, bounds.width + 6, bounds.height + 4, 3, area.note, tipOffset, noteShapeMode, area.pitchShifted)
         ?.stroke({ color: glow, alpha: 0.325 * glowStrength, width: 3, join: noteShapeMode === 'instrument-log' || tipOffset ? 'bevel' : 'miter' });
       this.noteShape(graphics, bounds.x, bounds.y + bounds.height / 4, bounds.width, bounds.height / 2, 2, area.note, tipOffset, noteShapeMode, area.pitchShifted)
@@ -1608,7 +1656,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const duration = Math.min(this.placementDuration(), (this.editBounds()?.endBeat ?? this.model?.totalBeats ?? 1) - placement.startBeat);
       graphics.roundRect(this.scoreX(placement.startBeat), centerY - rowHeight * 0.375,
         Math.max(3, this.scoreX(placement.startBeat + duration) - this.scoreX(placement.startBeat)), rowHeight * 0.75, Math.min(3, rowHeight / 2))
-        .fill({ color: accent.toNumber(), alpha: 0.3 }).stroke({ color: accent.toNumber(), alpha: 0.7, width: 1 });
+        .fill({ color: accent, alpha: 0.3 }).stroke({ color: accent, alpha: 0.7, width: 1 });
     }
     const interaction = this.interactionPreview;
     for (const note of interaction.notes) {
@@ -1622,22 +1670,22 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         const velocityPreview = this.drag?.mode === 'velocity' || this.shape?.mode === 'velocity';
         const accentHeight = velocityPreview ? noteHeight * Math.max(0, Math.min(127, note.velocity)) / 127 : noteHeight;
         graphics.roundRect(this.scoreX(note.startBeat), centerY + noteHeight / 2 - accentHeight, Math.max(3, note.durationBeats / (this.model?.totalBeats ?? 1) * this.width * this.horizontalScale), accentHeight, Math.min(3, accentHeight / 2))
-          .fill({ color: accent.toNumber(), alpha: 0.9 });
+          .fill({ color: accent, alpha: 0.9 });
         if (this.velocityVisible() && !this.glideLane()) {
           const velocityHeight = note.velocity / 127 * (VELOCITY_HEIGHT - 6);
           graphics.rect(this.scoreX(note.startBeat), this.height - velocityHeight, 3, velocityHeight)
-            .fill({ color: accent.toNumber(), alpha: 0.9 });
+            .fill({ color: accent, alpha: 0.9 });
         }
       }
     }
     for (const area of this.hitAreas) {
       if (this.selectedNoteIds().includes(area.note.id)) graphics.roundRect(area.x - 1, area.y - 1, area.width + 2, area.height + 2, 3)
-        .stroke({ color: accent.toNumber(), alpha: 1, width: 2 });
+        .stroke({ color: accent, alpha: 1, width: 2 });
     }
     if (interaction.selectionBox) {
       const b = interaction.selectionBox;
       graphics.rect(Math.min(b.x, b.endX), Math.min(b.y, b.endY), Math.abs(b.endX - b.x), Math.abs(b.endY - b.y))
-        .fill({ color: accent.toNumber(), alpha: 0.12 }).stroke({ color: accent.toNumber(), alpha: 0.8, width: 1 });
+        .fill({ color: accent, alpha: 0.12 }).stroke({ color: accent, alpha: 0.8, width: 1 });
     }
     const hover = this.hoveredNote;
     if (hover && this.editable() && !interaction.active) {
@@ -1675,10 +1723,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const focused = this.hitAreas[this.focusedNoteIndex];
     if (focused) {
       graphics.roundRect(focused.x - 1, focused.y - 1, focused.width + 2, focused.height + 2, 3)
-        .stroke({ color: accent.toNumber(), alpha: 0.95, width: 1 });
+        .stroke({ color: accent, alpha: 0.95, width: 1 });
     }
-    this.updateStaticCache(staticChanged);
-    this.app.render();
   }
 
   private updateStaticCache(staticChanged: boolean): void {

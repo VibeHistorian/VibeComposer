@@ -162,7 +162,7 @@ test('drag helper returns musical previews without mutating the gesture or origi
   assert.equal(previewScoreDrag({ ...drag, lockPitch: true }, { x: 1000, y: -20 }, context)[0].midi, 60);
 });
 
-function fixture(reactivity) {
+function fixture(reactivity, { scheduled = false } = {}) {
   const input = value => reactivity ? reactivity.signal(value) : () => value;
   input.required = () => () => undefined;
   const viewChild = () => () => undefined;
@@ -179,13 +179,16 @@ function fixture(reactivity) {
   new Function('require', 'module', 'exports', compiled)(name => name === './score-glide-lane.component' || name === '../../shared/tooltip.directive' ? {}
     : name.startsWith('./score-') ? scoreHelper(name.slice(2))
     : name.includes('musical-time') ? loadHelper(path.resolve(__dirname, '../src/app/core/ui/musical-time.ts'))
-    : name.includes('track-color') ? loadHelper(path.resolve(__dirname, '../src/app/core/ui/track-color.ts'))
+    : name.includes('track-color') || name.endsWith('/appearance') ? loadHelper(path.resolve(__dirname, '../src/app/features/score', name + '.ts'))
     : name.includes('phrase-edit') ? phraseEdit
     : name.includes('phrase-glides') ? require('./music-loader.cjs').loadMusic('phrase-glides.ts')
     : name.includes('gm-instruments') ? require('./music-loader.cjs').loadMusic('gm-instruments.ts')
     : name.includes('part-role') ? require('./music-loader.cjs').loadMusic('part-role.ts')
     : name.includes('drum-instruments') ? require('./music-loader.cjs').loadMusic('drum-instruments.ts') : angular, module, module.exports);
   const component = new module.exports.ScoreCanvasComponent();
+  // Synchronous drawing fixtures inspect the result of individual gestures.
+  if (!scheduled) component.requestDraw = changed => angular.untracked(() => component.drawDynamic(changed));
+  component.guides = { hover: {}, left: {}, right: {} };
   component.width = 800;
   component.height = 300;
   component.model = { totalBeats: 64, tracks: [{ id: 'bass', name: 'Bass' }] };
@@ -195,7 +198,7 @@ function fixture(reactivity) {
   component.app = { canvas, render() {} };
   const strokes = [];
   const fills = [];
-  component.colorClass = class { alpha = 1; toNumber() { return 123; } };
+  component.colorClass = class { alpha = 1; toNumber() { return 123; } toHex() { return '#00007b'; } };
   component.dynamicGraphics = { clear() { strokes.length = 0; }, moveTo(x, y) { this.x = x; return this; },
     lineTo() { return this; }, roundRect() { return this; },
     fill(style) { fills.push(style); return this; },
@@ -293,7 +296,7 @@ test('optional chord grid draws chord colors at half the previous opacity only w
   c.model = { tracks: [{ id: 'bass', color: 'bass' }], notes: [], sections: [], totalBeats: 8, selectedTrackId: 'bass', hiddenTrackIds: new Set() };
   c.chordBoundaries = () => [{ beat: 2, hue: 60 }, { beat: 6, hue: 150 }, { beat: 16, hue: 0 }];
   const lines = [], tints = [];
-  c.colorClass = class { alpha = 1; constructor(value) { tints.push(value); } toNumber() { return 123; } };
+  c.colorClass = class extends c.colorClass { constructor(value) { super(); tints.push(value); } };
   let bounds;
   c.staticGraphics = { clear() { lines.length = 0; }, rect(x, y, width, height) { bounds = { x, y, width, height }; return this; }, roundRect() { return this; },
     moveTo() { assert.fail('static grid must not build stroked paths'); },
@@ -322,21 +325,23 @@ test('static redraw renders once and resolves shared note palettes once, refresh
   c.staticGraphics = { clear() {}, rect() { return this; }, roundRect() { return this; },
     fill() { return this; }, stroke() { return this; } };
   const parsed = [], painted = [];
-  c.colorClass = class { alpha = 1; constructor(value) { this.value = value; parsed.push(value); }
+  c.colorClass = class extends c.colorClass { constructor(value) { super(); this.value = value; parsed.push(value); }
     toNumber() { return this.value; } };
   c.staticGraphics.fill = function(style) { painted.push(style.color); return this; };
-  let renders = 0, noteColor = '#123456';
+  let renders = 0, noteColor = '#123456', staticParses = 0;
+  const request = c.requestDraw;
+  c.requestDraw = changed => { staticParses = parsed.filter(value => value === noteColor).length; request(changed); };
   c.app.render = () => renders++;
   global.getComputedStyle = () => ({ getPropertyValue: key => key === '--role-bass-strong' ? noteColor : '#abcdef' });
   c.drawStatic();
   assert.equal(renders, 1);
   assert.equal(c.hitAreas.length, 100);
-  assert.equal(parsed.filter(value => value === noteColor).length, 1);
+  assert.equal(staticParses, 1);
   assert.ok(painted.includes(noteColor));
   noteColor = '#654321'; parsed.length = 0; painted.length = 0;
   c.drawStatic();
   assert.equal(renders, 2);
-  assert.equal(parsed.filter(value => value === noteColor).length, 1);
+  assert.equal(staticParses, 1);
   assert.ok(painted.includes(noteColor), 'a redraw never retains a stale theme palette');
 });
 
@@ -363,13 +368,13 @@ test('horizontal panning preserves gutter values while pitch layout and scale ch
 });
 
 test('selection updates redraw only overlays without rebuilding static geometry or hit areas', async () => {
-  const { signal, untracked } = await import('@angular/core');
+  const { signal, computed, untracked } = await import('@angular/core');
   const { createWatch } = await import('@angular/core/primitives/signals');
   const watches = [], pending = new Set();
-  const { component: c, strokes } = fixture({ signal, untracked, effect: callback => {
+  const { component: c, strokes } = fixture({ signal, computed, untracked, effect: callback => {
     const watch = createWatch(callback, watch => pending.add(watch), true);
     watches.push(watch); return watch;
-  } });
+  } }, { scheduled: true });
   let staticDraws = 0, dynamicDraws = 0;
   c.staticGraphics = { clear() { staticDraws++; }, rect() { return this; },
     roundRect() { return this; }, fill() { return this; }, stroke() { return this; } };
@@ -383,9 +388,12 @@ test('selection updates redraw only overlays without rebuilding static geometry 
   c.horizontalOffset = 0; c.horizontalScale = 1;
   try {
     watches.forEach(watch => watch.run());
+    await Promise.resolve();
+    assert.equal(dynamicDraws, 1, 'model and playhead effects share their first draw');
     const areas = c.hitAreas, beforeStatic = staticDraws, beforeDynamic = dynamicDraws;
     c.selectedNoteIds.set(['n']);
     while (pending.size) { const queued = [...pending]; pending.clear(); queued.forEach(watch => watch.run()); }
+    await Promise.resolve();
     assert.equal(staticDraws, beforeStatic);
     assert.ok(dynamicDraws > beforeDynamic);
     assert.equal(c.hitAreas, areas);
@@ -393,6 +401,7 @@ test('selection updates redraw only overlays without rebuilding static geometry 
     assert.ok(strokes.some(stroke => stroke.width === 2 && stroke.alpha === 1));
     c.selectedNoteIds.set([]);
     while (pending.size) { const queued = [...pending]; pending.clear(); queued.forEach(watch => watch.run()); }
+    await Promise.resolve();
     assert.equal(staticDraws, beforeStatic);
     assert.equal(c.hitAreas, areas);
     assert.equal(strokes.some(stroke => stroke.width === 2 && stroke.alpha === 1), false);
@@ -556,33 +565,101 @@ test('note hover immediately shows pitch, velocity, custom track order and sourc
   assert.equal(component.noteTooltip(), null);
 });
 
+test('a pending draw keeps the latest input and static invalidation, and skips a destroyed renderer', async () => {
+  const { component: c } = fixture(undefined, { scheduled: true });
+  const frames = [];
+  let overlays = 0;
+  c.dynamicGraphics.clear = () => overlays++;
+  c.updateStaticCache = changed => frames.push([changed, c.guides.hover.x]);
+  c.onPointerMove({ clientX: 250, clientY: 20 });
+  c.requestDraw('static');
+  c.onPointerMove({ clientX: 260, clientY: 20 });
+  assert.equal(c.hoverX, 320, 'pointer state is current during the gesture');
+  await Promise.resolve();
+  assert.deepEqual(frames, [[true, 320]]);
+  c.onPointerMove({ clientX: 280, clientY: 20 });
+  await Promise.resolve();
+  assert.deepEqual(frames[1], [false, 360]);
+  assert.equal(overlays, 1, 'overview pointer movement retains note overlays');
+  c.requestDraw('guides');
+  c.requestDraw('overlay');
+  c.requestDraw('guides');
+  await Promise.resolve();
+  assert.equal(overlays, 2, 'a pending overlay redraw survives later guide movement');
+  c.onPointerLeave();
+  c.app.canvas.removeEventListener = () => {};
+  c.app.destroy = () => {};
+  c.ngOnDestroy();
+  await Promise.resolve();
+  assert.equal(frames.length, 3);
+});
+
+test('guide and glow colors are read once per appearance, including count-in flash', async () => {
+  const { signal, computed } = await import('@angular/core');
+  const { component: c } = fixture({ signal, computed });
+  let token = '#123456', reads = 0;
+  c.preferences.appearance = signal({});
+  global.getComputedStyle = () => { reads++; return { getPropertyValue: () => token }; };
+  c.colorClass = class {
+    constructor(hex) { this.hex = hex; }
+    alpha = .5;
+    toNumber() { return parseInt(this.hex.slice(1), 16); }
+    toHex() { return this.hex; }
+  };
+  c.playhead = 37.5;
+  c.drawDynamic();
+  assert.equal(c.guides.left.tint, 0x123456);
+  assert.equal(c.guides.left.alpha, .5);
+  c.playheadFlashing = () => true;
+  c.drawDynamic();
+  assert.notEqual(c.guides.left.tint, 0x123456);
+  assert.equal(c.guides.left.alpha, 1);
+  assert.equal(reads, 1);
+  token = '#aa4411';
+  c.preferences.appearance.set({});
+  c.playheadFlashing = () => false;
+  c.drawDynamic();
+  assert.equal(reads, 2);
+  assert.equal(c.guides.left.tint, 0xaa4411);
+  assert.equal(c.overlayColors().glowColors.get('bass'), 0xaa4411);
+});
+
 test('the mouse guide is fainter than the playhead and disappears on pointer leave', () => {
-  const { component, strokes } = fixture();
+  const { component } = fixture();
+  const { hover, left, right } = component.guides;
   component.playhead = 37.5;
   component.onPointerMove({ clientX: 250, clientY: 20 });
-  assert.equal(strokes[0].x, 300.5);
-  assert.equal(strokes[0].alpha, .25);
-  assert.equal(strokes[1].x, 400.5);
-  assert.equal(strokes[1].alpha, 1);
+  assert.equal(hover.x, 300);
+  assert.equal(hover.alpha, .25);
+  assert.equal(left.x, 400);
+  assert.equal(left.alpha, 1);
   component.onPointerLeave();
-  assert.equal(strokes.length, 1);
-  assert.equal(strokes[0].alpha, 1);
+  assert.equal(hover.visible, false);
+  assert.equal(left.visible, true);
+  assert.equal(right.visible, false);
 });
 
 test('playhead preserves approximate light intensity across adjacent columns in a zoomed viewport', () => {
-  const { component, strokes } = fixture();
+  const { component } = fixture();
+  const { left, right } = component.guides;
   for (const x of [400, 400.25, 400.5, 400.75, 401]) {
     component.playhead = (component.horizontalOffset + x / (component.width * component.horizontalScale)) * 100;
     component.drawDynamic();
-    assert.ok(Math.abs(strokes.reduce((sum, stroke) => sum + Math.pow(stroke.alpha, 2.2), 0) - 1) < 1e-9);
-    const center = strokes.reduce((sum, stroke) => sum + (stroke.x - .5) * Math.pow(stroke.alpha, 2.2), 0);
+    const columns = [left, right].filter(column => column.visible);
+    assert.ok(Math.abs(columns.reduce((sum, column) => sum + Math.pow(column.alpha, 2.2), 0) - 1) < 1e-9);
+    const center = columns.reduce((sum, column) => sum + column.x * Math.pow(column.alpha, 2.2), 0);
     assert.ok(Math.abs(center - x) < 1e-9);
-    assert.ok(strokes.every(stroke => stroke.width === 1));
   }
   component.playhead = 50;
   component.drawDynamic();
-  assert.equal(strokes[0].x, 799.5);
-  assert.equal(strokes[0].alpha, 1);
+  assert.equal(left.x, 799);
+  assert.equal(left.alpha, 1);
+  assert.equal(right.visible, false);
+  for (const outside of [0, 51]) {
+    component.playhead = outside;
+    component.drawDynamic();
+    assert.equal(left.visible || right.visible, false);
+  }
 });
 
 test('edit drags stay within the phrase and publish a draft change only on release', () => {

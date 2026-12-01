@@ -38,11 +38,13 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       return pixels;
     };
-    const checkFocusedScore=()=>{
+    const checkFocusedScore=async()=>{
       // An overlay redraw presents the current snapshot. A zero-delta wheel redraws the same viewport directly.
       canvas.dispatchEvent(new PointerEvent('pointerleave'));
+      await Promise.resolve();
       const cached=readScore();
       canvas.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,cancelable:true}));
+      await Promise.resolve();
       const direct=readScore();
       let difference=0,energy=0;
       for(let i=0;i<direct.length;i++) {
@@ -55,7 +57,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const click=async(index,modifiers={})=>{
       headers()[index].dispatchEvent(new MouseEvent('click',{bubbles:true,...modifiers}));
       await new Promise(r=>setTimeout(r,60));
-      checkFocusedScore();
+      await checkFocusedScore();
       return selected();
     };
     const plain=await click(0),shift=await click(1,{shiftKey:true}),ctrl=await click(0,{ctrlKey:true}),meta=await click(1,{metaKey:true}),cleared=await click(1);
