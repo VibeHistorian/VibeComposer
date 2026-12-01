@@ -18,6 +18,7 @@ const RENDER_QUANTUM = 128;
 const SCHEDULE_WINDOW_FRAMES = 4 * SAMPLE_RATE;
 const MIN_NOTE_SECONDS = 0.035;
 const END_PADDING_SECONDS = 0.01;
+const MAX_AUDIO_EXPORT_SECONDS = 20 * 60;
 // Pinned GM timbres include 11s releases, multiplied by TinySynth's 3.5 ratio.
 // Reserve enough render space, then trim to the actual scheduled voice endings.
 const MAX_RELEASE_TAIL_SECONDS = 40;
@@ -50,6 +51,15 @@ export function prepareProjectAudio(project: CompositionProject, region?: AudioE
     throw new Error('The audio export region is invalid.');
   }
   const timeline = resolveProjectTimeline(project);
+  const { startBeat, endBeat } = region ?? timeline.soundingBounds;
+  const startSeconds = timeline.beatToSeconds(startBeat);
+  const durationSeconds = timeline.beatToSeconds(endBeat) - startSeconds;
+  // Allow for rounding in the tempo map at the 20-minute boundary.
+  if (!Number.isFinite(durationSeconds) || durationSeconds > MAX_AUDIO_EXPORT_SECONDS + 1e-8) {
+    throw new Error(region
+      ? 'Audio export is limited to 20 minutes. Select a shorter region.'
+      : 'Audio export is limited to 20 minutes. Select a shorter region and choose Export Audio (region).');
+  }
   const anySolo = project.tracks.some(track => track.mix.solo);
   const tracks: readonly AudioExportTrack[] = project.tracks
     .filter(track => mixEnabled(track.mix, anySolo) && track.mix.volumePercent > 0)
@@ -66,7 +76,7 @@ export function prepareProjectAudio(project: CompositionProject, region?: AudioE
     throw new Error('There are no audible notes to export.');
   }
   const glides = glidesByChannel(project.tracks, timeline.glidesByTrack);
-  return { project, region, timeline, tracks, glides };
+  return { project, region, timeline, tracks, glides, startSeconds, durationSeconds };
 }
 
 /** Render the arrangement or a bounded region with the playback instruments, tempo map and mix. */
@@ -83,12 +93,11 @@ export async function renderProjectAudio(project: CompositionProject, onProgress
   return trimmed;
 }
 
-export async function renderPreparedAudio({ project, region, timeline, glides }: ReturnType<typeof prepareProjectAudio>,
+export async function renderPreparedAudio({ project, region, timeline, glides, startSeconds, durationSeconds: songSeconds }: ReturnType<typeof prepareProjectAudio>,
   tracks: readonly AudioExportTrack[], { kind = 'synth', bank, normalize = resolveProjectBehavior(project).normalizeInstrumentLoudness,
     onProgress, calibrationProgress, onWarning }: AudioRenderOptions): Promise<RenderedAudio> {
   const { startBeat, endBeat } = region ?? timeline.soundingBounds;
-  const offsetSeconds = -timeline.beatToSeconds(startBeat);
-  const songSeconds = timeline.beatToSeconds(endBeat) + offsetSeconds;
+  const offsetSeconds = -startSeconds;
   // A short final note can be extended by the minimum duration before its release.
   const tail = region ? 0 : MAX_RELEASE_TAIL_SECONDS + MIN_NOTE_SECONDS + END_PADDING_SECONDS;
   const length = Math.ceil((songSeconds + tail) * SAMPLE_RATE);
