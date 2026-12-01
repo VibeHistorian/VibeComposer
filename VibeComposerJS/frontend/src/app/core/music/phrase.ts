@@ -6,7 +6,7 @@ import { applyArpSubdivision, resolveArpSubdivision } from './arrangement-subdiv
 import { applyVelocityEnvelope, resolveVelocityEnvelope } from './arrangement-velocity-envelope';
 import { applyArpEndFill, resolveArpEndFill } from './arrangement-end-fill';
 import { applySectionCut, resolvePreDropCut } from './arrangement-boundary-events';
-import { processOutputNotes } from './output-processing';
+import { applyOutputToOwnedNotes } from './output-processing';
 import type { ArrangementSection } from '../project/arrangement.model';
 import type { CompositionProject } from '../project/project.model';
 import type { CompositionTrack } from '../project/track.model';
@@ -216,6 +216,7 @@ export function trackPhraseSource(track: CompositionTrack, section?: Arrangement
 type ArrangedNote = PhraseNote & { readonly phraseSource?: PhraseSource; readonly sectionId?: string };
 const halfFillBounds = Symbol('half fill bounds');
 type LayoutNote = ArrangedNote & { readonly [halfFillBounds]?: FillWindow };
+type OwnedLayoutNote = { -readonly [K in keyof LayoutNote]: LayoutNote[K] };
 const trackLayouts = new WeakMap<CompositionProject, WeakMap<CompositionTrack, readonly ArrangedNote[]>>();
 
 /** Detached notes for editing and callers that need their own metadata projection. */
@@ -232,62 +233,74 @@ export function resolvedTrackPhrase(project: CompositionProject, track: Composit
   if (!cache) { cache = new WeakMap(); trackLayouts.set(project, cache); }
   let notes = cache.get(track);
   if (!notes) {
-    const processed = processOutputNotes(project, track.id, track.role, buildTrackLayout(project, track));
-    notes = processed.some(note => note[halfFillBounds])
-      ? processed.flatMap(note => {
-        const window = note[halfFillBounds];
-        if (!window) return [note];
-        const { [halfFillBounds]: _, ...plain } = note;
-        return clipNotesToFill([plain], window);
-      }) : processed;
-    // Preserve baseline output draws; apply events only to the owning section's notes.
-    let sectionStart = 0;
-    for (const section of project.arrangement) {
-      if (!section.trackPresence[track.id] || !section.variations?.choices.some(choice => choice.trackId === track.id && choice.enabled)) {
-        sectionStart += sectionDurationBeats(project, section);
-        continue;
-      }
-      const window = resolvePreDropCut(track, section);
-      if (window) {
-        const absolute = { startBeat: sectionStart + window.startBeat, endBeat: sectionStart + window.endBeat };
-        notes = notes.flatMap(note => note.sectionId === section.id ? applySectionCut([note], absolute) : [note]);
-      }
-      const drumFill = resolveDrumEndFill(track, section);
-      const fill = drumFill ?? resolveArpEndFill(track, section);
-      if (fill) {
-        const owned: readonly ArrangedNote[] = notes.filter(note => note.sectionId === section.id);
-        const filled: ArrangedNote[] = applyArpEndFill(owned, { startBeat: sectionStart + fill.startBeat, endBeat: sectionStart + fill.endBeat },
-          BigInt(section.variations!.choices.find(choice => choice.trackId === track.id)?.seed ?? section.variations!.seed), drumFill ? track.id + '/drum' : track.id, fill.limit,
-          drumFill ? notes.filter(note => note.sectionId !== section.id) : []);
-        const first = notes.findIndex(note => note.sectionId === section.id);
-        notes = notes.flatMap((note, index): ArrangedNote[] => note.sectionId !== section.id ? [note] : index === first ? filled : []);
-      }
-      const subdivision = resolveArpSubdivision(track, section);
-      if (subdivision) {
-        let slotStart = sectionStart;
-        const slots = Array.from({ length: section.measures }, (_, i) => {
-          const startBeat = slotStart;
-          const durations = section.customDurations ?? [4];
-          slotStart += durations[i % durations.length] * (section.context?.beatDurationMultiplier ?? 1);
-          return { startBeat, endBeat: slotStart };
-        });
-        const owned = notes.filter(note => note.sectionId === section.id);
-        const staged: ArrangedNote[] = applyArpSubdivision(owned,
-          { startBeat: sectionStart + subdivision.startBeat, endBeat: sectionStart + subdivision.endBeat },
-          slots, track.generatorSettings.hitsPerPattern ?? 8, track.id, notes.filter(note => note.sectionId !== section.id), subdivision.limit);
-        const first = notes.findIndex(note => note.sectionId === section.id);
-        notes = notes.flatMap((note, index): ArrangedNote[] => note.sectionId !== section.id ? [note] : index === first ? staged : []);
-      }
-      const ramp = resolveVelocityEnvelope(track, section);
-      if (ramp) {
-        const absolute = { startBeat: sectionStart + ramp.startBeat, endBeat: sectionStart + ramp.endBeat };
-        notes = notes.map(note => note.sectionId === section.id ? applyVelocityEnvelope([note], absolute, ramp.amount, ramp.delta)[0] : note);
-      }
-      sectionStart += sectionDurationBeats(project, section);
-    }
-    for (const note of notes) Object.freeze(note);
-    notes = Object.freeze(notes);
+    const realized = realizeTrackNotes(project, track, true);
+    for (const note of realized) Object.freeze(note);
+    notes = Object.freeze(realized);
     cache.set(track, notes);
+  }
+  return notes;
+}
+
+/** One-off drum fitting candidates use the same realized hits as playback. Only published layouts need
+ * display-source labels, frozen notes and the per-track layout cache. */
+export function drumTrialNotes(project: CompositionProject, track: Extract<CompositionTrack, { role: 'drums' }>): readonly PhraseNote[] {
+  return realizeTrackNotes(project, track, false);
+}
+
+function realizeTrackNotes(project: CompositionProject, track: CompositionTrack, includeSource: boolean): ArrangedNote[] {
+  const processed = buildTrackLayout(project, track, includeSource);
+  applyOutputToOwnedNotes(project, track.id, track.role, processed);
+  let notes: ArrangedNote[] = processed.some(note => note[halfFillBounds])
+    ? processed.flatMap(note => {
+      const window = note[halfFillBounds];
+      if (!window) return [note];
+      const { [halfFillBounds]: _, ...plain } = note;
+      return clipNotesToFill([plain], window);
+    }) : processed;
+  // Preserve baseline output draws; apply events only to the owning section's notes.
+  let sectionStart = 0;
+  for (const section of project.arrangement) {
+    if (!section.trackPresence[track.id] || !section.variations?.choices.some(choice => choice.trackId === track.id && choice.enabled)) {
+      sectionStart += sectionDurationBeats(project, section);
+      continue;
+    }
+    const window = resolvePreDropCut(track, section);
+    if (window) {
+      const absolute = { startBeat: sectionStart + window.startBeat, endBeat: sectionStart + window.endBeat };
+      notes = notes.flatMap(note => note.sectionId === section.id ? applySectionCut([note], absolute) : [note]);
+    }
+    const drumFill = resolveDrumEndFill(track, section);
+    const fill = drumFill ?? resolveArpEndFill(track, section);
+    if (fill) {
+      const owned: readonly ArrangedNote[] = notes.filter(note => note.sectionId === section.id);
+      const filled: ArrangedNote[] = applyArpEndFill(owned, { startBeat: sectionStart + fill.startBeat, endBeat: sectionStart + fill.endBeat },
+        BigInt(section.variations!.choices.find(choice => choice.trackId === track.id)?.seed ?? section.variations!.seed), drumFill ? track.id + '/drum' : track.id, fill.limit,
+        drumFill ? notes.filter(note => note.sectionId !== section.id) : []);
+      const first = notes.findIndex(note => note.sectionId === section.id);
+      notes = notes.flatMap((note, index): ArrangedNote[] => note.sectionId !== section.id ? [note] : index === first ? filled : []);
+    }
+    const subdivision = resolveArpSubdivision(track, section);
+    if (subdivision) {
+      let slotStart = sectionStart;
+      const slots = Array.from({ length: section.measures }, (_, i) => {
+        const startBeat = slotStart;
+        const durations = section.customDurations ?? [4];
+        slotStart += durations[i % durations.length] * (section.context?.beatDurationMultiplier ?? 1);
+        return { startBeat, endBeat: slotStart };
+      });
+      const owned = notes.filter(note => note.sectionId === section.id);
+      const staged: ArrangedNote[] = applyArpSubdivision(owned,
+        { startBeat: sectionStart + subdivision.startBeat, endBeat: sectionStart + subdivision.endBeat },
+        slots, track.generatorSettings.hitsPerPattern ?? 8, track.id, notes.filter(note => note.sectionId !== section.id), subdivision.limit);
+      const first = notes.findIndex(note => note.sectionId === section.id);
+      notes = notes.flatMap((note, index): ArrangedNote[] => note.sectionId !== section.id ? [note] : index === first ? staged : []);
+    }
+    const ramp = resolveVelocityEnvelope(track, section);
+    if (ramp) {
+      const absolute = { startBeat: sectionStart + ramp.startBeat, endBeat: sectionStart + ramp.endBeat };
+      notes = notes.map(note => note.sectionId === section.id ? applyVelocityEnvelope([note], absolute, ramp.amount, ramp.delta)[0] : note);
+    }
+    sectionStart += sectionDurationBeats(project, section);
   }
   return notes;
 }
@@ -347,21 +360,20 @@ function prepareSection(project: CompositionProject, section: ArrangementSection
 // Each fitting window has a stable project and section across all its candidate tracks.
 const sectionLayouts = new WeakMap<CompositionProject, WeakMap<ArrangementSection, ReturnType<typeof prepareSection>>>();
 
-function buildTrackLayout(project: CompositionProject, track: CompositionTrack): LayoutNote[] {
+function buildTrackLayout(project: CompositionProject, track: CompositionTrack, includeSource: boolean): LayoutNote[] {
   let sections = sectionLayouts.get(project);
   if (!sections) { sections = new WeakMap(); sectionLayouts.set(project, sections); }
   const result: LayoutNote[] = [];
   const humanized = project.humanization?.timingBeats || project.humanization?.durationBeats;
   const transpose = track.role === 'drums' ? 0 : project.transposeSemitones ?? 0;
-  // Finalize each detached section note once instead of separate ownership and transpose copies.
-  const append = (notes: readonly LayoutNote[], phraseSource: PhraseSource, section: ArrangementSection, offset?: number): void => {
+  // Both the measure expansion and local manual processing produce detached notes.
+  const append = (notes: OwnedLayoutNote[], phraseSource: PhraseSource | undefined, section: ArrangementSection, offset?: number): void => {
     const shift = sectionTranspose(section, track.role);
-    for (const note of notes) {
-      const placed: { -readonly [K in keyof LayoutNote]: LayoutNote[K] } = { ...note };
-      placed.phraseSource = phraseSource;
+    for (const placed of notes) {
+      if (phraseSource !== undefined) placed.phraseSource = phraseSource;
       placed.sectionId = section.id;
-      if (offset !== undefined) placed.startBeat = offset + note.startBeat;
-      if (shift !== 0) placed.midi = Math.max(0, Math.min(127, note.midi + shift));
+      if (offset !== undefined) placed.startBeat = offset + placed.startBeat;
+      if (shift !== 0) placed.midi = Math.max(0, Math.min(127, placed.midi + shift));
       if (transpose !== 0) placed.midi = Math.max(0, Math.min(127, placed.midi + transpose));
       result.push(placed);
     }
@@ -370,7 +382,7 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack):
   for (const section of project.arrangement) {
     const sectionStart = arrangementBeat;
     const partEnters = shouldGenerateTrackInSection(section, track);
-    const phraseSource = partEnters ? trackPhraseSource(track, section, project) : 'global-generated';
+    const phraseSource = includeSource && partEnters ? trackPhraseSource(track, section, project) : undefined;
     const localPhrase = section.trackPhrases?.[track.id];
     if (localPhrase !== undefined) {
       const length = sectionGenerationHarmony(project, section, track.role).durations;
@@ -381,8 +393,10 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack):
       continue;
     }
     const manual = track.editedPhrase !== undefined && !section.generatedTrackIds?.includes(track.id);
-    const resolved = resolvePartTrack(manual || track.editedPhrase === undefined ? track
-      : { ...track, editedPhrase: undefined } as CompositionTrack, section, project.melodyGlobal);
+    const baseTrack = manual || track.editedPhrase === undefined ? track : { ...track, editedPhrase: undefined } as CompositionTrack;
+    const scoped = section.rolePartOverrides?.[track.role] || section.trackPartOverrides?.[track.id]
+      || section.variations?.choices.some(choice => choice.enabled && choice.trackId === track.id);
+    const resolved = scoped ? resolvePartTrack(baseTrack, section, project.melodyGlobal) : baseTrack;
     // An explicit section-track swing takes precedence over the section-wide fallback.
     const effectiveTrack = section.context?.swingPercent === undefined || resolved.role === 'bass'
       || section.trackPartOverrides?.[track.id]?.swingPercent !== undefined ? resolved : {

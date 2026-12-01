@@ -16,6 +16,14 @@ export function validOutputSettings(project: Partial<CompositionProject>): boole
 /** Final output after part timing and manual replacement. Independent stream preserves generator draws. */
 export function processOutputNotes<T extends PhraseNote & { readonly sectionId?: string }>(
   project: CompositionProject, trackId: string, role: ArrangedPart, notes: readonly T[]): T[] {
+  const detached = notes.map(note => ({ ...note }));
+  applyOutputToOwnedNotes(project, trackId, role, detached);
+  return detached;
+}
+
+/** Layout already owns these notes. Apply the same output stream without a second per-note copy. */
+export function applyOutputToOwnedNotes(project: CompositionProject, trackId: string, role: ArrangedPart,
+  notes: { startBeat: number; durationBeats: number; velocity: number; sectionId?: string }[]): void {
   let identity = 0n;
   for (const char of trackId) identity = BigInt.asIntN(64, identity * 31n + BigInt(char.charCodeAt(0)));
   const random = new JavaRandom(BigInt(project.seed) ^ identity ^ 0x48554d414en);
@@ -25,15 +33,12 @@ export function processOutputNotes<T extends PhraseNote & { readonly sectionId?:
     const percent = section.context?.velocityPercent?.[role];
     if (percent !== undefined) sectionVelocity.set(section.id, percent);
   }
-  return notes.map(note => {
+  for (const note of notes) {
     const timing = (random.nextDouble() * 2 - 1) * (h?.timingBeats ?? 0);
     const duration = (random.nextDouble() * 2 - 1) * (h?.durationBeats ?? 0);
     const percent = (note.sectionId === undefined ? undefined : sectionVelocity.get(note.sectionId)) ?? 100;
-    // Copy extension/ownership fields too, without rebuilding property descriptors for replacements.
-    const processed: { -readonly [K in keyof T]: T[K] } = { ...note };
-    processed.startBeat = note.startBeat + timing;
-    processed.durationBeats = Math.max(1 / 960, note.durationBeats + duration);
-    processed.velocity = note.velocity <= 0 || percent === 0 ? 0 : Math.max(1, Math.min(127, Math.round(note.velocity * percent / 100)));
-    return processed;
-  });
+    note.startBeat += timing;
+    note.durationBeats = Math.max(1 / 960, note.durationBeats + duration);
+    note.velocity = note.velocity <= 0 || percent === 0 ? 0 : Math.max(1, Math.min(127, Math.round(note.velocity * percent / 100)));
+  }
 }

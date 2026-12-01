@@ -19,6 +19,26 @@ export interface DrumHitEvent {
   readonly step: number;
 }
 
+// Kit trials change pitches and patterns while reusing one track seed. The shuffled
+// timing offsets depend only on seed, amount and event count (including rests).
+let timingSeed: bigint | number | undefined, timingAmount: number | undefined;
+const timingByCount = new Map<number, ReturnType<typeof drumHumanize>>();
+function drumTiming(count: number, amount: number, seed: bigint | number) {
+  if (seed !== timingSeed || amount !== timingAmount) {
+    timingByCount.clear();
+    timingSeed = seed;
+    timingAmount = amount;
+  }
+  const cached = timingByCount.get(count);
+  if (cached) return cached;
+  const timing = drumHumanize(count, amount, seed);
+  if (count <= 2048) {
+    if (timingByCount.size >= 32) timingByCount.delete(timingByCount.keys().next().value!);
+    timingByCount.set(count, timing);
+  }
+  return timing;
+}
+
 /** Single-pitch DrumPhraseGenerator path, including spans, pauses and split hits. */
 export function generateDrumPart(seed: bigint | number, barCount: number, settings: DrumSettings, melody?: MelodyContext): DrumHitEvent[] {
   if (typeof seed === 'number' && !Number.isSafeInteger(seed)) {
@@ -69,7 +89,7 @@ export function generateDrumPart(seed: bigint | number, barCount: number, settin
   // Java suppresses swing for odd Hits and swings rests alongside sounded notes.
   swingNotes(notes, pattern.length % 2 === 0 ? settings.swingPercent : 50);
   const events: DrumHitEvent[] = [];
-  const humanized = settings.humanize ? drumHumanize(notes.length, settings.humanize, seed) : undefined;
+  const humanized = settings.humanize ? drumTiming(notes.length, settings.humanize, seed) : undefined;
   let time = 0;
   for (const [index, note] of notes.entries()) {
     if (note.midi >= 0 && note.velocity > 0) events.push({ midi: note.midi, barIndex: note.barIndex, step: note.step,

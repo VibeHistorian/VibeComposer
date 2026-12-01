@@ -11,7 +11,7 @@ import { JavaRandom } from '../music/java-random';
 import { partPatchesEqual, resolvePartTrack, sectionTrackSettingsDifferences } from '../music/part-settings';
 import type { DrumSettings, PartSettingsPatch } from '../music/part-settings.model';
 import type { PhraseNote } from '../music/phrase-note';
-import { resolvedTrackPhrase } from '../music/phrase';
+import { drumTrialNotes } from '../music/phrase';
 import { sectionChordDurations, sectionDurationBeats } from '../music/section-context';
 
 type DrumTrack = Extract<CompositionTrack, { role: 'drums' }>;
@@ -76,10 +76,10 @@ export function drumKitSectionPatch(project: CompositionProject, section: Arrang
 
 function layerNotes(slice: Slice, track: DrumTrack, policy: DrumGenerationPolicy, original?: DrumTrack): readonly PhraseNote[] {
   if (!slice.section.trackPresence[track.id]) return [];
-  if (!original) return resolvedTrackPhrase(slice.project, track);
+  if (!original) return drumTrialNotes(slice.project, track);
   const patch = drumKitSectionPatch(slice.project, slice.section, original, track.generatorSettings, policy);
   const section = { ...slice.section, trackPartOverrides: { ...slice.section.trackPartOverrides, [track.id]: patch } };
-  return resolvedTrackPhrase({ ...slice.project, arrangement: [section] }, original);
+  return drumTrialNotes({ ...slice.project, arrangement: [section] }, original);
 }
 
 function attackWeight(note: PhraseNote): number { return Math.min(1, Math.max(.25, note.velocity / 82)); }

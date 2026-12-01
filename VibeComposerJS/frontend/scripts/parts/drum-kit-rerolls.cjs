@@ -33,6 +33,26 @@ test('Any and older policies replay the original Kit draws for global, local and
     '3641e900963913dbfc30dbc7cada119e6840ac8a2257bebd5a45928034d6dbc8');
 });
 
+test('drum trials match playback timing and ownership-sensitive processing for generated and local notes', () => {
+  const { load, phrase } = fixture();
+  const base = seededKitProject(load), drum = drums(base)[0];
+  const section = { ...base.arrangement[0], measures: 4, context: { velocityPercent: { drums: 64 } } };
+  const manual = Object.freeze({ id: 'pickup', midi: 36, startBeat: -.25, durationBeats: .3, velocity: 113 });
+  const track = { ...drum, generatorSettings: { ...drum.generatorSettings, chordSpanFill: 'HALF2',
+    humanize: 80, feedbackCount: 1 } };
+  for (const window of [section, { ...section, trackPhrases: { [track.id]: [manual] } }]) {
+    const project = { ...base, tracks: base.tracks.map(t => t.id === track.id ? track : t),
+      humanization: { timingBeats: .022, durationBeats: .017 }, arrangement: [window] };
+    const trial = phrase.drumTrialNotes(project, track);
+    const playback = phrase.resolvedTrackPhrase(project, track);
+    assert.ok(trial.length > 0);
+    assert.deepEqual(trial, playback.map(({ phraseSource, ...hit }) => hit));
+    assert.notEqual(trial[0], playback[0]);
+    assert.ok(Object.isFrozen(playback[0]));
+    assert.equal(manual.velocity, 113);
+  }
+});
+
 test('representative factory styles favor audible signature hits while seeded rerolls still vary the kit',
   t => assertStyleSignatures(t, ['deep-house', 'reggae', 'swing-jazz']));
 
