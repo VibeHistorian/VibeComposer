@@ -15,7 +15,7 @@ import type { ModifierState } from '../../core/ui/modifier-observer';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
-import type { Application as PixiApplication, Color as PixiColor, Graphics as PixiGraphics, StrokeStyle } from 'pixi.js';
+import type { Application as PixiApplication, Color as PixiColor, Graphics as PixiGraphics, Sprite, StrokeStyle } from 'pixi.js';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import type { PhraseSource } from '../../core/music/phrase';
 import { snapMidiToScale, type PhraseDragMode } from '../../core/music/phrase-edit';
@@ -272,6 +272,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly verticalScroll = viewChild<ElementRef<HTMLDivElement>>('verticalScroll');
   private readonly verticalContent = viewChild<ElementRef<HTMLDivElement>>('verticalContent');
   private staticGraphics?: PixiGraphics;
+  private staticSprite?: Sprite;
+  private staticTextureLimit = 0;
   private dynamicGraphics?: PixiGraphics;
   private colorClass?: typeof PixiColor;
   private readonly preferences = inject(UiPreferencesService);
@@ -389,7 +391,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     canvas?.removeEventListener('focus', this.onCanvasFocus);
     canvas?.removeEventListener('blur', this.onCanvasBlur);
     canvas?.removeEventListener('wheel', this.onCanvasWheel);
-    this.app?.destroy({ removeView: true }, { children: true });
+    canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.staticSprite?.destroy({ texture: true, textureSource: true });
+    this.app?.destroy({ removeView: true }, { children: true, context: true });
     this.app = undefined;
   }
 
@@ -399,8 +403,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const pixi = await import('./score-pixi');
       if (this.destroyed) return;
       this.colorClass = pixi.Color;
-      this.staticGraphics = new pixi.Graphics({ roundPixels: false });
-      this.dynamicGraphics = new pixi.Graphics({ roundPixels: false });
       app = new pixi.Application();
       await app.init({
         width: Math.max(1, host.clientWidth),
@@ -418,7 +420,23 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         return;
       }
       this.app = app;
-      app.stage.addChild(this.staticGraphics, this.dynamicGraphics);
+      this.staticGraphics = new pixi.Graphics({ roundPixels: false });
+      this.dynamicGraphics = new pixi.Graphics({ roundPixels: false });
+      app.stage.addChild(this.staticGraphics);
+      if ('gl' in app.renderer && app.renderer.context.supports.msaa) {
+        const gl = app.renderer.gl;
+        this.staticTextureLimit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+        this.staticSprite = new pixi.Sprite(pixi.RenderTexture.create({
+          width: 1, height: 1, resolution: app.renderer.resolution, antialias: true, dynamic: true,
+        }));
+        // Capture with the screen's Y orientation to preserve its antialias sample positions.
+        // Flip the sprite back around its bottom edge when displaying the texture.
+        this.staticSprite.anchor.y = 1;
+        this.staticSprite.scale.y = -1;
+        this.staticSprite.visible = false;
+        app.stage.addChild(this.staticSprite);
+      }
+      app.stage.addChild(this.dynamicGraphics);
       const canvas = app.canvas;
       // Pixi creates this element outside Angular's scoped template styles.
       // Absolute positioning prevents its backing size from growing the grid.
@@ -448,12 +466,18 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       canvas.addEventListener('blur', this.onCanvasBlur);
       // A non-passive listener is required to suppress browser Ctrl+wheel zoom.
       canvas.addEventListener('wheel', this.onCanvasWheel, { passive: false });
+      canvas.addEventListener('webglcontextrestored', this.onContextRestored);
       this.resizeRenderer();
     } catch (error: unknown) {
-      if (app?.renderer) app.destroy({ removeView: false }, { children: true });
+      this.staticSprite?.destroy({ texture: true, textureSource: true });
+      this.staticSprite = undefined;
+      if (app?.renderer) app.destroy({ removeView: true }, { children: true, context: true });
+      this.app = undefined;
       console.error('Could not initialize the score renderer.', error);
     }
   }
+
+  private readonly onContextRestored = (): void => this.drawDynamic(true);
 
   readonly onCanvasWheel = (event: WheelEvent): void => {
     this.noteTooltip.set(null); this.timeTooltip.set(null);
@@ -1493,7 +1517,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.focusedNoteIndex = focusedNote ? this.hitAreas.findIndex((area) => area.note.id === focusedNote.id && area.note.part === focusedNote.part && area.note.startBeat === focusedNote.startBeat) : -1;
     this.describeCanvas(this.hitAreas[this.focusedNoteIndex]?.note);
     // Overlay inputs must not become dependencies of the static model effect.
-    untracked(() => this.drawDynamic());
+    untracked(() => this.drawDynamic(true));
   }
 
   private sampleNoteGlides(note: ScoreCanvasNote, curves: PhraseGlides): NoteGlideSamples {
@@ -1530,7 +1554,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     return polygon.length >= 6 ? graphics.poly(polygon) : undefined;
   }
 
-  private drawDynamic(): void {
+  private drawDynamic(staticChanged = false): void {
     if (!this.app || this.width <= 0 || this.height <= 0) return;
     const graphics = this.dynamicGraphics;
     const Color = this.colorClass;
@@ -1653,6 +1677,28 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       graphics.roundRect(focused.x - 1, focused.y - 1, focused.width + 2, focused.height + 2, 3)
         .stroke({ color: accent.toNumber(), alpha: 0.95, width: 1 });
     }
+    this.updateStaticCache(staticChanged);
     this.app.render();
+  }
+
+  private updateStaticCache(staticChanged: boolean): void {
+    const sprite = this.staticSprite;
+    const score = this.staticGraphics;
+    if (!sprite || !score || !this.app) return;
+    if (staticChanged) {
+      // Consecutive scroll, zoom and edit updates can draw the geometry directly.
+      score.visible = true;
+      sprite.visible = false;
+      return;
+    }
+    if (sprite.visible) return;
+    const renderer = this.app.renderer;
+    const resolution = renderer.resolution;
+    if (Math.round(Math.max(this.width, this.height) * resolution) > this.staticTextureLimit) return;
+    // Take one snapshot on the first overlay-only frame. Long notes can extend past both edges.
+    sprite.texture.source.resize(this.width, this.height, resolution);
+    renderer.render({ container: score, target: sprite.texture, clear: true, flipY: true });
+    score.visible = false;
+    sprite.visible = true;
   }
 }

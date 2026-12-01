@@ -31,7 +31,33 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await wait(()=>document.querySelectorAll('button.score-ruler-section').length>=2);
     const headers=()=>[...document.querySelectorAll('button.score-ruler-section')];
     const selected=()=>headers().flatMap((button,index)=>button.getAttribute('aria-pressed')==='true'?[index]:[]);
-    const click=async(index,modifiers={})=>{headers()[index].dispatchEvent(new MouseEvent('click',{bubbles:true,...modifiers}));await new Promise(r=>setTimeout(r,60));return selected();};
+    const canvas=await wait(()=>document.querySelector('vc-score-canvas canvas'));
+    const gl=canvas.getContext('webgl2');
+    const readScore=()=>{
+      const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+      gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels;
+    };
+    const checkFocusedScore=()=>{
+      // An overlay redraw presents the current snapshot. A zero-delta wheel redraws the same viewport directly.
+      canvas.dispatchEvent(new PointerEvent('pointerleave'));
+      const cached=readScore();
+      canvas.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,cancelable:true}));
+      const direct=readScore();
+      let difference=0,energy=0;
+      for(let i=0;i<direct.length;i++) {
+        if(i%4===3)continue;
+        difference+=Math.abs(direct[i]-cached[i]);
+        energy+=direct[i];
+      }
+      if(!energy||difference/energy>.02)throw Error('Cached score differs from the current section viewport');
+    };
+    const click=async(index,modifiers={})=>{
+      headers()[index].dispatchEvent(new MouseEvent('click',{bubbles:true,...modifiers}));
+      await new Promise(r=>setTimeout(r,60));
+      checkFocusedScore();
+      return selected();
+    };
     const plain=await click(0),shift=await click(1,{shiftKey:true}),ctrl=await click(0,{ctrlKey:true}),meta=await click(1,{metaKey:true}),cleared=await click(1);
     const b=headers()[0].getBoundingClientRect();
     return {plain,shift,ctrl,meta,cleared,background:getComputedStyle(headers()[0]).backgroundColor,x:b.left+Math.min(8,b.width/2),y:b.top+b.height/2};

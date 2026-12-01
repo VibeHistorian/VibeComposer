@@ -399,6 +399,52 @@ test('selection updates redraw only overlays without rebuilding static geometry 
   } finally { watches.forEach(watch => watch.destroy()); }
 });
 
+test('overlay frames reuse one viewport snapshot until the score or viewport changes', () => {
+  const { component: c } = fixture();
+  const captures = [];
+  const texture = { source: { resize(width, height, resolution) {
+    assert.deepEqual([width, height, resolution], [c.width, c.height, 2]);
+  } } };
+  c.staticTextureLimit = 2048;
+  c.staticSprite = { texture, visible: false };
+  c.staticGraphics = { clear() {}, rect() { return this; }, fill() { return this; } };
+  c.app.renderer = { resolution: 2, render({ container, target }) {
+    assert.equal(container, c.staticGraphics);
+    assert.equal(container.visible, true);
+    assert.equal(target, texture);
+    captures.push([c.model.totalBeats, c.horizontalScale]);
+  } };
+  c.model = { tracks: [], notes: [], sections: [], totalBeats: 64, hiddenTrackIds: new Set() };
+  c.drawStatic();
+  c.drawDynamic();
+  c.drawDynamic();
+  assert.deepEqual(captures, [[64, 4]]);
+  assert.equal(c.staticGraphics.visible, false);
+
+  c.model.totalBeats = 128;
+  c.drawStatic();
+  c.pendingSectionFocus = { startBeat: 32, endBeat: 40 };
+  c.drawStatic();
+  assert.equal(c.staticSprite.visible, false);
+  assert.equal(c.staticGraphics.visible, true);
+  assert.equal(captures.length, 1, 'consecutive static redraws do not bake textures');
+  c.drawDynamic();
+  assert.deepEqual(captures[1], [128, 16]);
+
+  c.width = 1200;
+  c.drawStatic();
+  c.drawDynamic();
+  assert.equal(captures.length, 2, 'oversized render targets use direct rendering');
+  assert.equal(c.staticGraphics.visible, true);
+  c.width = 700;
+  c.drawStatic();
+  c.drawDynamic();
+  c.onContextRestored();
+  assert.equal(c.staticSprite.visible, false);
+  c.drawDynamic();
+  assert.equal(captures.length, 4);
+});
+
 test('empty score clicks seek through the zoomed and panned viewport, including scaled canvas bounds', () => {
   const { component } = fixture();
   component.onCanvasClick({ button: 0, clientX: 300, clientY: 20 });
