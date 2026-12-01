@@ -287,10 +287,10 @@ export function planSectionVariations(tracks: readonly CompositionTrack[], secti
 export function resolveVariationPatch(track: CompositionTrack, section: ArrangementSection, globals: MelodyGlobalSettings = {}): PartSettingsPatch {
   if (!section.variations || !section.trackPresence?.[track.id]) return {};
   const choice = section.variations?.choices.find(c => c.trackId === track.id);
-  if (choice && variationBlockedKeys(section, track, choice.kind).length) return {};
+  if (!choice?.enabled || variationBlockedKeys(section, track, choice.kind).length) return {};
   const effective = { ...track, generatorSettings: { ...track.generatorSettings,
     ...section.rolePartOverrides?.[track.role], ...section.trackPartOverrides?.[track.id] } } as CompositionTrack;
-  return choice ? variationPatch(effective, choice, globals) : {};
+  return variationPatch(effective, choice, globals);
 }
 
 export function pruneVariations(variations: SectionVariations | undefined, removed: ReadonlySet<string>): SectionVariations | undefined {

@@ -13,7 +13,7 @@ import { type ArrangementSection, type SectionType, SECTION_TYPES } from '../../
 import type { CompositionProject } from '../../core/project/project.model';
 import type { CompositionTrack } from '../../core/project/track.model';
 import { shouldGenerateTrackInSection } from '../../core/music/arrangement-generator';
-import { resolveProjectTimeline } from '../../core/music/project-timeline';
+import { resolveProjectTimeline, type TimelineNote } from '../../core/music/project-timeline';
 import { hasManualPhrase } from '../../core/music/phrase-range-edit';
 import type { SettingsTarget } from '../../core/ui/workspace-ui.service';
 import type { PlaybackRange } from '../../core/audio/audio-playback.service';
@@ -197,24 +197,39 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
   readonly timelineBounds = computed(() => this.timeline().soundingBounds);
 
   private readonly cellNotes = computed(() => {
-    const trackNotes = this.trackNotes();
+    const byTrack = new Map<string, Map<string, TimelineNote[]>>();
+    for (const [id, notes] of Object.entries(this.trackNotes())) {
+      const bySection = new Map<string, TimelineNote[]>();
+      for (const note of notes) {
+        if (note.sectionId === undefined) continue;
+        const bucket = bySection.get(note.sectionId);
+        if (bucket) bucket.push(note);
+        else bySection.set(note.sectionId, [note]);
+      }
+      byTrack.set(id, bySection);
+    }
     const previews = new Map<string, readonly PreviewNote[]>();
     for (const section of this.sections()) {
-      const sectionEndBeat = section.startBeat + sectionDurationBeats(this.project(), section.section);
+      const sectionBeats = sectionDurationBeats(this.project(), section.section);
+      const sectionEndBeat = section.startBeat + sectionBeats;
       for (const group of this.groups()) {
-        const notes = this.overviewTracks(section.section, group).flatMap((track) => (trackNotes[track.id] ?? [])
-          .filter((note) => note.sectionId === section.section.id).map(note => ({ ...note, trackIndex: group.tracks.indexOf(track) })));
+        const notes = this.overviewTracks(section.section, group).flatMap(track => {
+          const trackIndex = group.tracks.indexOf(track);
+          return (byTrack.get(track.id)?.get(section.section.id) ?? []).map(note => ({ note, trackIndex }));
+        });
         if (notes.length === 0) {
           previews.set(this.cellKey(section.section.id, group.role), []);
           continue;
         }
-        const minPitch = Math.min(...notes.map((note) => note.midi));
-        const maxPitch = Math.max(...notes.map((note) => note.midi));
+        let minPitch = Infinity, maxPitch = -Infinity;
+        for (const { note } of notes) {
+          minPitch = Math.min(minPitch, note.midi);
+          maxPitch = Math.max(maxPitch, note.midi);
+        }
         const pitchSpan = Math.max(12, maxPitch - minPitch);
         const previewMaxPitch = (minPitch + maxPitch + pitchSpan) / 2;
-        const sectionBeats = sectionDurationBeats(this.project(), section.section);
-        previews.set(this.cellKey(section.section.id, group.role), notes.map((note) => ({
-          trackIndex: note.trackIndex,
+        previews.set(this.cellKey(section.section.id, group.role), notes.map(({ note, trackIndex }) => ({
+          trackIndex,
           leftPercent: (note.startBeat - section.startBeat) / sectionBeats * 100,
           widthPercent: Math.max(0.45, note.durationBeats / sectionBeats * 100),
           pitchPosition: (previewMaxPitch - note.midi) / pitchSpan,

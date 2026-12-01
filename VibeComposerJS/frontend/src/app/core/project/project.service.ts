@@ -456,7 +456,7 @@ export class ProjectService {
     const policy = decodeTrackGenerationPolicy(role, { ...previous, ...patch });
     if (!policy) return 'invalid';
     if (Object.entries(policy).every(([key, value]) => value === (previous as unknown as Record<string, unknown>)[key])) return 'unchanged';
-    return this.commitPartWorkflow({ ...current, trackGenerationPolicies: { ...current.trackGenerationPolicies, [role]: policy } },
+    return this.commit({ ...current, trackGenerationPolicies: { ...current.trackGenerationPolicies, [role]: policy } },
       this.controlHistoryKey(['policy', role], patch));
   }
 
@@ -508,7 +508,7 @@ export class ProjectService {
     const policy = decodeInstrumentPolicy(role, { ...previous, ...patch });
     if (!policy) return 'invalid';
     if (Object.entries(policy).every(([key, value]) => value === previous[key as keyof InstrumentGenerationPolicy])) return 'unchanged';
-    return this.commitPartWorkflow({ ...current, instrumentGenerationPolicies: { ...current.instrumentGenerationPolicies, [role]: policy } },
+    return this.commit({ ...current, instrumentGenerationPolicies: { ...current.instrumentGenerationPolicies, [role]: policy } },
       this.controlHistoryKey(['instrument-policy', role], patch));
   }
 
@@ -517,7 +517,7 @@ export class ProjectService {
     if (!ARRANGED_PARTS.includes(role)) return 'invalid';
     const current = this.state();
     const candidate = this.buildInstrumentReroll(current, role, trackId);
-    return candidate ? candidate === current ? 'unchanged' : this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? candidate === current ? 'unchanged' : this.commit(candidate) : 'invalid';
   }
 
   private buildInstrumentReroll(current: CompositionProject, role: ArrangedPart, trackId?: string): CompositionProject | undefined {
@@ -554,7 +554,7 @@ export class ProjectService {
       .sort((a, b) => Number(b.id.match(/(\d+)$/)?.[1] ?? members.indexOf(b) + 1)
         - Number(a.id.match(/(\d+)$/)?.[1] ?? members.indexOf(a) + 1));
     const removed = new Set(removable.slice(0, members.length - target).map(track => track.id));
-    return this.commitPartWorkflow(fitVariationCapacity({ ...current, tracks: current.tracks.filter(track => !removed.has(track.id)),
+    return this.commit(fitVariationCapacity({ ...current, tracks: current.tracks.filter(track => !removed.has(track.id)),
       arrangement: current.arrangement.map(section => ({ ...section,
         ...(section.variations ? { variations: pruneVariations(section.variations, removed) } : {}),
         trackPresence: Object.fromEntries(Object.entries(section.trackPresence).filter(([id]) => !removed.has(id))),
@@ -599,7 +599,7 @@ export class ProjectService {
     const staged = { ...current, tracks, arrangement };
     if (role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit') {
       const candidate = this.buildDrumKitReroll(staged, created, count);
-      return this.commitPartWorkflow({ ...candidate, trackRerollCounts: { ...current.trackRerollCounts, drums: count + 1 } });
+      return this.commit({ ...candidate, trackRerollCounts: { ...current.trackRerollCounts, drums: count + 1 } });
     }
     const members = tracks.filter(track => track.role === role);
     const drumContext = { onlyAdd: true, totalTracks: members.length, reservedPitches: projectDrumPitches(current),
@@ -608,13 +608,13 @@ export class ProjectService {
     const group = this.accompanimentTargets(staged, role, created);
     if (group.length) {
       const planned = planAccompanimentReroll(staged, group[0].role, instrumentTracks as AccompanimentTrack[], seed);
-      return this.commitPartWorkflow({ ...staged, tracks: [...current.tracks, ...planned],
+      return this.commit({ ...staged, tracks: [...current.tracks, ...planned],
         trackRerollCounts: { ...current.trackRerollCounts, [role]: count + 1 } });
     }
     const settings = rerollRoleSettings(seed, role, policy, instrumentTracks, created.map(track => members.indexOf(track) + 1), drumContext);
     const generated = instrumentTracks.map((track, index) => ({ ...track, generatorSettings: settings[index] } as CompositionTrack));
     const replacements = new Map(generated.map(track => [track.id, track]));
-    return this.commitPartWorkflow({ ...current, tracks: tracks.map(track => replacements.get(track.id) ?? track),
+    return this.commit({ ...current, tracks: tracks.map(track => replacements.get(track.id) ?? track),
       arrangement,
       trackRerollCounts: { ...current.trackRerollCounts, [role]: count + 1 } });
   }
@@ -657,7 +657,7 @@ export class ProjectService {
         phraseForTrack(next, track);
         resolvedTrackPhrase(next, track);
       }
-      return this.commitPartWorkflow(next);
+      return this.commit(next);
     } catch (error) {
       this.generationFailure.set(error instanceof Error ? error.message : 'The requested music could not be generated.');
       return 'invalid';
@@ -683,13 +683,13 @@ export class ProjectService {
       if (!candidate) return 'invalid';
       next = candidate;
     }
-    return next === current ? 'unchanged' : this.commitPartWorkflow(next);
+    return next === current ? 'unchanged' : this.commit(next);
   }
 
   rerollRoleTracks(role: ArrangedPart, trackId?: string): PartWorkflowResult {
     if (!ARRANGED_PARTS.includes(role)) return 'invalid';
     const candidate = this.buildRoleReroll(this.state(), role, trackId);
-    return candidate ? candidate === this.state() ? 'unchanged' : this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? candidate === this.state() ? 'unchanged' : this.commit(candidate) : 'invalid';
   }
 
   /** Overview shortcuts are section-local and commit the entire gesture once. */
@@ -779,7 +779,7 @@ export class ProjectService {
     const nextSection = { ...section, rolePartOverrides, trackPartOverrides,
       ...(section.trackPhrases !== undefined ? { trackPhrases } : {}),
       ...(generatedTrackIds.size || section.generatedTrackIds !== undefined ? { generatedTrackIds: [...generatedTrackIds] } : {}) };
-    return this.commitPartWorkflow({ ...current, trackRerollCounts: counts,
+    return this.commit({ ...current, trackRerollCounts: counts,
       arrangement: current.arrangement.map(item => item === section ? nextSection : item) });
   }
 
@@ -960,14 +960,7 @@ export class ProjectService {
         next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, behavior.variationRerolls)!;
     }
     if (next === current) return 'unchanged';
-    // Rendering also asks for the global phrase (note counts) and for section
-    // layouts/dependencies. Resolve both before publishing any candidate state.
-    // Successful layouts are cached and reused by the view and playback.
-    for (const track of next.tracks) {
-      phraseForTrack(next, track);
-      resolvedTrackPhrase(next, track);
-    }
-    return this.commitPartWorkflow(next);
+    return this.commit(next, undefined, true);
   }
 
   updatePartSettings(scope: PartSettingsScope, patch: PartSettingsPatch, compactAs?: string): void {
@@ -1069,12 +1062,12 @@ export class ProjectService {
     if (section) {
       const trackPartOverrides = { ...section.trackPartOverrides };
       for (const [id, patch] of patches) trackPartOverrides[id] = copyPartSettings({ ...trackPartOverrides[id], ...patch });
-      return this.commitPartWorkflow({ ...current, arrangement: current.arrangement.map(item => item.id === section.id
+      return this.commit({ ...current, arrangement: current.arrangement.map(item => item.id === section.id
         ? { ...item, trackPartOverrides } : item) });
     }
     const tracks = current.tracks.map(track => patches.has(track.id)
       ? { ...track, generatorSettings: copyPartSettings({ ...track.generatorSettings, ...patches.get(track.id) }) } as CompositionTrack : track);
-    return this.commitPartWorkflow({ ...current, tracks });
+    return this.commit({ ...current, tracks });
   }
 
   /** Snapshot each current member independently; mixed cells never pick a representative track. */
@@ -1085,7 +1078,7 @@ export class ProjectService {
   /** Promote each member's effective musical values independently, including track exceptions. */
   copyPartSettingsToGlobals(scope: LocalPartSettingsScope): PartWorkflowResult {
     const candidate = this.buildPartSettingsGlobals(scope);
-    return candidate ? candidate === this.state() ? 'unchanged' : this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? candidate === this.state() ? 'unchanged' : this.commit(candidate) : 'invalid';
   }
 
   partSettingsGlobalsWouldChange(scope: LocalPartSettingsScope): boolean {
@@ -1132,14 +1125,14 @@ export class ProjectService {
     const trackPartOverrides = { ...source.trackPartOverrides };
     delete rolePartOverrides[scope.role];
     for (const track of tracks) delete trackPartOverrides[track.id];
-    return this.commitPartWorkflow({ ...current, arrangement: current.arrangement.map((section) => section === source
+    return this.commit({ ...current, arrangement: current.arrangement.map((section) => section === source
       ? { ...section, rolePartOverrides, trackPartOverrides } : section) });
   }
 
   private copyLocalPartSettings(scope: LocalPartSettingsScope, sectionIds: readonly string[],
     mode: 'overrides' | 'effective', includeSource: boolean): PartWorkflowResult {
     const candidate = this.buildLocalPartSettingsCopy(scope, sectionIds, mode, includeSource);
-    return candidate ? candidate === this.state() ? 'unchanged' : this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? candidate === this.state() ? 'unchanged' : this.commit(candidate) : 'invalid';
   }
 
   private buildLocalPartSettingsCopy(scope: LocalPartSettingsScope, sectionIds: readonly string[],
@@ -1186,19 +1179,6 @@ export class ProjectService {
       return { ...section, trackPartOverrides };
     });
     return changed ? { ...current, arrangement } : current;
-  }
-
-  private commitPartWorkflow(next: CompositionProject, controlKey?: string): PartWorkflowResult {
-    // Validate the complete candidate before committing: a conflict in one destination rejects the entire batch.
-    if (!reconcileDrumKit(next, this.state())) {
-      this.generationFailure.set(`A project supports at most ${MAX_DRUM_SOUNDS} distinct drum sounds. Choose a sound already in use or replace its final use.`);
-      return 'invalid';
-    }
-    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
-    const before = this.state();
-    this.commit(next, controlKey);
-    if (this.generationFailure()) return 'invalid';
-    return before === this.state() ? 'unchanged' : 'changed';
   }
 
   importProjectJson(json: string, destination: ProjectOpenDestination = 'preference'): boolean {
@@ -1336,13 +1316,13 @@ export class ProjectService {
   loadTrackPreset(role: ArrangedPart | 'all', tracks: unknown, replace: boolean): PartWorkflowResult {
     const candidate = loadTrackPreset(this.state(), role, tracks, replace,
       (added, section) => generateTrackPresence(added, this.behaviorSettings().sectionTypeChances[section.type]));
-    return candidate ? this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? this.commit(candidate) : 'invalid';
   }
 
   loadSectionRolePreset(sectionId: string, role: ArrangedPart, tracks: unknown): PartWorkflowResult {
     const current = this.state();
     const candidate = loadSectionRolePreset(current, sectionId, role, tracks);
-    return candidate ? candidate === current ? 'unchanged' : this.commitPartWorkflow(candidate) : 'invalid';
+    return candidate ? candidate === current ? 'unchanged' : this.commit(candidate) : 'invalid';
   }
 
   addTrack(role: ArrangedPart, scorePoint?: { sectionId: string; midi: number; scope?: 'section' | 'global' }): string | undefined {
@@ -1756,13 +1736,13 @@ export class ProjectService {
   randomizeArrangementVariations(sectionId?: string, policy?: VariationPolicy, seed?: bigint): PartWorkflowResult {
     const next = arrangementCommands.randomizeArrangementVariations(this.state(),
       seed ?? BigInt(Math.floor(Math.random() * 0x1000000000000)), sectionId, policy, this.behaviorSettings().variationRerolls);
-    return next ? this.commitPartWorkflow(next) : 'invalid';
+    return next ? this.commit(next) : 'invalid';
   }
 
   setArrangementVariationEnabled(sectionId: string, trackId: string, enabled: boolean): PartWorkflowResult {
     const current = this.state(), section = current.arrangement.find(s => s.id === sectionId);
     if (typeof enabled !== 'boolean' || !section?.variations?.choices.some(c => c.trackId === trackId)) return 'invalid';
-    return this.commitPartWorkflow({ ...current, arrangement: current.arrangement.map(s => s !== section ? s : {
+    return this.commit({ ...current, arrangement: current.arrangement.map(s => s !== section ? s : {
       ...s, variations: { ...section.variations!, choices: section.variations!.choices.map(c => c.trackId === trackId ? { ...c, enabled } : c) },
     }) });
   }
@@ -1770,7 +1750,7 @@ export class ProjectService {
   resetArrangementVariations(sectionId?: string): PartWorkflowResult {
     const current = this.state();
     if (sectionId !== undefined && !current.arrangement.some(s => s.id === sectionId)) return 'invalid';
-    return this.commitPartWorkflow({ ...current, arrangement: current.arrangement.map(s => sectionId !== undefined && s.id !== sectionId
+    return this.commit({ ...current, arrangement: current.arrangement.map(s => sectionId !== undefined && s.id !== sectionId
       ? s : { ...s, variations: undefined }) });
   }
 
@@ -1789,7 +1769,7 @@ export class ProjectService {
         return !flags || typeof flags !== 'object' || Array.isArray(flags)
           || Object.keys(flags).length !== current.tracks.length || current.tracks.some(track => typeof flags[track.id] !== 'boolean');
       }))) return 'invalid';
-    return this.commitPartWorkflow({ ...current,
+    return this.commit({ ...current,
       ...(options.policy ? { arrangementVariationPolicy: structuredClone(options.policy) } : {}),
       arrangement: current.arrangement.map(section => ({ ...section,
         ...(Object.hasOwn(draft, section.id) ? { variations: draft[section.id] === undefined ? undefined : structuredClone(draft[section.id]) } : {}),
@@ -1906,21 +1886,21 @@ export class ProjectService {
     this.refreshHistory();
   }
 
-  private commit(next: CompositionProject, controlKey?: string): void {
+  private commit(next: CompositionProject, controlKey?: string, validateAllPhrases = false): PartWorkflowResult {
     const current = this.state();
     const kit = reconcileDrumKit(next, current);
     if (!kit) {
       this.generationFailure.set(`A project supports at most ${MAX_DRUM_SOUNDS} distinct drum sounds. Replace an unused sound or choose a sound already in use.`);
-      return;
+      return 'invalid';
     }
     next = kit;
-    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random) || JSON.stringify(current) === JSON.stringify(next)) {
-      return;
-    }
+    if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
+    const unchanged = JSON.stringify(current) === JSON.stringify(next);
+    if (unchanged && !validateAllPhrases) return 'unchanged';
     // Exercise both the global preview and section/dependency pipeline before
     // publishing signals, changing history or persisting an unusable candidate.
     try {
-      if (!samePhraseInputs(current, next)) {
+      if (validateAllPhrases || !samePhraseInputs(current, next)) {
         validateMelodyGrids(next);
         for (const track of next.tracks) {
           phraseForTrack(next, track);
@@ -1929,15 +1909,17 @@ export class ProjectService {
       }
     } catch (error) {
       this.generationFailure.set(error instanceof Error ? error.message : 'The requested music could not be generated.');
-      return;
+      return 'invalid';
     }
     this.generationFailure.set(null);
+    if (unchanged) return 'unchanged';
     if (historyContent(current) === historyContent(next)) {
       this.state.set(next);
       this.persist();
-      return;
+      return 'changed';
     }
     this.publishHistoryEdit(current, next, controlKey);
+    return 'changed';
   }
 
   private publishHistoryEdit(current: CompositionProject, next: CompositionProject, controlKey?: string): void {

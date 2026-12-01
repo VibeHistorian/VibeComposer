@@ -1248,7 +1248,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const phrasePitchMax = Math.min(127, notePitchMax + 2);
     const drumTracks = tracks.filter(track => track.color === 'drums');
     this.drumRows = drumTracks.filter(track => !hiddenTrackIds.has(track.id)).map(track => {
-      const midi = track.drumPitch ?? [...visibleNotes, ...ghosts].find(note => note.part === track.id)?.midi ?? 36;
+      const midi = track.drumPitch ?? visibleNotes.find(note => note.part === track.id)?.midi
+        ?? ghosts.find(note => note.part === track.id)?.midi ?? 36;
       const duplicate = drumTracks.filter(other => (other.drumPitch ?? 36) === midi).length > 1;
       return { trackId: track.id, midi, label: drumInstrumentName(midi).toUpperCase()
         + (duplicate ? '[' + (track.trackOrder ?? drumTracks.indexOf(track) + 1) + ']' : '') };
@@ -1407,6 +1408,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       }
     }
     const noteShapeMode = editable ? 'classic' : this.preferences.scoreNoteShape();
+    const geometry = this.timeGeometry;
+    const drumRowIndex = new Map(this.drumRows.map((row, index) => [row.trackId, index]));
     const trackGlides = this.trackGlides();
     const hasGlides = trackGlides.size > 0;
     const pitchRowHeight = this.laneHeight;
@@ -1421,15 +1424,15 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       return value;
     };
     // Ghosts paint first and stay out of the note selection and editing hit areas.
-    for (const { note, ghost } of [
-      ...ghosts.map(note => ({ note, ghost: true })),
-      ...notes.map(note => ({ note, ghost: false })),
-    ]) {
+    for (let index = 0; index < ghosts.length + notes.length; index++) {
+      const ghost = index < ghosts.length;
+      const note = ghost ? ghosts[index] : notes[index - ghosts.length];
       const sourceIndex = trackIndexes.get(note.part);
       const trackIndex = note.color === 'drums' ? 1 : 0;
       if (!ghost && (sourceIndex === undefined || hiddenTrackIds.has(note.part))) continue;
-      if (note.color === 'drums' && (!this.drumHeight || !this.drumRows.some(row => row.trackId === note.part))) continue;
-      const x = this.scoreX(note.startBeat);
+      const drumIndex = note.color === 'drums' ? drumRowIndex.get(note.part) : undefined;
+      if (note.color === 'drums' && (!this.drumHeight || drumIndex === undefined)) continue;
+      const x = scoreX(note.startBeat, geometry);
       const noteWidth = Math.max(3, note.durationBeats * beatWidth);
       if (x + noteWidth < 0 || x > this.width) continue;
       const curves = hasGlides ? trackGlides.get(note.part) : undefined;
@@ -1441,8 +1444,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         ? (note.color === 'drums' ? drumBendScale : pitchRowHeight) : 0;
       const pitchShifted = bendScale !== 0;
       const tipOffset = pitchShifted ? (onsetPitch - releasePitch) * bendScale : 0;
-      const centerY = (note.color === 'drums'
-        ? this.harmonicHeight + (this.drumRows.findIndex(row => row.trackId === note.part) + 0.5) * drumRowHeight
+      const centerY = (drumIndex !== undefined
+        ? this.harmonicHeight + (drumIndex + 0.5) * drumRowHeight
         : (this.pitchMax - note.midi + 0.5) * pitchRowHeight - this.verticalOffset) - onsetPitch * bendScale;
       const top = note.color === 'drums' ? this.harmonicHeight : 0;
       const bottom = note.color === 'drums' ? scoreHeight : this.harmonicHeight;

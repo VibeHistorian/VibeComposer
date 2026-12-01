@@ -18,11 +18,11 @@ import { generateBassline } from './bass-generator';
 import { generateChordPart } from './chord-generator';
 import { generateDrumPart } from './drum-generator';
 import { generateMelody } from './melody-generator';
-import { resolvePartTrack } from './part-settings';
+import { decodePartPatch, resolvePartTrack } from './part-settings';
 import { applyPartTiming } from './part-processing';
 import { melodyContext, type MelodyContext } from './melody-context';
 import { isMelodyGrid } from './melody-grid';
-import { baseGenerationHarmony, sectionGenerationHarmony, withTrackSeed } from './project-harmony';
+import { baseGenerationHarmony, sectionGenerationHarmony, trackGenerationSeed } from './project-harmony';
 import type { GenerationHarmony } from './harmony-voicing';
 import { sectionDurationBeats, sectionProject, sectionTranspose } from './section-context';
 import { trackHasSectionHarmony, trackHasSectionRhythm } from './harmony-display';
@@ -73,14 +73,31 @@ function usesMelodyRhythm(track: CompositionTrack): boolean {
 /** Share a generated cycle across equivalent sections and immutable project snapshots. */
 function generatedTrackPhrase(project: CompositionProject, track: CompositionTrack, context: MelodyContext | undefined,
   harmony: GenerationHarmony, actualBeats = false): readonly PhraseNote[] {
+  const notes = cachedTrackCycle(project, track, context, harmony, actualBeats);
+  if (track.role !== 'chords') return notes;
+  // Octave alternatives in accompaniment fitting share the same strum and timing draws.
+  const transpose = track.generatorSettings.transpose ?? 0;
+  return notes.map(note => ({ id: note.id, midi: Math.max(0, Math.min(127, note.midi + transpose)),
+    startBeat: note.startBeat, durationBeats: note.durationBeats, velocity: note.velocity }));
+}
+
+function cachedTrackCycle(project: CompositionProject, track: CompositionTrack, context: MelodyContext | undefined,
+  harmony: GenerationHarmony, actualBeats: boolean): readonly PhraseNote[] {
   const { role, generatorSettings } = track;
-  const seed = BigInt(withTrackSeed(project, track).seed);
+  const seed = trackGenerationSeed(project, track);
   const melody = usesMelodyRhythm(track) ? context ?? sectionMelodyContext(project) : undefined;
   const orderOffset = role === 'arpeggio' ? track.orderOffset
     ?? Math.max(1, project.tracks.filter(candidate => candidate.role === role).findIndex(candidate => candidate.id === track.id) + 1) : undefined;
   const harmonyInputs = role === 'drums' ? project.progression.length
     : [project.scale, project.progression, project.progressionChords, generationHarmonyInputs(role, harmony)];
-  const key = JSON.stringify([role, seed.toString(), generatorSettings, harmonyInputs,
+  let settingsKey = generatorSettings;
+  if (role === 'chords' && generatorSettings.transpose !== undefined) {
+    // Validate the excluded field even on cache hits. Other fields, including explicit undefined, keep their exact keys.
+    if (!decodePartPatch('chords', { transpose: generatorSettings.transpose })) throw new RangeError('Chord generation settings are outside the supported range.');
+    const { transpose, ...cycleSettings } = generatorSettings;
+    settingsKey = cycleSettings;
+  }
+  const key = JSON.stringify([role, seed.toString(), settingsKey, harmonyInputs,
     role === 'melody' ? project.melodyGlobal : undefined, melody?.pitches, orderOffset, actualBeats], generationKeyValue);
   const cached = generatedPhrases.get(key);
   if (cached) {
@@ -116,12 +133,12 @@ function generateUntimedTrackPhrase(project: CompositionProject, track: Composit
           durationBeats: note.durationBeats, velocity: note.velocity }));
       break;
     case 'chords':
-      notes = generateChordPart(seed, BASE_KEY, project.scale, project.progression, track.generatorSettings, project.progressionChords, harmony)
+      return generateChordPart(seed, BASE_KEY, project.scale, project.progression, track.generatorSettings, project.progressionChords, harmony)
         .flatMap((hit, hitIndex) => hit.pitches.map((midi, pitchIndex) => ({
           id: `chords-${hitIndex}-${pitchIndex}`, midi, startBeat: hit.startBeat + (hit.pitchOffsets?.[pitchIndex] ?? 0),
-          durationBeats: hit.pitchDurations?.[pitchIndex] ?? hit.durationBeats, velocity: hit.velocity,
+          durationBeats: (hit.pitchDurations?.[pitchIndex] ?? hit.durationBeats) * (track.generatorSettings.noteLengthMultiplier ?? 100) / 100,
+          velocity: hit.velocity,
         })));
-      break;
     case 'arpeggio':
       notes = generateArpeggio(seed, BASE_KEY, project.scale, project.progression, track.generatorSettings, project.progressionChords,
         melody, harmony, orderOffset)
@@ -200,8 +217,8 @@ export function resolvedTrackPhrase(project: CompositionProject, track: Composit
   if (!cache) { cache = new WeakMap(); trackLayouts.set(project, cache); }
   let notes = cache.get(track);
   if (!notes) {
-    const processed = processOutputNotes(project, track.id, track.role, buildTrackLayout(project, track, true));
-    notes = project.humanization?.timingBeats || project.humanization?.durationBeats
+    const processed = processOutputNotes(project, track.id, track.role, buildTrackLayout(project, track));
+    notes = processed.some(note => note[halfFillBounds])
       ? processed.flatMap(note => {
         const window = note[halfFillBounds];
         if (!window) return [note];
@@ -211,6 +228,10 @@ export function resolvedTrackPhrase(project: CompositionProject, track: Composit
     // Preserve baseline output draws; apply events only to the owning section's notes.
     let sectionStart = 0;
     for (const section of project.arrangement) {
+      if (!section.trackPresence[track.id] || !section.variations?.choices.some(choice => choice.trackId === track.id && choice.enabled)) {
+        sectionStart += sectionDurationBeats(project, section);
+        continue;
+      }
       const window = resolvePreDropCut(track, section);
       if (window) {
         const absolute = { startBeat: sectionStart + window.startBeat, endBeat: sectionStart + window.endBeat };
@@ -294,7 +315,7 @@ function appendChordPattern(target: PhraseNote[], pattern: readonly PhraseNote[]
       const localBeat = offset + (note.startBeat - sourceStart);
       const remaining = duration - localBeat;
       if (duration !== 4 && remaining <= 1e-9) continue;
-      target.push({ ...note, id: pass === 0 ? note.id : `${note.id}-repeat-${pass}`,
+      target.push({ id: pass === 0 ? note.id : `${note.id}-repeat-${pass}`, midi: note.midi, velocity: note.velocity,
         startBeat: targetStart + offset + note.startBeat - sourceStart,
         // Keep ordinary four-beat articulations, including intentional overlapping sustains.
         durationBeats: duration === 4 ? note.durationBeats : Math.min(note.durationBeats, remaining) });
@@ -302,7 +323,18 @@ function appendChordPattern(target: PhraseNote[], pattern: readonly PhraseNote[]
   }
 }
 
-function buildTrackLayout(project: CompositionProject, track: CompositionTrack, includeSource: boolean): LayoutNote[] {
+function prepareSection(project: CompositionProject, section: ArrangementSection) {
+  const harmony = sectionGenerationHarmony(project, section);
+  return { harmony, fixedHarmony: patternHarmony(harmony),
+    patternProject: { ...sectionProject(project, section), progression: harmony.degrees, progressionChords: harmony.customChords } };
+}
+
+// Each fitting window has a stable project and section across all its candidate tracks.
+const sectionLayouts = new WeakMap<CompositionProject, WeakMap<ArrangementSection, ReturnType<typeof prepareSection>>>();
+
+function buildTrackLayout(project: CompositionProject, track: CompositionTrack): LayoutNote[] {
+  let sections = sectionLayouts.get(project);
+  if (!sections) { sections = new WeakMap(); sectionLayouts.set(project, sections); }
   const result: LayoutNote[] = [];
   const humanized = project.humanization?.timingBeats || project.humanization?.durationBeats;
   const transpose = track.role === 'drums' ? 0 : project.transposeSemitones ?? 0;
@@ -311,7 +343,8 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack, 
     const shift = sectionTranspose(section, track.role);
     for (const note of notes) {
       const placed: { -readonly [K in keyof LayoutNote]: LayoutNote[K] } = { ...note };
-      if (includeSource) { placed.phraseSource = phraseSource; placed.sectionId = section.id; }
+      placed.phraseSource = phraseSource;
+      placed.sectionId = section.id;
       if (offset !== undefined) placed.startBeat = offset + note.startBeat;
       if (shift !== 0) placed.midi = Math.max(0, Math.min(127, note.midi + shift));
       if (transpose !== 0) placed.midi = Math.max(0, Math.min(127, placed.midi + transpose));
@@ -321,8 +354,8 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack, 
   let arrangementBeat = 0;
   for (const section of project.arrangement) {
     const sectionStart = arrangementBeat;
-    const phraseSource = includeSource ? trackPhraseSource(track, section, project) : 'global-generated';
     const partEnters = shouldGenerateTrackInSection(section, track);
+    const phraseSource = partEnters ? trackPhraseSource(track, section, project) : 'global-generated';
     const localPhrase = section.trackPhrases?.[track.id];
     if (localPhrase !== undefined) {
       const length = sectionGenerationHarmony(project, section, track.role).durations;
@@ -333,19 +366,21 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack, 
       continue;
     }
     const manual = track.editedPhrase !== undefined && !section.generatedTrackIds?.includes(track.id);
-    const resolved = resolvePartTrack(manual ? track : { ...track, editedPhrase: undefined } as CompositionTrack, section, project.melodyGlobal);
+    const resolved = resolvePartTrack(manual || track.editedPhrase === undefined ? track
+      : { ...track, editedPhrase: undefined } as CompositionTrack, section, project.melodyGlobal);
     // An explicit section-track swing takes precedence over the section-wide fallback.
     const effectiveTrack = section.context?.swingPercent === undefined || resolved.role === 'bass'
       || section.trackPartOverrides?.[track.id]?.swingPercent !== undefined ? resolved : {
       ...resolved, generatorSettings: { ...resolved.generatorSettings, swingPercent: section.context.swingPercent },
     } as CompositionTrack;
-    const harmony = sectionGenerationHarmony(project, section, track.role);
+    let prepared = sections.get(section);
+    if (!prepared) { prepared = prepareSection(project, section); sections.set(section, prepared); }
+    const { harmony, patternProject } = prepared;
     const progression = !manual ? harmony.degrees : project.progression;
-    const patternProject = { ...sectionProject(project, section), progression, progressionChords: harmony.customChords };
     const durations = harmony.durations;
     const actualBeats = !manual && usesActualChordDurations(effectiveTrack, durations);
     const boundaries = actualBeats ? chordBoundaries(durations) : undefined;
-    const generationHarmony = actualBeats ? harmony : patternHarmony(harmony);
+    const generationHarmony = actualBeats ? harmony : prepared.fixedHarmony;
     const melody = !manual && usesMelodyRhythm(effectiveTrack) ? sectionMelodyContext(project, section) : undefined;
     const fill = !manual && sectionHalfFill(effectiveTrack.generatorSettings, sectionStart, sectionStart + sectionDurationBeats(project, section));
     // Generate a complete harmony cycle, then apply the section's half once in song time.
@@ -354,40 +389,47 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack, 
     const generated = !manual
       ? generatedTrackPhrase(patternProject, patternTrack, melody, generationHarmony, actualBeats)
       : manualNotesInSection(track.editedPhrase!, section, track.role);
+    const followerCycle = (context: MelodyContext) => generatedTrackPhrase(patternProject, patternTrack, context, generationHarmony);
+    const repeats = melody?.repeats?.map(followerCycle);
+    const outsideFill = melody?.outsideFill;
+    const outside = outsideFill && followerCycle(outsideFill.context);
+    const outsideCycles = outsideFill?.context.repeats?.map(followerCycle);
+    // Hidden sections still validate their generators, including repeated follower cycles.
+    // Only materialize patterns and timing for cells that actually play.
+    if (!partEnters) {
+      for (let measure = 0; measure < section.measures; measure++) arrangementBeat += durations[measure % durations.length];
+      continue;
+    }
     const expandedPhrase = effectiveTrack.role === 'bass' && !manual
       ? withBassOctaveInterval(generated, effectiveTrack.generatorSettings.octaveInterval) : generated;
     const patterns = manual ? undefined : chordPatterns(expandedPhrase, progression.length, boundaries);
-    const melodyPatterns = (context: MelodyContext) => chordPatterns(
-      generatedTrackPhrase(patternProject, patternTrack, context, generationHarmony), progression.length);
-    const repeatPatterns = melody?.repeats?.map(melodyPatterns);
-    const outsideFill = melody?.outsideFill;
-    const outsidePatterns = outsideFill && melodyPatterns(outsideFill.context);
-    const outsideRepeats = outsideFill?.context.repeats?.map(melodyPatterns);
+    const melodyPatterns = (cycle: readonly PhraseNote[]) => chordPatterns(cycle, progression.length);
+    const repeatPatterns = repeats?.map(melodyPatterns);
+    const outsidePatterns = outside && melodyPatterns(outside);
+    const outsideRepeats = outsideCycles?.map(melodyPatterns);
     const outsideNotes: PhraseNote[] = [];
     const sectionNotes: PhraseNote[] = [];
     for (let measure = 0; measure < section.measures; measure++) {
       const duration = durations[measure % durations.length];
-      if (partEnters) {
-        const sourceMeasure = measure % progression.length;
-        const sourceStartBeat = boundaries?.[sourceMeasure] ?? sourceMeasure * 4;
-        if (patterns && boundaries) {
-          for (const note of patterns[sourceMeasure]) {
-            sectionNotes.push({ ...note, startBeat: arrangementBeat + (note.startBeat - sourceStartBeat) });
-          }
-        } else if (patterns) {
-          appendChordPattern(sectionNotes, patterns[sourceMeasure], sourceStartBeat, arrangementBeat, duration,
-            repeatPatterns?.map(pass => pass[sourceMeasure]));
-          if (outsidePatterns) appendChordPattern(outsideNotes, outsidePatterns[sourceMeasure], sourceStartBeat, arrangementBeat, duration,
-            outsideRepeats?.map(pass => pass[sourceMeasure]));
-        } else {
-          const sourceEndBeat = sourceStartBeat + 4;
-          for (const note of expandedPhrase) {
-            if (note.startBeat >= sourceStartBeat && note.startBeat < sourceEndBeat
-              || sourceMeasure === 0 && note.startBeat < 0
-              || measure === section.measures - 1 && note.startBeat >= sourceEndBeat && note.startBeat < sourceEndBeat + 4
-              || sourceMeasure === progression.length - 1 && note.startBeat >= progression.length * 4) {
-              sectionNotes.push({ ...note, startBeat: arrangementBeat + note.startBeat - sourceStartBeat });
-            }
+      const sourceMeasure = measure % progression.length;
+      const sourceStartBeat = boundaries?.[sourceMeasure] ?? sourceMeasure * 4;
+      if (patterns && boundaries) {
+        for (const note of patterns[sourceMeasure]) {
+          sectionNotes.push({ ...note, startBeat: arrangementBeat + (note.startBeat - sourceStartBeat) });
+        }
+      } else if (patterns) {
+        appendChordPattern(sectionNotes, patterns[sourceMeasure], sourceStartBeat, arrangementBeat, duration,
+          repeatPatterns?.map(pass => pass[sourceMeasure]));
+        if (outsidePatterns) appendChordPattern(outsideNotes, outsidePatterns[sourceMeasure], sourceStartBeat, arrangementBeat, duration,
+          outsideRepeats?.map(pass => pass[sourceMeasure]));
+      } else {
+        const sourceEndBeat = sourceStartBeat + 4;
+        for (const note of expandedPhrase) {
+          if (note.startBeat >= sourceStartBeat && note.startBeat < sourceEndBeat
+            || sourceMeasure === 0 && note.startBeat < 0
+            || measure === section.measures - 1 && note.startBeat >= sourceEndBeat && note.startBeat < sourceEndBeat + 4
+            || sourceMeasure === progression.length - 1 && note.startBeat >= progression.length * 4) {
+            sectionNotes.push({ ...note, startBeat: arrangementBeat + note.startBeat - sourceStartBeat });
           }
         }
       }
@@ -405,7 +447,7 @@ function buildTrackLayout(project: CompositionProject, track: CompositionTrack, 
     let filled: LayoutNote[] = fill ? clipNotesToFill(timed, fill.active) : timed;
     // Recheck generated notes after output humanization. Manual replacements carry no fill bounds.
     if (fill && humanized) filled = filled.map(note => ({ ...note, [halfFillBounds]: fill.active }));
-    const edits = partEnters ? manualEditsInSection(track, section) : undefined;
+    const edits = manualEditsInSection(track, section);
     const timedNotes = edits?.length
       ? applyPhraseRangeEdits(filled.map(note => ({ ...note, startBeat: note.startBeat - sectionStart })),
         edits, arrangementBeat - sectionStart, sectionPhraseBounds(project, section),
@@ -494,7 +536,7 @@ function buildSectionMelodyContext(project: CompositionProject, section?: Arrang
     return { ...melodyContext([], progression.length), available: false };
   }
   const contextual = sectionProject(project, section);
-  const seeded = withTrackSeed(contextual, source);
+  const seed = trackGenerationSeed(contextual, source);
   const actualBeats = usesActualChordDurations(effective, harmony.durations);
   const fill = section && sectionHalfFill(effective.generatorSettings, 0, sectionEnd);
   const settings = fill ? { ...effective.generatorSettings, chordSpanFill: 'ALL' as const, fillFlip: false } : effective.generatorSettings;
@@ -514,7 +556,7 @@ function buildSectionMelodyContext(project: CompositionProject, section?: Arrang
     return placedMelodyContext(applyPhraseRangeEdits(placed, edits, sectionEnd, bounds), harmony.durations, shifted);
   };
   let result: SectionMelodyContext = melodyContext([], progression.length);
-  generateMelody(BigInt(seeded.seed), BASE_KEY, contextual.scale, progression, settings, 0,
+  generateMelody(seed, BASE_KEY, contextual.scale, progression, settings, 0,
     notes => { result = fromOnsets(notes); }, project.melodyGlobal,
     harmony.customChords, actualBeats ? harmony : patternHarmony(harmony), undefined, actualBeats);
   return fill ? { ...result, outsideFill: { window: fill, context: fromOnsets([]) } } : result;

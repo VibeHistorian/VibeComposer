@@ -180,6 +180,38 @@ test('parameter edits, track/group rerolls and Compose validate without detached
   }
 });
 
+test('chord fitting can reuse strums across registers without reusing clipped pitches or bypassing validation', () => {
+  const { service, load, phrase } = fixture({ contextualMelody: false });
+  const project = service.project(), track = project.tracks.find(track => track.role === 'chords');
+  const generator = load('core/music/chord-generator.ts');
+  let calls = 0;
+  generator.generateChordPart = () => {
+    calls++;
+    return [{ pitches: [125], startBeat: 0, durationBeats: 1, velocity: 90 }];
+  };
+  const generate = transpose => phrase.generateTrackPhrase(project, { ...track,
+    generatorSettings: { ...track.generatorSettings, patternSeed: 17029, transpose } }, false);
+  assert.equal(generate(12)[0].midi, 127);
+  assert.equal(generate(-12)[0].midi, 113);
+  assert.equal(calls, 1);
+  assert.throws(() => generate(100), RangeError);
+});
+
+test('Compose warms each final track layout on the project it publishes', () => {
+  const { service, phrase } = fixture({ contextualMelody: false });
+  const resolve = phrase.resolvedTrackPhrase;
+  const calls = [];
+  phrase.resolvedTrackPhrase = (project, track) => {
+    calls.push({ project, track });
+    return resolve(project, track);
+  };
+  assert.equal(service.generateComposition(), 'changed');
+  const final = service.project();
+  const preflight = calls.filter(call => call.project.arrangement === final.arrangement);
+  assert.deepEqual(preflight.map(call => call.track), final.tracks);
+  assert.ok(preflight.every(call => call.project === final));
+});
+
 test('track layouts share generation across consumers without sharing mutable note objects', () => {
   const { service, phrase, load } = fixture({ contextualMelody: false });
   // Set up a cold layout. Presence commands validate and warm the generated phrases.

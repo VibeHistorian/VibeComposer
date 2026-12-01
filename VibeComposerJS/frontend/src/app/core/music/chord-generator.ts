@@ -116,13 +116,11 @@ export function generateChordPart(
       }
       const ratio = Math.min(((settings.strum ?? 0) > 750 ? 1.15 : 5) * (BEATS_PER_CHORD - step * stepDuration) / stepDuration,
         durationMultiplier, settings.noteLengthPercent / 100 * (joinApplicable && joinMode !== 'NOJOIN' ? durationMultiplier : 1));
+      const inTransition = transition && step * stepDuration >= BEATS_PER_CHORD * (settings.transitionSplit ?? 625) / 1000;
       timeline.push({ rhythm: stepDuration, duration: stepDuration * ratio, active: active && !paused,
-        ...(active && !paused && transition && step * stepDuration >= BEATS_PER_CHORD * (settings.transitionSplit ?? 625) / 1000
-          ? { transitionPitches } : {}),
-        pitches: transition && step * stepDuration >= BEATS_PER_CHORD * (settings.transitionSplit ?? 625) / 1000
-          ? transitionChord.pitches : chord.pitches,
-        symbol: transition && step * stepDuration >= BEATS_PER_CHORD * (settings.transitionSplit ?? 625) / 1000
-          ? transitionChord.symbol : chord.symbol,
+        transitionPitches: active && !paused && inTransition ? transitionPitches : undefined,
+        pitches: inTransition ? transitionChord.pitches : chord.pitches,
+        symbol: inTransition ? transitionChord.symbol : chord.symbol,
         startBeat: chordIndex * BEATS_PER_CHORD + step * stepDuration,
         durationBeats: stepDuration * settings.noteLengthPercent / 100,
         velocity,
@@ -142,7 +140,7 @@ export function generateChordPart(
         settings.strumType ?? 'ARP_U', settings.strum ?? 0, settings.strumPauseChance ?? 0);
     // Java's transition array is shared by subsequent transition hits in this chord.
     if (hit.transitionPitches) tones.forEach((tone, index) => hit.transitionPitches![tones.length - index - 1] = tone.midi);
-    return tones.map((tone, index) => ({ ...tone, hit,
+    return tones.map((tone, index) => ({ midi: tone.midi, offset: tone.offset, hit,
       rhythm: index === tones.length - 1 ? hit.rhythm : 0, duration: hit.duration }));
   });
   swingNotes(rendered, (settings.hitsPerPattern ?? 8) % 2 === 0 ? settings.swingPercent ?? 50 : 50);

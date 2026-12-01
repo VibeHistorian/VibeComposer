@@ -26,13 +26,19 @@ const bases = new WeakMap<CompositionProject, Map<ArrangementSection | undefined
 const alternates = new WeakMap<CompositionProject, MelodyHarmonyInference>();
 
 /** Preserve the translation's track-ID stream, including exact Java long project seeds. */
-export function withTrackSeed(project: CompositionProject, track: CompositionTrack): CompositionProject {
-  if (track.id === `track-${track.role}-1`) return project;
+export function trackGenerationSeed(project: CompositionProject, track: CompositionTrack): bigint {
+  const seed = BigInt(project.seed);
+  if (track.id === `track-${track.role}-1`) return seed;
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < track.id.length; index++) {
     hash ^= BigInt(track.id.charCodeAt(index)); hash = BigInt.asUintN(64, hash * 0x100000001b3n);
   }
-  return { ...project, seed: BigInt.asIntN(64, BigInt(project.seed) ^ hash).toString() };
+  return BigInt.asIntN(64, seed ^ hash);
+}
+
+export function withTrackSeed(project: CompositionProject, track: CompositionTrack): CompositionProject {
+  if (track.id === `track-${track.role}-1`) return project;
+  return { ...project, seed: trackGenerationSeed(project, track).toString() };
 }
 
 export function baseGenerationHarmony(project: CompositionProject, section?: ArrangementSection): ResolvedHarmony {
@@ -74,7 +80,7 @@ export function projectMelodyHarmony(project: CompositionProject): MelodyHarmony
     manualSource: source !== undefined && hasManualPhrase(source), harmony: base };
   if (source?.role === 'melody') {
     let skeleton: MelodySkeleton | undefined;
-    generateMelody(BigInt(withTrackSeed(project, source).seed), BASE_KEY, project.scale, base.degrees,
+    generateMelody(trackGenerationSeed(project, source), BASE_KEY, project.scale, base.degrees,
       source.generatorSettings, 0, undefined, project.melodyGlobal, base.customChords, base,
       notes => { skeleton = notes; });
     if (skeleton) {
@@ -99,10 +105,10 @@ export function projectMelodyHarmony(project: CompositionProject): MelodyHarmony
   return result;
 }
 
-export function sectionGenerationHarmony(project: CompositionProject, section: ArrangementSection, role: ArrangedPart): ResolvedHarmony {
+export function sectionGenerationHarmony(project: CompositionProject, section: ArrangementSection, role?: ArrangedPart): ResolvedHarmony {
   const base = baseGenerationHarmony(project, section);
-  if (sectionHasChordOverride(project, section) || section.context?.keyChangeType === 'two-five-one'
-    || !section.useMelodyHarmony) return base;
+  if (!section.useMelodyHarmony || section.context?.keyChangeType === 'two-five-one'
+    || sectionHasChordOverride(project, section)) return base;
   const inference = projectMelodyHarmony(project);
   if (!inference.available) return base;
   if (section.context?.scale !== undefined || section.context?.keyChange !== undefined

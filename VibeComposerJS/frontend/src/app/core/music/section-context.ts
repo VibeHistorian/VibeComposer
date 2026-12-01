@@ -85,8 +85,11 @@ export function sectionChordDurations(project: CompositionProject, section: Arra
 
 /** Preserve the workspace's chord-slot measure count; each slot now has an explicit duration. */
 export function sectionDurationBeats(project: CompositionProject, section: ArrangementSection): number {
+  if (!section.customDurations) return section.measures * 4 * (section.context?.beatDurationMultiplier ?? 1);
   const durations = sectionChordDurations(project, section);
-  return Array.from({ length: section.measures }, (_, index) => durations[index % durations.length]).reduce((sum, value) => sum + value, 0);
+  let beats = 0;
+  for (let index = 0; index < section.measures; index++) beats += durations[index % durations.length];
+  return beats;
 }
 
 export function sectionProject(project: CompositionProject, section?: ArrangementSection): CompositionProject {

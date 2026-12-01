@@ -389,7 +389,8 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
       for (const state of beam) {
         const prior = state.path.at(-1);
         if (slot.rest) {
-          if (!prior || prior.pitch < 0 || !pending(prior.role)) next.push({ ...state,
+          if (!prior || prior.pitch < 0 || !pending(prior.role)) next.push({
+            path: state.path, score: state.score, last: state.last, previous: state.previous, first: state.first,
             phraseFirst: state.phraseStart === slot.phrase.start ? state.phraseFirst : -1, phraseStart: slot.phrase.start, run: 0,
             planned: { slot, pitch: -1, role: 'CHORD' }, serial: serial++ });
           continue;
@@ -484,7 +485,9 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
       // Only surviving candidates need an extended history. Rejected candidates
       // previously copied the entire path just to be discarded by this sort.
       next.sort((a,b) => b.score - a.score || a.serial - b.serial);
-      beam = next.slice(0,32).map(({ planned, ...state }) => ({ ...state, path: [...state.path, planned] }));
+      const survivors = next.slice(0,32);
+      for (const survivor of survivors) survivor.path = [...survivor.path, survivor.planned];
+      beam = survivors;
     }
     result = beam[0]?.path;
   }
