@@ -1,17 +1,23 @@
 const MULTIPLIER = 0x5deece66dn;
-const ADDEND = 0xbn;
 const MASK = (1n << 48n) - 1n;
+const LOW_MASK = 0xffff;
+const LOW_MULTIPLIER = Number(MULTIPLIER & 0xffffn);
+const HIGH_MULTIPLIER = Number(MULTIPLIER >> 16n);
+const MULTIPLIER_32 = Number(BigInt.asIntN(32, MULTIPLIER));
 
 /** A framework-independent implementation of java.util.Random's seeded stream. */
 export class JavaRandom {
-  private seed: bigint;
+  private high: number;
+  private low: number;
 
   constructor(seed: bigint | number) {
     if (typeof seed === 'number' && !Number.isSafeInteger(seed)) {
       throw new RangeError('Numeric seeds must be safe integers; use bigint for 64-bit seeds.');
     }
 
-    this.seed = (BigInt.asIntN(64, BigInt(seed)) ^ MULTIPLIER) & MASK;
+    const state = Number((BigInt(seed) ^ MULTIPLIER) & MASK);
+    this.high = Math.floor(state / 0x10000) | 0;
+    this.low = state & LOW_MASK;
   }
 
   next(bits: number): number {
@@ -19,8 +25,12 @@ export class JavaRandom {
       throw new RangeError('bits must be an integer from 1 through 32.');
     }
 
-    this.seed = (this.seed * MULTIPLIER + ADDEND) & MASK;
-    return Number(this.seed >> BigInt(48 - bits));
+    // Java's 48-bit LCG modulo 2^48. The low 16-bit product and its carry fit in 32 bits.
+    // Only the low 32 bits of each cross-product contribute to the high word.
+    const lowProduct = this.low * LOW_MULTIPLIER + 11;
+    this.high = (Math.imul(this.high, MULTIPLIER_32) + Math.imul(this.low, HIGH_MULTIPLIER) + (lowProduct >>> 16)) | 0;
+    this.low = lowProduct & LOW_MASK;
+    return this.high >>> (32 - bits);
   }
 
   nextInt(bound?: number): number {
@@ -32,7 +42,7 @@ export class JavaRandom {
     }
 
     if ((bound & -bound) === bound) {
-      return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);
+      return Math.floor(this.next(31) * (bound / 0x80000000));
     }
 
     let bits: number;

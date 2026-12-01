@@ -1937,6 +1937,7 @@ test('short log note outlines stay within compact pitch rows after Pixi tessella
 test('log note polygons keep subpixel envelope error across zoom levels and cache by height', () => {
   const { logNoteContour, logNotePolygon, LOG_NOTE_MAX_ERROR } = scoreHelper('score-note-shape');
   assert.equal(logNoteContour(13, true), logNoteContour(16, true));
+  assert.equal(logNoteContour(16, true).length / 2, 11);
   for (const height of [1, 3, 8, 13, 16, 24, 64, 257, 1024]) for (const plucky of [true, false]) {
     const contour = logNoteContour(height, plucky);
     assert.ok(Object.isFrozen(contour));

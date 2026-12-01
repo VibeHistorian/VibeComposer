@@ -52,16 +52,31 @@ function generationHarmonyInputs(role: ArrangedPart, harmony: GenerationHarmony)
   }
 }
 
-function generationKeyValue(this: object, key: string, value: unknown): unknown {
-  // Preserve values that JSON would conflate, including explicit undefined fields rejected by the generators.
-  if (value === undefined) return Object.hasOwn(this, key) ? { undefined: true } : { hole: true };
+function generationKeyValue(value: unknown): unknown {
+  // Normalize before stringify so the native serializer can process dense numerical
+  // grids without invoking a replacer for each pitch. Retain invalid input distinctions.
+  if (value === undefined) return { undefined: true };
   if (typeof value === 'number') {
     if (Object.is(value, -0)) return { number: '-0' };
     if (!Number.isFinite(value)) return { number: String(value) };
   }
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const entries = Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1);
-    return Object.fromEntries(entries);
+  if (Array.isArray(value)) {
+    let copy: unknown[] | undefined;
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      const normalized = item === undefined && !Object.hasOwn(value, i) ? { hole: true } : generationKeyValue(item);
+      if (normalized !== item) {
+        copy ??= value.slice() as unknown[];
+        copy[i] = normalized;
+      }
+    }
+    return copy ?? value;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = Object.create(null);
+    for (const key of Object.keys(record).sort()) sorted[key] = generationKeyValue(record[key]);
+    return sorted;
   }
   return value;
 }
@@ -97,8 +112,8 @@ function cachedTrackCycle(project: CompositionProject, track: CompositionTrack, 
     const { transpose, ...cycleSettings } = generatorSettings;
     settingsKey = cycleSettings;
   }
-  const key = JSON.stringify([role, seed.toString(), settingsKey, harmonyInputs,
-    role === 'melody' ? project.melodyGlobal : undefined, melody?.pitches, orderOffset, actualBeats], generationKeyValue);
+  const key = JSON.stringify(generationKeyValue([role, seed.toString(), settingsKey, harmonyInputs,
+    role === 'melody' ? project.melodyGlobal : undefined, melody?.pitches, orderOffset, actualBeats]));
   const cached = generatedPhrases.get(key);
   if (cached) {
     generatedPhrases.delete(key);

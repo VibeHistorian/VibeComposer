@@ -29,8 +29,9 @@ export class ContextualCatalogue {
   private readonly spaces = new Map<number, { pitches: number[]; positions: Int16Array }>();
   private readonly weightKeys = new WeakMap<readonly number[], string>();
   constructor(private readonly seed: bigint, private readonly newChance: number) {}
-  affinity(gesture: readonly number[], chord: ReadonlySet<number>, scale: ReadonlySet<number>, weights: readonly number[],
-    motif: number, phase: number, direction: number): number {
+  /** All continuations of a beam state share one guide, pitch space and prefix distance. */
+  nextPitchAffinity(prefix: readonly number[], chord: ReadonlySet<number>, scale: ReadonlySet<number>, weights: readonly number[],
+    motif: number, phase: number, direction: number): ((pitch: number) => number) | undefined {
     let weightKey = this.weightKeys.get(weights);
     if (weightKey === undefined) { weightKey = String(weights); this.weightKeys.set(weights, weightKey); }
     const segment = Math.floor(phase / 4), key = `${motif}/${segment}/${direction}/${weightKey}`;
@@ -58,7 +59,7 @@ export class ContextualCatalogue {
       this.guides.set(key,guide);
     }
     const guide = this.guides.get(key);
-    if (!guide || gesture.length < 2) return 0;
+    if (!guide) return undefined;
     const classes = members(guide.family) ? chord : scale;
     let spaceKey = 0;
     for (const pitch of classes) spaceKey |= 1 << pitch;
@@ -71,15 +72,16 @@ export class ContextualCatalogue {
       this.spaces.set(spaceKey, space);
     }
     const { pitches, positions } = space;
-    const position = positions[gesture[0]] ?? -1;
-    if (position < 0) return 0;
+    const position = positions[prefix[0]] ?? -1;
+    if (position < 0) return undefined;
     const offset = phase % 4, origin = guide.steps[offset % guide.steps.length];
-    let distance = 0;
-    for (let i = 1; i < gesture.length; i++) {
+    let distance = 0, expected = prefix[0];
+    for (let i = 1; i <= prefix.length; i++) {
       const index = position + guide.steps[(offset+i) % guide.steps.length] - origin;
-      if (index < 0 || index >= pitches.length) return 0;
-      distance += Math.abs(gesture[i] - pitches[index]);
+      if (index < 0 || index >= pitches.length) return undefined;
+      expected = pitches[index];
+      if (i < prefix.length) distance += Math.abs(prefix[i] - expected);
     }
-    return Math.max(0,3 - distance * 0.45);
+    return pitch => Math.max(0, 3 - (distance + Math.abs(pitch - expected)) * 0.45);
   }
 }

@@ -160,6 +160,27 @@ test('All supported modes generate every role, export MIDI and round-trip sectio
   saved.scale='bborian'; assertRejectedProjectImport(service, JSON.stringify(saved));
 });
 
+test('JavaRandom preserves the 48-bit recurrence for every bit width and power-of-two bound', () => {
+  const { load } = fixture();
+  const { JavaRandom } = load('core/music/java-random.ts');
+  const multiplier = 0x5deece66dn, mask = (1n << 48n) - 1n;
+  for (const seed of [0n, -1n, -(1n << 63n), (1n << 63n) - 1n, 9007199254740993n]) {
+    const random = new JavaRandom(seed);
+    let state = (seed ^ multiplier) & mask;
+    const draw = bits => {
+      state = (state * multiplier + 11n) & mask;
+      return state >> BigInt(48 - bits);
+    };
+    for (let round = 0; round < 8; round++) {
+      for (let bits = 1; bits <= 32; bits++) assert.equal(random.next(bits), Number(draw(bits)));
+      for (let power = 0; power <= 30; power++) {
+        const bound = 2 ** power;
+        assert.equal(random.nextInt(bound), Number((BigInt(bound) * draw(31)) >> 31n));
+      }
+    }
+  }
+});
+
 test('P6 extended Arpeggio directions match 1536 extracted production Java branches and following draws', () => {
   const { load } = fixture(), core = load('core/music/track-generation.ts');
   const { JavaRandom } = load('core/music/java-random.ts');

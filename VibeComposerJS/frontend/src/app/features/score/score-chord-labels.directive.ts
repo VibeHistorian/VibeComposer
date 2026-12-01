@@ -27,19 +27,21 @@ export class ScoreChordLabelsDirective implements AfterViewInit, OnDestroy {
 
   private measure(): void {
     const slots = this.element.nativeElement.querySelectorAll<HTMLElement>('.score-chord-slot');
-    this.compactMeasures.set([...slots].some(slot => {
+    // Read every intrinsic width before changing styles. Interleaving these forces
+    // another layout for the next chord on a Compose with many visible slots.
+    const sizes = Array.from(slots, slot => {
       const label = slot.querySelector<HTMLElement>('.score-chord-label');
-      const range = slot.querySelector<HTMLElement>('.measure-range');
-      return !!range && (label?.querySelector<HTMLElement>('.score-chord-name')?.offsetWidth ?? 0) + 6 + range.offsetWidth + 16 > slot.clientWidth;
-    }));
-    for (const slot of slots) {
-      const label = slot.querySelector<HTMLElement>('.score-chord-label');
-      const name = label?.querySelector<HTMLElement>('.score-chord-name');
-      if (!label || !name) continue;
-      const measure = slot.querySelector<HTMLElement>(this.compactMeasures() ? '.measure-end' : '.measure-range');
-      const available = Math.max(0, slot.clientWidth - 8 - (measure ? measure.offsetWidth + 8 : 0));
+      return { label, width: slot.clientWidth, name: label?.querySelector<HTMLElement>('.score-chord-name')?.offsetWidth,
+        range: slot.querySelector<HTMLElement>('.measure-range')?.offsetWidth, end: slot.querySelector<HTMLElement>('.measure-end')?.offsetWidth };
+    });
+    const compact = sizes.some(({ name, range, width }) => range !== undefined && (name ?? 0) + 6 + range + 16 > width);
+    this.compactMeasures.set(compact);
+    for (const { label, name, width, end, range } of sizes) {
+      if (!label || name === undefined) continue;
+      const measure = compact ? end : range;
+      const available = Math.max(0, width - 8 - (measure === undefined ? 0 : measure + 8));
       label.style.maxWidth = `${available}px`;
-      label.classList.toggle('chord-clipped', name.offsetWidth + 6 > available);
+      label.classList.toggle('chord-clipped', name + 6 > available);
     }
   }
 

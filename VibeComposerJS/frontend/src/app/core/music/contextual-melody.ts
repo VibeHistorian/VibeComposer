@@ -23,6 +23,8 @@ interface Planned { slot: Slot; pitch: number; role: Role }
 interface State { path: Planned[]; score: number; last: number; previous: number; first: number; phraseFirst: number;
   phraseStart: number; run: number; serial: number }
 interface Candidate extends State { planned: Planned }
+const BEAM_WIDTH = 32;
+const rankCandidates = (a: Candidate, b: Candidate) => b.score - a.score || a.serial - b.serial;
 
 function pitchReuseMatches(slots: readonly Slot[]): ReadonlyMap<number, { previous: number; source: number; sourcePrevious: number }> {
   const attacks = new Map<Phrase, number[]>();
@@ -66,7 +68,9 @@ const contextualResults = new Map<string, ReturnType<typeof planContextualMelody
  * editors cannot mutate a later generation's notes, pattern or skeleton.
  */
 export function generateContextualMelody(...args: Parameters<typeof planContextualMelody>): ReturnType<typeof planContextualMelody> {
-  const key = JSON.stringify([String(args[0]), ...args.slice(1)]);
+  const [seed, tonic, scale, degrees, settings, offset, globals, custom, harmony] = args;
+  const key = JSON.stringify([String(seed), tonic, scale, degrees, settings, offset, globals, custom,
+    harmony?.soundingVoicings, harmony?.durations]);
   let result = contextualResults.get(key);
   if (result) contextualResults.delete(key);
   else result = planContextualMelody(...args);
@@ -366,13 +370,20 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
       for (let pitch = options.rangeMin; pitch <= options.rangeMax; pitch++) if (overlapping(slots[finalIndex]).every(chord => stableRole(chord,pitch))) loopArrivals.push(pitch);
     }
     let serial = 0;
+    let phraseSounds = 0;
     let beam: State[] = [{ path: [], score: 0, last: -1, previous: -1, first: -1, phraseFirst: -1, phraseStart: -1, run: 0, serial: serial++ }];
     for (let index = 0; index < slots.length && beam.length; index++) {
       const slot = slots[index], event = at(slot.start), next: Candidate[] = [];
+      if (slots[index - 1]?.phrase !== slot.phrase) phraseSounds = 0;
+      const previousSounds = phraseSounds;
+      if (!slot.rest) phraseSounds++;
+      let cutoff = -Infinity;
       const pitchMatch = pitchMatches?.get(index);
       const accented = slot.start % BEAT === 0 && (slot.start / BEAT % options.beatsPerBar === 0
         || options.beatsPerBar % 2 === 0 && slot.start / BEAT % options.beatsPerBar === options.beatsPerBar / 2) || slot.duration >= BEAT;
-      const random = new JavaRandom(baseSeed ^ tickSeed(slot.start) * 0x9e3779b97f4a7c15n), preferences = Array.from({ length: 128 }, () => random.nextDouble() * 0.25);
+      const random = new JavaRandom(baseSeed ^ tickSeed(slot.start) * 0x9e3779b97f4a7c15n);
+      const preferences = new Float64Array(128);
+      for (let pitch = 0; pitch < preferences.length; pitch++) preferences[pitch] = random.nextDouble() * 0.25;
       // Harmony and contour are fixed for this slot, independent of the beam state.
       const overlaps = overlapping(slot);
       const stableRoles: (Role | undefined)[] = [];
@@ -386,6 +397,7 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
       const width = Math.min(5,(options.rangeMax - options.rangeMin) / 4), center = (options.rangeMin + options.rangeMax) / 2;
       const arc = kind <= 1 ? position * 2 * width * (kind === 0 ? 1 : -1) : Math.sin(position * Math.PI) * width * (kind === 2 ? 1 : -1);
       const direction = kind === 0 ? 1 : kind === 1 ? -1 : (position < 0.5 ? 1 : -1) * (kind === 2 ? 1 : -1);
+      const arrivalClass = slot.arrival ? mod(notesInScale[mod(targets[events.indexOf(event) % targets.length], notesInScale.length)]) : undefined;
       for (const state of beam) {
         const prior = state.path.at(-1);
         if (slot.rest) {
@@ -413,9 +425,11 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
         const cataloguePrefix = prior && prior.pitch >= 0 && prior.slot.phrase.start === slot.phrase.start
           ? earlier && earlier.pitch >= 0 && earlier.slot.phrase.start === slot.phrase.start ? [earlier.pitch, prior.pitch] : [prior.pitch] : undefined;
         const catalogueChord = cataloguePrefix ? at((cataloguePrefix.length === 2 ? earlier! : prior!).slot.start).classes : undefined;
-        const sounds = cataloguePrefix ? state.path.filter(n => n.pitch >= 0 && n.slot.phrase.start === slot.phrase.start).length : 0;
-        const cataloguePhase = cataloguePrefix ? Math.max(0, sounds - cataloguePrefix.length) : 0;
-        for (let pitch = options.rangeMin; pitch <= options.rangeMax; pitch++) {
+        const affinity = cataloguePrefix && catalogue.nextPitchAffinity(cataloguePrefix, catalogueChord!, scaleClasses,
+          options.blockTypeWeights, slot.phrase.motif, Math.max(0, previousSounds - cataloguePrefix.length), direction);
+        const lowest = state.last < 0 ? options.rangeMin : Math.max(options.rangeMin, state.last - leap);
+        const highest = state.last < 0 ? options.rangeMax : Math.min(options.rangeMax, state.last + leap);
+        for (let pitch = lowest; pitch <= highest; pitch++) {
           let role = stableRoles[pitch];
           if (!role) {
             if (options.tension === 0 || index === finalIndex) continue;
@@ -428,7 +442,6 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
             if (!role) continue;
           }
           const movement = state.last < 0 ? 0 : pitch - state.last;
-          if (state.last >= 0 && Math.abs(movement) > leap) continue;
           if (options.ending === 'LOOP' && finalIndex >= 0) {
             const first = state.first < 0 ? pitch : state.first;
             let distance = Infinity;
@@ -467,25 +480,26 @@ function planContextualMelody(seed: bigint | number, key: string, scale: ScaleMo
               score -= Math.max(0,reversals - options.maxDirectionChanges) * 0.8;
             }
             if (motifDirection !== undefined) score += Math.sign(movement) === motifDirection ? 0.8 : -0.4;
-            if (cataloguePrefix) {
-              score += catalogue.affinity([...cataloguePrefix, pitch], catalogueChord!, scaleClasses,
-                options.blockTypeWeights, slot.phrase.motif, cataloguePhase, direction);
-            }
+            if (affinity) score += affinity(pitch);
           }
-          if (slot.arrival) {
-            const choice = targets[events.indexOf(event) % targets.length], pc = mod(notesInScale[mod(choice,notesInScale.length)]);
-            score -= Math.min(mod(pitch - pc),mod(pc - pitch)) * 0.6;
-          }
+          if (arrivalClass !== undefined) score -= Math.min(mod(pitch - arrivalClass),mod(arrivalClass - pitch)) * 0.6;
           if (index === finalIndex && options.ending === 'LOOP' && state.first >= 0) score -= Math.abs(pitch - state.first) * 0.75;
+          // Once 32 earlier candidates dominate this score, later ties also lose by serial.
+          if (score <= cutoff) continue;
           next.push({ path: state.path, planned: { slot, pitch, role }, score, last: pitch, previous: state.last,
             first: state.first < 0 ? pitch : state.first, phraseFirst: state.phraseStart === slot.phrase.start && state.phraseFirst >= 0 ? state.phraseFirst : pitch,
             phraseStart: slot.phrase.start, run: state.phraseStart === slot.phrase.start && prior?.pitch === pitch ? state.run + 1 : 1, serial: serial++ });
+          if (next.length === BEAM_WIDTH * 2) {
+            next.sort(rankCandidates);
+            next.length = BEAM_WIDTH;
+            cutoff = next[BEAM_WIDTH - 1].score;
+          }
         }
       }
       // Only surviving candidates need an extended history. Rejected candidates
       // previously copied the entire path just to be discarded by this sort.
-      next.sort((a,b) => b.score - a.score || a.serial - b.serial);
-      const survivors = next.slice(0,32);
+      next.sort(rankCandidates);
+      const survivors = next.slice(0, BEAM_WIDTH);
       for (const survivor of survivors) survivor.path = [...survivor.path, survivor.planned];
       beam = survivors;
     }

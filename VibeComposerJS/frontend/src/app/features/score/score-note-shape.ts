@@ -4,36 +4,29 @@ const LOG_SCALE = Math.log1p(LOG_K);
 export const LOG_NOTE_MAX_ERROR = 0.125;
 const contours = new Map<number, readonly number[]>();
 
-function envelope(t: number): number {
-  return 1 - Math.log1p(LOG_K * t) / LOG_SCALE;
-}
-
 /** Normalized contour, cached by height bucket and envelope family, independent of note length.
- * Subdivide at the exact maximum log/chord error rather than feeding many cubic curves
- * through Pixi's subdivision, fill triangulation and stroke tessellation on every redraw. */
+ * Equal intervals in log(1 + k*t) have the same maximum vertical interpolation error.
+ * Use the fewest such segments within tolerance for Pixi's fills and strokes. */
 export function logNoteContour(height: number, plucky: boolean): readonly number[] {
   const bucket = 2 ** Math.ceil(Math.log2(Math.max(1, height)));
+  if (!Number.isFinite(bucket)) throw new RangeError('Note height must have a finite height bucket.');
   const key = plucky ? bucket : -bucket;
   const cached = contours.get(key);
   if (cached) return cached;
-  const samples: number[] = [0, 1];
-  const subdivide = (a: number, fa: number, b: number, fb: number): void => {
-    const slope = (fb - fa) / (b - a);
-    // The extremum of the interpolation error is where f'(t) equals the chord slope.
-    const t = Math.max(a, Math.min(b, (-LOG_K / (LOG_SCALE * slope) - 1) / LOG_K));
-    const ft = envelope(t);
-    const error = Math.abs(ft - (fa + slope * (t - a))) * bucket / 2;
-    if (error > LOG_NOTE_MAX_ERROR) {
-      subdivide(a, fa, t, ft);
-      subdivide(t, ft, b, fb);
-    } else samples.push(b, fb);
-  };
-  subdivide(0, 1, 1, 0);
+  let segments = 1;
+  for (;;) {
+    const step = LOG_SCALE / segments;
+    // On the first segment the secant and tangent slopes match at 1 + k*t = ratio.
+    const ratio = Math.expm1(step) / step;
+    const maxError = (Math.log(ratio) - (ratio - 1) / ratio) * bucket / (2 * LOG_SCALE);
+    if (maxError <= LOG_NOTE_MAX_ERROR) break;
+    segments++;
+  }
   const top: number[] = [];
-  if (plucky) {
-    for (let i = 0; i < samples.length; i += 2) top.push(samples[i], (1 - samples[i + 1]) / 2);
-  } else {
-    for (let i = samples.length - 2; i >= 0; i -= 2) top.push(1 - samples[i], samples[i + 1] / 2);
+  for (let i = 0; i <= segments; i++) {
+    const fraction = (plucky ? i : segments - i) / segments;
+    const t = fraction === 1 ? 1 : Math.expm1(fraction * LOG_SCALE) / LOG_K;
+    top.push(plucky ? t : 1 - t, i / (2 * segments));
   }
   const polygon = [...top];
   // The two sides share the pointed tip; close at the vertical left edge.
