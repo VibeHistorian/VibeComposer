@@ -173,6 +173,51 @@ test('project import separates format-0 channels and programs, respecting same-t
     [midi, durationBeats, velocity])), [[[60, 1.5, 101]], [[67, 1.5, 102]], [[36, 0.5, 103]]]);
 });
 
+test('project import applies split sustain to physical note tracks on the same channel', () => {
+  const performance = [
+    [name('Bass'), program(0, 0, 33), control(0, 0, 7, 95), control(0, 0, 10, 32),
+      ...note(0, 96, 38), ...note(144, 192, 40), ...note(216, 288, 41)],
+    [name('Flute'), program(0, 0, 73), control(0, 0, 7, 64), control(0, 0, 10, 96), ...note(0, 96, 74)],
+    [name('Other channel'), ...note(0, 96, 67, 1)],
+  ];
+  const down = control(48, 0, 64, 127);
+  const up = control(192, 0, 64, 0);
+  const repeatedDown = control(72, 0, 64, 127);
+  for (const tracks of [
+    [[down, repeatedDown, up], ...performance],
+    [[down], [repeatedDown], [up], ...performance],
+    [[up], [down, repeatedDown], ...performance],
+    [[down], ...performance, [repeatedDown], [up]],
+  ]) {
+    const { project, warnings } = importMidiProject(smf(tracks), 'Sustain.mid');
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(project.tracks.map(({ name, mix }) => [name, mix.program, mix.volumePercent, mix.panPercent]), [
+      ['Bass', 33, 95 * 100 / 127, -50], ['Flute', 73, 64 * 100 / 127, 51], ['Other channel', 0, 100, 0],
+    ]);
+    const timeline = resolveProjectTimeline(project);
+    assert.deepEqual(project.tracks.map(track => timeline.notesByTrack[track.id].map(({ startBeat, durationBeats }) =>
+      Math.round((startBeat + durationBeats) * 480))), [[192, 192, 288], [192], [96]]);
+  }
+});
+
+test('conflicting same-tick sustain applies in physical track order and warns about note lengths', () => {
+  const down = control(96, 0, 64, 127);
+  const up = control(96, 0, 64, 0);
+  const release = control(240, 0, 64, 0);
+  const performance = [name('Lead'), ...note(0, 96, 60), ...note(0, 120, 64)];
+  for (const [tracks, ends] of [
+    [[[down], performance, [up, release]], [96, 120]],
+    [[[up], [down], performance, [release]], [240, 240]],
+    [[[up], performance, [down, release]], [96, 240]],
+  ]) {
+    const { project, warnings } = importMidiProject(smf(tracks), 'Conflict.mid');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Conflicting sustain pedal changes.*channel 1.*note lengths/);
+    const notes = resolveProjectTimeline(project).notesByTrack[project.tracks[0].id];
+    assert.deepEqual(notes.map(({ durationBeats }) => Math.round(durationBeats * 480)), ends);
+  }
+});
+
 test('project import infers tonal harmony when metadata is absent and keeps extreme original pitches', () => {
   const progression = [[60, 64, 67], [60, 65, 69], [60, 64, 67]];
   const bytes = smf([progression.flatMap((notes, bar) =>
