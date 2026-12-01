@@ -191,8 +191,7 @@ export class MidiOutputService {
   }
 
   hold(track: CompositionTrack, pitch: number, velocity: number, slots?: DrumSlots): () => void {
-    const configuration = channelConfiguration(track);
-    if (track.role === 'drums') velocity = midiDrumVelocity(velocity, configuration.volume, 127);
+    if (track.role === 'drums') velocity = midiDrumVelocity(velocity, midiVolumeValue(track.mix.volumePercent), 127);
     if (velocity <= 0) return () => {};
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const output = this.output(), channel = track.midiChannel - 1;

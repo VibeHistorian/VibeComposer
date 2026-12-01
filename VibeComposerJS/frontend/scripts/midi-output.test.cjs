@@ -449,6 +449,50 @@ function absoluteMidiTracks(bytes) {
   });
 }
 
+test('zero-velocity MIDI notes leave a held same-pitch note and its release intact', async () => {
+  const { loadMusic } = require('./music-loader.cjs');
+  const { generateCompositionMidi, generatePhraseMidi } = loadMusic('midi-export.ts');
+  const { resolveProjectTimeline } = loadMusic('project-timeline.ts');
+  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const track = DEFAULT_PROJECT.tracks.find(track => track.role === 'melody');
+  const held = { id: 'held', midi: 60, velocity: 100, startBeat: 3.5, durationBeats: 2 };
+  const silent = { ...held, id: 'silent', startBeat: 0, durationBeats: .25 };
+  const section = DEFAULT_PROJECT.arrangement[0];
+  const arrangement = [
+    { ...section, id: 'first', measures: 1, customDurations: [4], trackPresence: { [track.id]: true },
+      context: { tempoBpm: 120 }, trackPhrases: { [track.id]: [held] } },
+    { ...section, id: 'second', measures: 1, customDurations: [4], trackPresence: { [track.id]: true },
+      context: { tempoBpm: 120, velocityPercent: { melody: 0 } }, trackPhrases: { [track.id]: [silent] } },
+  ];
+  const project = { ...DEFAULT_PROJECT, tracks: [track], arrangement };
+  const notes = resolveProjectTimeline(project).notesByTrack[track.id];
+  assert.deepEqual(notes.map(({ startBeat, velocity }) => [startBeat, velocity]), [[3.5, 100], [4, 0]]);
+  const phrase = generatePhraseMidi('Held', 120, [{ track, notes }], 8, 'general-midi', 96);
+  const song = generateCompositionMidi(project, 'general-midi', 96);
+  for (const bytes of [phrase, song]) {
+    const noteEvents = absoluteMidiTracks(bytes).flat().filter(event => event.type === 'noteOn' || event.type === 'noteOff');
+    assert.deepEqual(noteEvents.map(({ type, tick, velocity }) => [type, tick, velocity]),
+      [['noteOn', 336, 100], ['noteOff', 528, 0]]);
+  }
+
+  const output = port('zero-velocity');
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => 1800 });
+  await service.refresh(); await service.select(output.id);
+  service.schedule(track, 60, 100, 1750, 1);
+  const before = output.messages.slice();
+  const sibling = { ...track, id: 'sibling', mix: { ...track.mix, program: (track.mix.program + 1) % 128 } };
+  service.schedule(sibling, 60, 0, 2000, .125);
+  service.hold(sibling, 60, 0)();
+  assert.deepEqual(output.messages, before, 'silent attacks emit neither channel setup nor note messages');
+  const channel = track.midiChannel - 1;
+  assert.deepEqual(before.slice(-2), [
+    { data: [0x90 | channel, 60, 100], timestamp: 1750 },
+    { data: [0x80 | channel, 60, 0], timestamp: 2750 },
+  ]);
+  service.ngOnDestroy();
+});
+
 test('composition export schedules shared channel transitions at each nonoverlapping owner attack', () => {
   const { loadMusic } = require('./music-loader.cjs');
   const { exportCompositionMidi } = loadMusic('midi-export.ts');

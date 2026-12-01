@@ -177,6 +177,7 @@ export class AudioPlaybackService {
         if (context.state !== 'running') await context.resume();
         if (cancelled) return;
         if (this.midi.selectedOutput()) {
+          if (note.velocity <= 0) return;
           const midiTrack = withDrumChannelPan(withMasterVolume(track, project.masterVolumePercent), drumChannelPan(project.tracks));
           release = this.midi.hold(midiTrack, note.midi, note.velocity,
             track.role === 'drums' ? this.drumSlotsFor(project, track.drumSlotPitch === undefined ? [note.midi] : []) : undefined);
@@ -228,14 +229,16 @@ export class AudioPlaybackService {
       if (context.state !== 'running') await context.resume();
       if (!this.midi.selectedOutput()) await this.prepareInstrument(context);
       if (this.midi.selectedOutput()) {
+        const audible = notes.filter(note => note.velocity > 0);
+        if (!audible.length) return;
         const pitches = new Set<number>();
         const midiTrack = withDrumChannelPan(withMasterVolume(track, project?.masterVolumePercent), drumChannelPan(project?.tracks ?? [track]));
-        for (const note of notes) {
+        const drumSlots = project && track.role === 'drums'
+          ? this.drumSlotsFor(project, track.drumSlotPitch === undefined ? audible.map(note => note.midi) : []) : undefined;
+        for (const note of audible) {
           if (pitches.has(note.midi)) continue;
           pitches.add(note.midi);
-          this.midi.schedule(midiTrack, note.midi, note.velocity, performance.now() + 3, 0.3,
-            project && track.role === 'drums'
-              ? this.drumSlotsFor(project, track.drumSlotPitch === undefined ? notes.map(note => note.midi) : []) : undefined);
+          this.midi.schedule(midiTrack, note.midi, note.velocity, performance.now() + 3, 0.3, drumSlots);
         }
         return;
       }
@@ -870,9 +873,11 @@ export class AudioPlaybackService {
     const context = this.context;
     const bus = this.buses.get(note.trackId);
     if (!bus) return;
+    const external = this.midi.selectedOutput();
+    if (external && note.velocity <= 0) return;
     const startTime = Math.max(context.currentTime + 0.003, this.originTime + this.absoluteSeconds(absoluteBeat));
     const duration = Math.max(note.pitchChanges ? 0 : 0.035, this.absoluteSeconds(absoluteBeat + note.durationBeats) - this.absoluteSeconds(absoluteBeat));
-    if (this.midi.selectedOutput()) {
+    if (external) {
       const project = this.mixProject;
       const track = project?.tracks.find(track => track.id === note.trackId);
       if (track && mixEnabled(track.mix, project!.tracks.some(track => track.mix.solo))) {

@@ -1432,6 +1432,17 @@ test('transport forwards changed shared-channel mix rows without configuring idl
   } finally { playback.stop(); }
 });
 
+test('MIDI audition skips silent notes before selecting one note per pitch', async () => {
+  const { playback, project, midi } = fixture();
+  const [track] = project.tracks;
+  midi.selectedOutput.set({ id: 'external' });
+  const attacks = [];
+  midi.schedule = (_, pitch, velocity) => attacks.push([pitch, velocity]);
+  const silent = { ...track.notes[0], velocity: 0 };
+  await playback.audition(track, [silent, { ...silent, velocity: 96 }, { ...silent, velocity: 72 }], project);
+  assert.deepEqual(attacks, [[silent.midi, 96]]);
+});
+
 test('live audition sustains to release and cancels cleanly during asynchronous preparation', async () => {
  const {playback,project,sources,context}=fixture();const track=project.tracks[0],note=track.notes[0];
  const release=playback.liveAudition(track,note,project);await new Promise(r=>setImmediate(r));
