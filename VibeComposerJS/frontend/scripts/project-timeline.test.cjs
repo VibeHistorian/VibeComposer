@@ -5,7 +5,28 @@ const { loadMusic } = require('./music-loader.cjs');
 const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
 const { resolveProjectTimeline, withTimelineNotes } = loadMusic('project-timeline.ts');
 const { layOutTrackPhrase, resolvedTrackPhrase } = loadMusic('phrase.ts');
-const { projectTempoMap, sectionDurationBeats } = loadMusic('section-context.ts');
+const { beatToSeconds, projectTempoMap, secondsToBeat, sectionDurationBeats } = loadMusic('section-context.ts');
+
+test('tempo lookups exactly match the previous conversion at pickups, boundaries and tails', () => {
+  const project = { ...DEFAULT_PROJECT, arrangement: [
+    { measures: 3, customDurations: [0.75], context: { tempoBpm: 117 } },
+    { measures: 2, customDurations: [1.25, 2.5], context: { tempoBpm: 81 } },
+    { measures: 1, context: { tempoBpm: 153 } },
+  ] };
+  const map = projectTempoMap(project);
+  for (const tempo of [map.slice(0, 1), map]) {
+    for (const [coordinate, convert, calculate] of [
+      ['beat', beatToSeconds, (point, beat) => point.seconds + (beat - point.beat) * 60 / point.bpm],
+      ['seconds', secondsToBeat, (point, seconds) => point.beat + (seconds - point.seconds) * point.bpm / 60],
+    ]) {
+      const inputs = [-1.25, 10.37, ...tempo.flatMap(point => [point[coordinate] - 1e-8, point[coordinate], point[coordinate] + 1e-8])];
+      for (const value of inputs) {
+        const point = [...tempo].reverse().find(p => p[coordinate] <= value) ?? tempo[0];
+        assert.equal(convert(tempo, value), calculate(point, value), `${coordinate} ${value}`);
+      }
+    }
+  }
+});
 
 test('one immutable timeline shares resolved notes, tempo and section/chord coordinates', () => {
   const base = multiSectionProject();
