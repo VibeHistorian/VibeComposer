@@ -20,10 +20,15 @@ export function processOutputNotes<T extends PhraseNote & { readonly sectionId?:
   for (const char of trackId) identity = BigInt.asIntN(64, identity * 31n + BigInt(char.charCodeAt(0)));
   const random = new JavaRandom(BigInt(project.seed) ^ identity ^ 0x48554d414en);
   const h = project.humanization;
+  const sectionVelocity = new Map<string, number>();
+  for (const section of project.arrangement) {
+    const percent = section.context?.velocityPercent?.[role];
+    if (percent !== undefined) sectionVelocity.set(section.id, percent);
+  }
   return notes.map(note => {
     const timing = (random.nextDouble() * 2 - 1) * (h?.timingBeats ?? 0);
     const duration = (random.nextDouble() * 2 - 1) * (h?.durationBeats ?? 0);
-    const percent = project.arrangement.find(section => section.id === note.sectionId)?.context?.velocityPercent?.[role] ?? 100;
+    const percent = (note.sectionId === undefined ? undefined : sectionVelocity.get(note.sectionId)) ?? 100;
     // Copy extension/ownership fields too, without rebuilding property descriptors for replacements.
     const processed: { -readonly [K in keyof T]: T[K] } = { ...note };
     processed.startBeat = note.startBeat + timing;

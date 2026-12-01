@@ -62,7 +62,8 @@ test('output processing is deterministic, bounded, preserves silence and section
   const section = p.arrangement[0];
   const project = { ...p, humanization: { timingBeats: .1, durationBeats: .2 }, arrangement: [
     { ...section, context: { velocityPercent: { melody: 50 } } }, { ...section, id: 'other', context: { velocityPercent: { melody: 199 } } } ] };
-  const notes = [0, 1, 64, 127].flatMap(velocity => [section.id, 'other'].map(sectionId =>
+  const sections = [section.id, 'other', undefined, 'missing'];
+  const notes = [0, 1, 64, 127].flatMap(velocity => sections.map(sectionId =>
     ({ id: String(velocity), midi: 60, velocity, startBeat: 0, durationBeats: .01, sectionId })));
   const result = process(project, 'track', 'melody', notes);
   assert.deepEqual(result, process(project, 'track', 'melody', notes));
@@ -72,7 +73,7 @@ test('output processing is deterministic, bounded, preserves silence and section
     assert.ok(note.durationBeats >= 1 / 960 && note.durationBeats <= .21);
     assert.equal(note.sectionId, notes[i].sectionId);
     assert.equal(note.velocity, notes[i].velocity === 0 ? 0 : Math.max(1, Math.min(127,
-      Math.round(notes[i].velocity * (i % 2 ? 199 : 50) / 100))));
+      Math.round(notes[i].velocity * [50, 199, 100, 100][i % sections.length] / 100))));
   });
   assert.equal(notes[0].startBeat, 0);
 });
