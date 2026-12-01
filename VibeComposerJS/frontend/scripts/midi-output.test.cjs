@@ -107,6 +107,67 @@ test('shared MIDI channels queue setup before each changed note and keep live vo
   service.ngOnDestroy();
 });
 
+test('live mix edits skip idle siblings and rebuild only the affected queued channel settings', async () => {
+  const output = port('live-mix');
+  let now = 0;
+  const activeQueue = [];
+  const send = output.send.bind(output);
+  output.send = (data, timestamp) => {
+    send(data, timestamp);
+    if (timestamp > now) activeQueue.push({ data, timestamp });
+  };
+  output.clear = () => { output.cleared++; activeQueue.length = 0; };
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => now });
+  await service.refresh(); await service.select(output.id);
+  const bass = { id: 'bass', role: 'bass', midiChannel: 3, mix: { program: 33, volumePercent: 80, panPercent: 0 } };
+  const idle = { ...bass, id: 'idle', mix: { ...bass.mix, program: 73, panPercent: -100 } };
+  const next = { ...idle, id: 'next' };
+  service.schedule(bass, 48, 96, 100, .15);
+  service.schedule(next, 72, 96, 260, .1);
+  service.schedule({ ...bass, midiChannel: 5 }, 67, 96, 260, .1);
+  now = 125;
+  const count = output.messages.length;
+  service.updateChannelMix([{ track: idle, audible: false }]);
+  assert.equal(output.messages.length, count);
+  assert.equal(output.cleared, 0);
+
+  service.updateChannelMix([
+    { track: { ...bass, mix: { ...bass.mix, panPercent: 100 } } },
+    { track: { ...next, mix: { ...next.mix, volumePercent: 50 } } },
+  ]);
+  assert.deepEqual(output.messages.slice(count).filter(message => message.timestamp === undefined).map(message => message.data),
+    [[0xb2, 10, 127]]);
+  assert.deepEqual(activeQueue.filter(message => message.timestamp === 260 && (message.data[0] & 15) === 2).map(message => message.data),
+    [[0xc2, 73], [0xb2, 7, 64], [0xb2, 10, 0], [0x92, 72, 96]]);
+  assert.ok(activeQueue.some(message => message.timestamp === 250 && message.data[0] === 0x82), 'held note keeps its release');
+  assert.ok(activeQueue.some(message => message.timestamp === 260 && message.data[0] === 0x94), 'other channels keep queued notes');
+
+  service.updateChannelMix([{ track: next, audible: false }]);
+  assert.ok(activeQueue.every(message => (message.data[0] & 15) !== 2 || message.timestamp < 260),
+    'muted queued attacks drop their setup and both note messages');
+  service.ngOnDestroy();
+});
+
+test('live drum rows share CC7 and apply row edits to the velocity of queued hits', async () => {
+  const output = port('kit-mix');
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => 0 });
+  await service.refresh(); await service.select(output.id);
+  const loud = { id: 'kick', role: 'drums', midiChannel: 10, mix: { program: 0, volumePercent: 100, panPercent: 0 } };
+  const quiet = { ...loud, id: 'snare', mix: { ...loud.mix, volumePercent: 50 } };
+  service.schedule(loud, 36, 100, 100, .1);
+  service.schedule(quiet, 38, 100, 200, .1);
+  assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0xb9 && data[1] === 7).map(({ data }) => data[2]), [127]);
+  assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0x99).map(({ data }) => data[2]), [100, 50]);
+  output.messages.length = 0;
+  service.updateVolume(quiet, 25);
+  assert.equal(output.cleared, 1);
+  assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0x99).map(({ data }) => data[2]), [100, 25]);
+  assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0xb9 && data[1] === 7).map(({ data }) => data[2]), [127]);
+  service.ngOnDestroy();
+});
+
 test('channel glides send pitch bend and expression, then reset the touched channel on stop', async () => {
   const output = port('glides');
   const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }));
@@ -251,8 +312,10 @@ test('MIDI volume clamps boosted gain while preserving notes and stored mix', as
     service.configure(project.tracks[0]);
     assert.deepEqual(output.messages.find(message => message.data[1] === 7).data.slice(1), [7, expected]);
     const exported = new Midi(generateCompositionMidi(project));
+    const channelGains = exported.tracks.flatMap(track => (track.controlChanges[7] ?? []).map(cc => [track.channel, cc.value]));
+    assert.equal(channelGains.length, new Set(exported.tracks.filter(track => track.notes.length).map(track => track.channel)).size);
+    assert.ok(channelGains.every(([, value]) => Math.abs(value * 127 - expected) <= 1));
     for (const [index, track] of exported.tracks.entries()) {
-      assert.ok(Math.abs(track.controlChanges[7][0].value * 127 - expected) <= 1);
       assert.deepEqual(track.notes, baseline.tracks[index].notes);
     }
     assert.equal(JSON.stringify(project), before);
@@ -377,4 +440,95 @@ test('held MIDI preview sends note-on immediately and note-off only on release t
  assert.deepEqual(output.messages.at(-1).data,[0x91,61,103]);
  assert.equal(output.messages.filter(m=>m.data[0]===0x81).length,0);
  release();assert.deepEqual(output.messages.at(-1).data,[0x81,61,0]);service.ngOnDestroy();
+});
+
+function absoluteMidiTracks(bytes) {
+  return require('midi-file').parseMidi(bytes).tracks.map(track => {
+    let tick = 0;
+    return track.map(event => ({ ...event, tick: tick += event.deltaTime }));
+  });
+}
+
+test('composition export schedules shared channel transitions at each nonoverlapping owner attack', () => {
+  const { loadMusic } = require('./music-loader.cjs');
+  const { exportCompositionMidi } = loadMusic('midi-export.ts');
+  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const base = DEFAULT_PROJECT.tracks.find(track => track.role === 'melody');
+  const bass = { ...base, id: 'a', name: 'First', mix: { ...base.mix, program: 33, volumePercent: 80 } };
+  const flute = { ...base, id: 'b', name: 'Second', voiceMode: 'legato', glideMs: 1000,
+    mix: { ...base.mix, program: 73, volumePercent: 50, panPercent: 100 } };
+  const note = { id: 'note', midi: 60, startBeat: 0, durationBeats: 1, velocity: 100 };
+  const arrangement = [{ ...DEFAULT_PROJECT.arrangement[0], measures: 2, trackPresence: { a: true, b: true },
+    trackPhrases: { a: [note, { ...note, id: 'return', startBeat: 5 }], b: [{ ...note, startBeat: 3 }] } }];
+  const { bytes, warning } = exportCompositionMidi({ ...DEFAULT_PROJECT, tracks: [bass, flute], arrangement }, 'general-midi', 96);
+  assert.equal(warning, '');
+  const [, first, second] = absoluteMidiTracks(bytes);
+  assert.deepEqual(first.filter(event => event.type === 'programChange').map(event => [event.tick, event.programNumber]), [[0, 33], [480, 33]]);
+  assert.deepEqual(second.filter(event => event.tick === 288).map(event => [event.type, event.programNumber ?? event.controllerType, event.value]), [
+    ['programChange', 73, undefined], ['controller', 7, 63], ['controller', 10, 127],
+    ['controller', 126, 1], ['controller', 68, 127], ['controller', 5, 64], ['controller', 65, 127], ['noteOn', undefined, undefined],
+  ]);
+  assert.ok(first.some(event => event.tick === 480 && event.controllerType === 127), 'returning owner restores poly mode');
+  assert.ok([...first, ...second].filter(event => 'channel' in event).every(event => event.channel === base.midiChannel - 1));
+});
+
+test('spare-channel export moves incompatible overlaps and their automation while reporting channel exhaustion', () => {
+  const { loadMusic } = require('./music-loader.cjs');
+  const { exportPhraseMidi } = loadMusic('midi-export.ts');
+  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const base = DEFAULT_PROJECT.tracks.find(track => track.role === 'melody');
+  const notes = [{ id: 'hold', midi: 60, startBeat: 0, durationBeats: 2, velocity: 100 }];
+  const a = { track: { ...base, midiChannel: 3, id: 'a', mix: { ...base.mix, program: 33 } }, notes };
+  const b = { track: { ...a.track, id: 'b', mix: { ...a.track.mix, program: 73 } },
+    notes: [{ ...notes[0], midi: 72 }], glides: { pitch: [{ startBeat: 0, endBeat: 2, startValue: 1, endValue: 2 }], volume: [] } };
+  const original = JSON.stringify([a, b]);
+  const keep = exportPhraseMidi('Shared', 120, [a, b], 'general-midi', 96);
+  assert.match(keep.warning, /channel 3/);
+  const [, keptA, keptB] = absoluteMidiTracks(keep.bytes);
+  assert.equal(keptB.find(event => event.type === 'noteOn').channel, 2);
+  assert.equal(keptA.find(event => event.type === 'programChange').programNumber, 33);
+  assert.ok(keptB.every(event => event.type !== 'programChange'));
+
+  const split = exportPhraseMidi('Split', 120, [a, b], 'general-midi', 96, undefined, 'spare-channels');
+  assert.equal(split.warning, '');
+  const [, splitA, splitB] = absoluteMidiTracks(split.bytes);
+  assert.equal(splitA.find(event => event.type === 'noteOn').channel, 2);
+  assert.equal(splitB.find(event => event.type === 'noteOn').channel, 0);
+  assert.equal(splitB.find(event => event.type === 'programChange').programNumber, 73);
+  assert.ok(splitB.find(event => event.type === 'pitchBend' && event.channel === 0 && event.value !== 0));
+  assert.ok(splitA.every(event => event.type !== 'pitchBend'));
+  assert.equal(JSON.stringify([a, b]), original);
+
+  const sameProgram = { ...a, glides: { pitch: [{ startBeat: 0, endBeat: 2, startValue: 0, endValue: 0 }], volume: [] } };
+  const otherGlide = { ...b, track: { ...b.track, mix: a.track.mix } };
+  assert.match(exportPhraseMidi('Curves', 120, [sameProgram, otherGlide]).warning, /channel 3/);
+  assert.equal(exportPhraseMidi('Curves', 120, [sameProgram, otherGlide], 'general-midi', 96, undefined, 'spare-channels').warning, '');
+
+  const touching = { ...a, notes: [{ ...notes[0], startBeat: 2 }] };
+  assert.match(exportPhraseMidi('Touching', 120, [touching, b]).warning, /channel 3/,
+    'a same-tick release in a later physical track cannot precede the earlier track setup');
+  assert.equal(exportPhraseMidi('Touching', 120, [b, touching]).warning, '');
+  assert.equal(exportPhraseMidi('Touching', 120, [touching, b], 'general-midi', 96, undefined, 'spare-channels').warning, '');
+
+  const occupied = Array.from({ length: 16 }, (_, index) => index + 1).filter(channel => channel !== 3 && channel !== 10)
+    .map(channel => ({ track: { ...a.track, id: `occupied-${channel}`, midiChannel: channel }, notes }));
+  const full = exportPhraseMidi('Full', 120, [a, b, ...occupied], 'general-midi', 96, undefined, 'spare-channels');
+  assert.match(full.warning, /available spare channels/);
+  assert.equal(absoluteMidiTracks(full.bytes)[2].find(event => event.type === 'noteOn').channel, 2);
+});
+
+test('percussion export uses a single channel gain and represents row levels as velocity', () => {
+  const { loadMusic } = require('./music-loader.cjs');
+  const { exportPhraseMidi } = loadMusic('midi-export.ts');
+  const { DEFAULT_PROJECT } = loadMusic('../project/project-defaults.ts');
+  const base = DEFAULT_PROJECT.tracks.find(track => track.role === 'drums');
+  const rows = [[36, 80], [38, 40]].map(([midi, volumePercent]) => ({
+    track: { ...base, id: String(midi), mix: { ...base.mix, volumePercent } },
+    notes: [{ midi, startBeat: 0, durationBeats: .25, velocity: 100 }],
+  }));
+  const { bytes, warning } = exportPhraseMidi('Kit', 120, rows);
+  assert.equal(warning, '');
+  const [, ...tracks] = absoluteMidiTracks(bytes);
+  assert.deepEqual(tracks.flat().filter(event => event.controllerType === 7).map(event => [event.channel, event.value]), [[9, 101]]);
+  assert.deepEqual(tracks.flat().filter(event => event.type === 'noteOn').map(event => [event.channel, event.velocity]), [[9, 100], [9, 50]]);
 });

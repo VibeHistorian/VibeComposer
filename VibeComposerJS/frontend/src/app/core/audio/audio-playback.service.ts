@@ -480,9 +480,9 @@ export class AudioPlaybackService {
     if (this.midi.selectedOutput() && this.state() === 'playing' && this.mixProject) {
       const tracks = this.mixProject.tracks;
       const anySolo = tracks.some(track => track.mix.solo);
-      for (const track of tracks) {
-        this.midi.updateVolume(track, mixEnabled(track.mix, anySolo) ? this.trackVolume(track) * volume / 100 : 0);
-      }
+      this.midi.updateChannelMix(tracks.map(track => ({
+        track, volumePercent: this.trackVolume(track) * volume / 100, audible: mixEnabled(track.mix, anySolo),
+      })));
     }
   }
 
@@ -530,16 +530,31 @@ export class AudioPlaybackService {
   }
 
   updateMix(project: CompositionProject): void {
+    const previous = this.mixProject;
+    const previousDrumPan = this.midiDrumPan;
     this.mixProject = project;
     this.midiDrumPan = drumChannelPan(project.tracks);
     if (!this.context || this.state() === 'stopped') return;
     const anySolo = project.tracks.some((track) => track.mix.solo);
     const now = this.context.currentTime;
+    const external = this.midi.selectedOutput();
+    const previousTracks = external ? new Map(previous?.tracks.map(track => [track.id, track])) : undefined;
+    const previousSolo = previousTracks !== undefined && previous?.tracks.some(track => track.mix.solo) === true;
+    const midiChanges: { track: CompositionTrack; audible: boolean }[] = [];
     for (const track of project.tracks) {
       const settings = track.mix;
       this.programs.set(track.id, settings.program);
       const audible = mixEnabled(settings, anySolo);
-      this.midi.configure(this.midiTrack(track), audible);
+      if (previousTracks) {
+        const before = previousTracks.get(track.id);
+        const pan = track.role === 'drums' ? this.midiDrumPan : settings.panPercent;
+        const beforePan = before?.role === 'drums' ? previousDrumPan : before?.mix.panPercent;
+        if (!before || before.midiChannel !== track.midiChannel || before.mix.program !== settings.program
+          || before.mix.volumePercent !== settings.volumePercent || beforePan !== pan
+          || mixEnabled(before.mix, previousSolo) !== audible || before.voiceMode !== track.voiceMode || before.glideMs !== track.glideMs) {
+          midiChanges.push({ track: this.midiTrack(track), audible });
+        }
+      }
       const bus = this.buses.get(track.id);
       if (!bus) continue;
       bus.track = track;
@@ -547,6 +562,7 @@ export class AudioPlaybackService {
       bus.gain.gain.setTargetAtTime(audible ? this.trackVolume(track) / 100 : 0, now, 0.02);
       bus.pan.pan.setTargetAtTime(settings.panPercent / 100, now, 0.02);
     }
+    if (midiChanges.length) this.midi.updateChannelMix(midiChanges);
   }
 
   private async prepareInstrument(context: AudioContext): Promise<void> {
@@ -650,7 +666,6 @@ export class AudioPlaybackService {
       pan.pan.value = settings.panPercent / 100;
       gain.connect(pan);
       pan.connect(this.glideAudio.get(track.midiChannel)?.volume ?? this.mixBus);
-      if (midiOutput && audible && this.channelGlides.has(track.midiChannel)) this.midi.configure(this.midiTrack(track));
       this.buses.set(track.id, { gain, pan, track, audible });
     }
   }

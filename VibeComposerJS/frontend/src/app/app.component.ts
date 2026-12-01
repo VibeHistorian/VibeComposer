@@ -7,7 +7,8 @@ import { CdkMenuModule } from '@angular/cdk/menu';
 import { AudioExportService, type AudioExportMode } from './core/audio/audio-export.service';
 import { AudioPlaybackService } from './core/audio/audio-playback.service';
 import { MidiOutputService } from './core/audio/midi-output.service';
-import { generateCompositionMidi } from './core/music/midi-export';
+import { exportCompositionMidi } from './core/music/midi-export';
+import type { MidiExportRouting } from './core/music/midi-export-routing';
 import { downloadProjectFile } from './core/project/download-file';
 import { exportFilename } from './core/project/export-filename';
 import { UiPreferencesService } from './core/ui/ui-preferences.service';
@@ -151,12 +152,12 @@ export class AppComponent {
     this.projectMessage.set('Project settings exported.');
   }
 
-  exportMidi(): void {
+  exportMidi(routing: MidiExportRouting = 'project'): void {
     try {
       const project = this.project();
-      const bytes = new Uint8Array(generateCompositionMidi(project, this.midi.drumMapping(), this.preferences.midiPpq()));
+      const { bytes, warning } = exportCompositionMidi(project, this.midi.drumMapping(), this.preferences.midiPpq(), routing);
       downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), exportFilename(project, this.preferences.exportNameFields()), 'mid');
-      this.projectMessage.set('MIDI exported.');
+      this.projectMessage.set(warning ? `MIDI exported. ${warning}` : 'MIDI exported.');
     } catch (error) {
       this.projectMessage.set(error instanceof Error ? `Could not export MIDI: ${error.message}` : 'Could not export MIDI.');
     }

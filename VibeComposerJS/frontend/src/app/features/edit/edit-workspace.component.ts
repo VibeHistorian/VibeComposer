@@ -32,7 +32,8 @@ import { fitImportedMidi, scaleTranslation, type NoteHarmony } from '../../core/
 import { isEditingText } from '../../shared/keyboard-shortcuts';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
 import { MAX_MIDI_IMPORT_BYTES } from '../../core/music/midi-import-limits';
-import { generatePhraseMidi } from '../../core/music/midi-export';
+import { exportPhraseMidi, type MidiExportResult } from '../../core/music/midi-export';
+import type { MidiExportRouting } from '../../core/music/midi-export-routing';
 import { downloadProjectFile } from '../../core/project/download-file';
 import { exportFilename, safeExportName } from '../../core/project/export-filename';
 import { includeNoteBounds, sectionPhraseBounds } from '../../core/music/phrase-bounds';
@@ -230,11 +231,12 @@ export class EditWorkspaceComponent {
   readonly tracks = computed(() => tracksInRoleOrder(this.project().tracks));
   readonly generationAvailable = computed(() => PART_GENERATION_AVAILABLE[this.selectedPart()]);
   readonly applyError = signal<string | null>(null);
+  readonly phraseMidiWarning = signal<{ text: string; retry: boolean } | null>(null);
   readonly midiDragOver = signal(false);
   readonly freeTranspose = signal(0);
   private noteInsert: AbortController | null = null;
 
-  private phraseExport(): { bytes: Uint8Array<ArrayBuffer>; name: string } {
+  private phraseExport(routing: MidiExportRouting): MidiExportResult & { name: string } {
     const project = this.project();
     const section = project.arrangement.find(section => section.id === this.sectionId());
     const context = sectionProject(project, section);
@@ -247,15 +249,17 @@ export class EditWorkspaceComponent {
     const pitches = tracks.filter(({ track }) => track.role === 'drums' && track.drumSlotPitch === undefined)
       .flatMap(({ notes }) => notes.map(note => note.midi));
     const slots = resolvedDrumSlots(project, pitches);
-    return { name, bytes: new Uint8Array(generatePhraseMidi(name, context.tempoBpm, tracks, this.phraseBeats(),
-      this.midi.drumMapping(), this.preferences.midiPpq(), slots)) };
+    return { name, ...exportPhraseMidi(name, context.tempoBpm, tracks,
+      this.midi.drumMapping(), this.preferences.midiPpq(), slots, routing) };
   }
 
-  exportPhrase(): void {
+  exportPhrase(routing: MidiExportRouting = 'project'): void {
+    this.phraseMidiWarning.set(null);
     try {
-      const { bytes, name } = this.phraseExport();
+      const { bytes, name, warning } = this.phraseExport(routing);
       downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), name, 'mid');
       this.applyError.set(null);
+      if (warning) this.phraseMidiWarning.set({ text: warning, retry: routing === 'project' });
     } catch (error) {
       this.applyError.set(error instanceof Error ? `Could not export phrase: ${error.message}` : 'Could not export phrase.');
     }

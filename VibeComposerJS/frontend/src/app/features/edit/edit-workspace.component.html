@@ -1,5 +1,11 @@
 <ng-template #inspector>
   @if (applyError(); as error) { <p class="inspector-copy" role="alert">{{ error }}</p> }
+  @if (phraseMidiWarning(); as warning) {
+    <p class="inspector-copy" role="status">{{ warning.text }}</p>
+    @if (warning.retry) {
+      <button type="button" class="vc-button" (click)="exportPhrase('spare-channels')">Export Phrase with Spare Channels</button>
+    }
+  }
       <div class="inspector-heading">
         <h2 id="inspector-title"><span class="edit-mark" aria-hidden="true">{{ isEdited() ? '✎' : '♪' }}</span>{{ selectedPart() | titlecase }} notes</h2>
         <p class="eyebrow">{{ isEdited() ? 'CUSTOM PHRASE' : 'SEEDED PHRASE' }}</p>

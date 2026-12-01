@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { midiPanValue } from './mix-values';
+import { midiDrumVelocity, midiPanValue, midiVolumeValue } from './mix-values';
 import type { CompositionTrack } from '../project/track.model';
 import { ProjectService } from '../project/project.service';
 import type { DrumSlots } from '../music/drum-instruments';
@@ -13,19 +13,56 @@ interface ChannelConfiguration {
   readonly program: number | null;
   readonly volume: number;
   readonly pan: number;
+  readonly explicitVoiceMode: boolean;
   readonly voiceMode: VoiceMode;
   readonly glideMs: number;
 }
 
-interface QueuedConfiguration {
+interface TimedMessage {
   readonly timestamp: number;
+  data: number[][];
+}
+
+interface QueuedNote {
+  readonly attack: TimedMessage;
+  readonly release: TimedMessage;
+  readonly pitch: number;
+  readonly velocity: number;
+  audible: boolean;
   configuration: ChannelConfiguration;
 }
 
-function lastConfigurationAt(entries: readonly QueuedConfiguration[], timestamp: number): number {
-  let index = entries.length - 1;
-  while (index >= 0 && entries[index].timestamp > timestamp) index--;
-  return index;
+function channelConfiguration(track: CompositionTrack, volume = track.mix.volumePercent): ChannelConfiguration {
+  const voiceMode = track.role === 'drums' ? 'poly' : track.voiceMode ?? 'poly';
+  return {
+    trackId: track.id, program: track.role === 'drums' ? null : track.mix.program,
+    volume: midiVolumeValue(volume), pan: midiPanValue(track.mix.panPercent),
+    explicitVoiceMode: track.role !== 'drums' && track.voiceMode !== undefined,
+    voiceMode, glideMs: voiceMode === 'poly' ? 0 : track.glideMs ?? 0,
+  };
+}
+
+function configurationMessages(channel: number, next: ChannelConfiguration, previous?: ChannelConfiguration): number[][] {
+  const { program, volume, pan, voiceMode, glideMs, explicitVoiceMode } = next;
+  const messages: number[][] = [];
+  const programChanged = previous?.program !== program;
+  const cc = (controller: number, value: number) => messages.push([0xb0 | channel, controller, value]);
+  if (program !== null && programChanged) messages.push([0xc0 | channel, program]);
+  if (explicitVoiceMode || previous?.voiceMode && previous.voiceMode !== 'poly') {
+    if (programChanged || previous?.voiceMode !== voiceMode || previous.glideMs !== glideMs) {
+      const controls = midiVoicingControls(next);
+      const modeChanged = !previous || programChanged || (previous.voiceMode === 'poly') !== (voiceMode === 'poly');
+      for (const [controller, value] of modeChanged ? controls : controls.slice(1)) cc(controller, value);
+    }
+  }
+  if (programChanged || previous?.volume !== volume) cc(7, volume);
+  if (programChanged || previous?.pan !== pan) cc(10, pan);
+  return messages;
+}
+
+function soundingConfiguration(configuration: ChannelConfiguration): ChannelConfiguration {
+  // Percussion row levels travel in note velocity, leaving CC7 common to the kit.
+  return configuration.program === null ? { ...configuration, volume: 127 } : configuration;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -39,7 +76,9 @@ export class MidiOutputService {
   private readonly channels = new Set<number>();
   private readonly glideValues = new Map<number, Partial<Record<GlideLane, number>>>();
   private readonly configurations = new Map<number, ChannelConfiguration>();
-  private readonly queuedConfigurations = new Map<number, QueuedConfiguration[]>();
+  private readonly queuedNotes = new Map<number, QueuedNote[]>();
+  private readonly pendingMessages = new Set<TimedMessage>();
+  private pruneAfter = 0;
   readonly selectedOutput = this.output.asReadonly();
   readonly drumMapping = computed(() => resolveDrumMapping(this.projects.behaviorSettings().drumMapping, this.selectedOutput() !== null));
   drumLabel(pitch: number, slots?: DrumSlots): string { return drumInstrumentLabel(pitch, this.drumMapping(), slots); }
@@ -104,11 +143,35 @@ export class MidiOutputService {
 
   /** Web MIDI timestamps use performance.now(), rather than AudioContext time. */
   schedule(track: CompositionTrack, pitch: number, velocity: number, start: number, duration: number, slots?: DrumSlots): void {
+    if (!this.output() || velocity <= 0) return;
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const channel = track.midiChannel - 1;
-    this.configureAt(track, true, start);
-    this.send([0x90 | channel, pitch, velocity], start);
-    this.send([0x80 | channel, pitch, 0], start + duration * 1000);
+    const now = performance.now();
+    this.pruneMessages(now);
+    const current = this.currentConfiguration(channel, now);
+    const notes = this.queuedNotes.get(channel) ?? [];
+    const note: QueuedNote = {
+      attack: { timestamp: start, data: [] },
+      release: { timestamp: start + duration * 1000, data: [] },
+      pitch, velocity, audible: true, configuration: channelConfiguration(track),
+    };
+    let index = notes.length;
+    while (index > 0 && notes[index - 1].attack.timestamp > start) index--;
+    const needsRefresh = index < notes.length;
+    let previousIndex = index - 1;
+    while (previousIndex >= 0 && !notes[previousIndex].attack.data.length) previousIndex--;
+    const previous = notes[previousIndex];
+    const configuration = this.prepareNote(channel, note, previous ? soundingConfiguration(previous.configuration) : current);
+    if (start > now) {
+      notes.splice(index, 0, note);
+      this.queuedNotes.set(channel, notes);
+    } else if (note.attack.data.length) {
+      this.configurations.set(channel, configuration);
+    }
+    if (note.attack.data.length) this.channels.add(channel);
+    this.sendTimed(note.attack, now);
+    this.sendTimed(note.release, now);
+    if (needsRefresh && this.refreshNotes(channel, now)) this.resendPending(now);
   }
 
   scheduleGlide(channelNumber: number, lane: GlideLane, value: number, timestamp: number): void {
@@ -128,106 +191,142 @@ export class MidiOutputService {
   }
 
   hold(track: CompositionTrack, pitch: number, velocity: number, slots?: DrumSlots): () => void {
+    const configuration = channelConfiguration(track);
+    if (track.role === 'drums') velocity = midiDrumVelocity(velocity, configuration.volume, 127);
+    if (velocity <= 0) return () => {};
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const output = this.output(), channel = track.midiChannel - 1;
-    this.configureAt(track, true);
+    this.configure(track);
     this.send([0x90 | channel, pitch, velocity]);
     return () => { try { output?.send([0x80 | channel, pitch, 0]); } catch { /* Disconnected input preview output. */ } };
   }
 
-  configure(track: CompositionTrack, audible = true): void {
-    this.configureAt(track, audible);
-    if (this.queuedConfigurations.has(track.midiChannel - 1)) {
-      this.updateVolume(track, audible ? track.mix.volumePercent : 0);
-    }
-  }
-
-  private configureAt(track: CompositionTrack, audible: boolean, timestamp?: number): void {
+  configure(track: CompositionTrack): void {
     if (!this.output()) return;
     const channel = track.midiChannel - 1;
-    const voiceMode = track.voiceMode ?? 'poly';
-    const configuration: ChannelConfiguration = {
-      trackId: track.id, program: track.role === 'drums' ? null : track.mix.program,
-      volume: audible ? this.channelVolume(track.mix.volumePercent) : 0,
-      pan: midiPanValue(track.mix.panPercent), voiceMode, glideMs: voiceMode === 'poly' ? 0 : track.glideMs ?? 0,
-    };
     const now = performance.now();
-    const current = this.currentConfiguration(channel, now);
-    const pending = this.queuedConfigurations.get(channel);
-    const queued = timestamp !== undefined && timestamp > now;
-    const index = queued && pending ? lastConfigurationAt(pending, timestamp) : -1;
-    const previous = pending?.[index]?.configuration ?? current;
-    if (previous?.trackId === configuration.trackId && previous?.program === configuration.program
-      && previous?.volume === configuration.volume && previous?.pan === configuration.pan
-      && previous?.voiceMode === configuration.voiceMode && previous?.glideMs === configuration.glideMs) return;
-
-    if (queued) {
-      const entry = { timestamp, configuration };
-      if (pending) pending.splice(index + 1, 0, entry);
-      else this.queuedConfigurations.set(channel, [entry]);
-    } else {
-      this.configurations.set(channel, configuration);
-    }
+    const previous = this.currentConfiguration(channel, now);
+    const configuration = soundingConfiguration(channelConfiguration(track));
+    this.configurations.set(channel, configuration);
     this.channels.add(channel);
-    this.sendConfiguration(channel, configuration, previous, track.voiceMode !== undefined, timestamp);
-  }
-
-  private sendConfiguration(channel: number, configuration: ChannelConfiguration, previous: ChannelConfiguration | undefined,
-    explicitVoiceMode: boolean, timestamp?: number): void {
-    const { program, volume, pan, voiceMode, glideMs } = configuration;
-    const sameMix = previous?.program === program && previous.volume === volume && previous.pan === pan;
-    const programChanged = previous?.program !== program;
-    if (program !== null && (programChanged || !sameMix && voiceMode === 'poly')) this.send([0xc0 | channel, program], timestamp);
-    if ((explicitVoiceMode || previous?.voiceMode && previous.voiceMode !== 'poly')
-      && (previous?.voiceMode !== voiceMode || previous.glideMs !== glideMs || programChanged)) {
-      const controls = midiVoicingControls({ voiceMode, glideMs });
-      if (!previous || programChanged || (previous.voiceMode === 'poly') !== (voiceMode === 'poly')) {
-        const [controller, value] = controls[0];
-        this.send([0xb0 | channel, controller, value], timestamp);
-      }
-      for (const [controller, value] of controls.slice(1)) this.send([0xb0 | channel, controller, value], timestamp);
-    }
-    if (sameMix) {
-      // The previous owner may receive a live volume change before this note.
-      if (timestamp !== undefined && previous.trackId !== configuration.trackId) {
-        this.send([0xb0 | channel, 7, volume], timestamp);
-      }
-      return;
-    }
-    this.send([0xb0 | channel, 7, volume], timestamp);
-    if (program !== null || previous?.pan !== pan) this.send([0xb0 | channel, 10, pan], timestamp);
+    for (const data of configurationMessages(channel, configuration, previous)) this.send(data);
+    if (this.refreshNotes(channel, now)) this.resendPending(now);
   }
 
   updateVolume(track: CompositionTrack, volumePercent: number): void {
-    const channel = track.midiChannel - 1;
-    const configuration = this.currentConfiguration(channel, performance.now());
-    const volume = this.channelVolume(volumePercent);
-    // Apply the live knob to the track sounding now, even when another track
-    // has already queued its setup on the same channel.
-    if (configuration?.trackId === track.id && configuration.volume !== volume) {
-      this.configurations.set(channel, { ...configuration, volume });
-      this.send([0xb0 | channel, 7, volume]);
+    this.updateChannelMix([{ track, volumePercent }]);
+  }
+
+  updateChannelMix(changes: readonly { track: CompositionTrack; volumePercent?: number; audible?: boolean }[]): void {
+    if (!this.output() || !changes.length) return;
+    const channels = new Map<number, Map<string, typeof changes[number]>>();
+    for (const change of changes) {
+      const channel = change.track.midiChannel - 1;
+      const tracks = channels.get(channel) ?? new Map();
+      tracks.set(change.track.id, change);
+      channels.set(channel, tracks);
     }
-    for (const entry of this.queuedConfigurations.get(channel) ?? []) {
-      if (entry.configuration.trackId !== track.id || entry.configuration.volume === volume) continue;
-      entry.configuration = { ...entry.configuration, volume };
-      this.send([0xb0 | channel, 7, volume], entry.timestamp);
+    const now = performance.now();
+    let resend = false;
+    const immediate: number[][] = [];
+    for (const [channel, tracks] of channels) {
+      let refresh = false;
+      const current = this.currentConfiguration(channel, now);
+      const owner = current && tracks.get(current.trackId);
+      if (current && owner) {
+        // A live mix edit can update the sounding owner's gain or pan. Program
+        // and voice-mode edits take effect with the next attack.
+        const volume = current.program === null ? 127
+          : midiVolumeValue(owner.audible === false ? 0 : owner.volumePercent ?? owner.track.mix.volumePercent);
+        const pan = owner.volumePercent === undefined ? midiPanValue(owner.track.mix.panPercent) : current.pan;
+        if (volume !== current.volume || pan !== current.pan) {
+          const next = { ...current, volume, pan };
+          this.configurations.set(channel, next);
+          immediate.push(...configurationMessages(channel, next, current));
+          refresh = true;
+        }
+      }
+      for (const note of this.queuedNotes.get(channel) ?? []) {
+        const change = tracks.get(note.configuration.trackId);
+        if (!change) continue;
+        if (change.volumePercent === undefined) note.configuration = channelConfiguration(change.track);
+        else note.configuration = { ...note.configuration, volume: midiVolumeValue(change.volumePercent) };
+        note.audible = change.audible ?? note.audible;
+        refresh = true;
+      }
+      if (refresh && this.refreshNotes(channel, now)) resend = true;
     }
+    if (resend) this.resendPending(now);
+    for (const data of immediate) this.send(data);
   }
 
   private currentConfiguration(channel: number, now: number): ChannelConfiguration | undefined {
-    const pending = this.queuedConfigurations.get(channel);
-    if (pending && pending[0].timestamp <= now) {
-      const lastDue = lastConfigurationAt(pending, now);
-      this.configurations.set(channel, pending[lastDue].configuration);
-      pending.splice(0, lastDue + 1);
-      if (!pending.length) this.queuedConfigurations.delete(channel);
+    const notes = this.queuedNotes.get(channel);
+    if (notes && notes[0].attack.timestamp <= now) {
+      let due = 0;
+      while (due < notes.length && notes[due].attack.timestamp <= now) {
+        const note = notes[due++];
+        if (note.attack.data.length) this.configurations.set(channel, soundingConfiguration(note.configuration));
+      }
+      notes.splice(0, due);
+      if (!notes.length) this.queuedNotes.delete(channel);
     }
     return this.configurations.get(channel);
   }
 
-  private channelVolume(volumePercent: number): number {
-    return Math.max(0, Math.min(127, Math.round(volumePercent * 127 / 100)));
+  private prepareNote(channel: number, note: QueuedNote, previous: ChannelConfiguration | undefined): ChannelConfiguration {
+    const configuration = soundingConfiguration(note.configuration);
+    const velocity = configuration.program === null ? midiDrumVelocity(note.velocity, note.configuration.volume, 127) : note.velocity;
+    if (!note.audible || velocity <= 0) {
+      note.attack.data = [];
+      note.release.data = [];
+    } else {
+      note.attack.data = configurationMessages(channel, configuration, previous);
+      note.attack.data.push([0x90 | channel, note.pitch, velocity]);
+      note.release.data = [[0x80 | channel, note.pitch, 0]];
+    }
+    return configuration;
+  }
+
+  private refreshNotes(channel: number, now: number): boolean {
+    let previous = this.currentConfiguration(channel, now);
+    let changed = false;
+    for (const note of this.queuedNotes.get(channel) ?? []) {
+      const before = note.attack.data;
+      const configuration = this.prepareNote(channel, note, previous);
+      if (note.attack.data.length) {
+        previous = configuration;
+        this.channels.add(channel);
+      }
+      if (before.length !== note.attack.data.length ||
+        before.some((data, index) => data.some((byte, byteIndex) => byte !== note.attack.data[index][byteIndex]))) changed = true;
+    }
+    return changed;
+  }
+
+  private pruneMessages(now: number): void {
+    if (now < this.pruneAfter) return;
+    this.pruneAfter = now + 50;
+    for (const message of this.pendingMessages) if (message.timestamp <= now) this.pendingMessages.delete(message);
+  }
+
+  private sendTimed(message: TimedMessage, now: number): void {
+    if (!this.output()) return;
+    if (message.timestamp > now) this.pendingMessages.add(message);
+    for (const data of message.data) this.transmit(data, message.timestamp);
+  }
+
+  private resendPending(now: number): void {
+    const output = this.output();
+    if (!output) return;
+    // Web MIDI can only clear the port queue. Recompute the changed channels
+    // and replay all still-pending packets, including unrelated note releases.
+    try { (output as MIDIOutput & { clear(): void }).clear(); }
+    catch { this.outputFailed(); return; }
+    for (const message of this.pendingMessages) {
+      if (message.timestamp <= now) this.pendingMessages.delete(message);
+      else for (const data of message.data) this.transmit(data, message.timestamp);
+    }
   }
 
   readonly silence = (): void => {
@@ -255,7 +354,8 @@ export class MidiOutputService {
     }
     this.channels.clear();
     this.configurations.clear();
-    this.queuedConfigurations.clear();
+    this.queuedNotes.clear();
+    this.pendingMessages.clear();
     this.glideValues.clear();
   };
 
@@ -277,12 +377,24 @@ export class MidiOutputService {
   };
 
   private send(data: number[], timestamp?: number): void {
+    if (timestamp !== undefined) {
+      const now = performance.now();
+      this.pruneMessages(now);
+      this.sendTimed({ data: [data], timestamp }, now);
+    } else this.transmit(data);
+  }
+
+  private transmit(data: number[], timestamp?: number): void {
     try {
       this.output()?.send(data, timestamp);
     } catch {
-      this.silence();
-      this.output.set(null);
-      this.message.set('MIDI output failed. Using the internal synth.');
+      this.outputFailed();
     }
+  }
+
+  private outputFailed(): void {
+    this.silence();
+    this.output.set(null);
+    this.message.set('MIDI output failed. Using the internal synth.');
   }
 }

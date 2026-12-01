@@ -33,11 +33,20 @@ export function midiPanValue(panPercent: number): number {
   return Math.round((panPercent + 100) * 127 / 200);
 }
 
+export function midiVolumeValue(volumePercent: number): number {
+  return Math.max(0, Math.min(127, Math.round(volumePercent * 127 / 100)));
+}
+
+/** Approximate row gain on a shared drum channel using the attack velocity. */
+export function midiDrumVelocity(velocity: number, rowVolume: number, channelVolume: number): number {
+  return channelVolume > 0 ? Math.round(velocity * rowVolume / channelVolume) : velocity;
+}
+
 /** Auto pan lives in the audio mixer. MIDI percussion shares one channel-wide pan. */
 export function drumChannelPan(tracks: readonly CompositionTrack[]): number | undefined {
   const drums = tracks.filter(track => track.role === 'drums');
-  if (!drums.some(track => track.drumPan === 'auto')) return undefined;
-  const authored = drums.filter(track => !drumPanIsAutomatic(track));
+  if (!drums.length) return undefined;
+  const authored = drums.some(track => track.drumPan === 'auto') ? drums.filter(track => !drumPanIsAutomatic(track)) : drums;
   const first = authored[0]?.mix.panPercent ?? 0;
   return authored.every(track => track.mix.panPercent === first) ? first : 0;
 }

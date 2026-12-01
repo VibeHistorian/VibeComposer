@@ -39,7 +39,7 @@ function fixture({ loop = false } = {}) {
     createOscillator() { const source = node(); sources.push(source); return source; },
   };
   const instruments = { kind: signal('synth'), normalization: signal(false), calibrationStatus: signal(''), selectedBank: () => undefined };
-  const midi = { selectedOutput: signal(null), drumMapping: signal('general-midi'), schedule() {}, scheduleGlide() {}, configure() {}, updateVolume() {}, silence() {} };
+  const midi = { selectedOutput: signal(null), drumMapping: signal('general-midi'), schedule() {}, scheduleGlide() {}, updateChannelMix() {}, updateVolume() {}, silence() {} };
   const angular = { Injectable: () => (type) => type, Component: () => (type) => type,
     signal, effect, untracked, inject: (token) => token.name === 'InstrumentSettingsService' ? instruments : midi, computed: (read) => read, ChangeDetectionStrategy: { OnPush: 0 } };
   const load = (file, dependencies) => {
@@ -1414,6 +1414,24 @@ test('MIDI track volume uses the current master level and leaves other channels 
   assert.equal(scheduledLevels.at(-1), 30, 'notes still playing with LIVE off keep their volume');
   playback.stop();
 });
+
+test('transport forwards changed shared-channel mix rows without configuring idle siblings', async () => {
+  const { playback, project, midi } = fixture();
+  const [bass] = project.tracks;
+  const idle = { ...bass, id: 'idle', notes: [], mix: { ...bass.mix, program: 73 } };
+  project.tracks.push(idle);
+  midi.selectedOutput.set({ id: 'external' });
+  const updates = [];
+  midi.updateChannelMix = changes => updates.push(changes.map(({ track, audible }) => [track.id, audible]));
+  await playback.start(project);
+  try {
+    const muted = { ...project, tracks: [bass, { ...idle, mix: { ...idle.mix, muted: true } }] };
+    playback.updateMix(muted);
+    playback.updateMix(muted);
+    assert.deepEqual(updates, [[['idle', false]]]);
+  } finally { playback.stop(); }
+});
+
 test('live audition sustains to release and cancels cleanly during asynchronous preparation', async () => {
  const {playback,project,sources,context}=fixture();const track=project.tracks[0],note=track.notes[0];
  const release=playback.liveAudition(track,note,project);await new Promise(r=>setImmediate(r));

@@ -41,6 +41,16 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
       startBeat: track.name === 'B1' ? .5 : track.name === 'B2' ? 2 : 3.3,
     }]])),
   })) };
+  const sharedTracks = [33, 73].map((program, index) => ({
+    ...project.tracks.find(track => track.id === trackId),
+    id: `shared-${index}`, name: `Shared ${index + 1}`, midiChannel: 3,
+    mix: { program, volumePercent: 100, panPercent: 0, muted: false, solo: false },
+  }));
+  const sharedProject = { ...project, name: 'Shared MIDI', tracks: sharedTracks, arrangement: [{
+    ...project.arrangement[0], trackPresence: { 'shared-0': true, 'shared-1': true },
+    trackPhrases: Object.fromEntries(sharedTracks.map((track, index) => [track.id,
+      [{ id: track.id, midi: 48 + index * 12, startBeat: 0, durationBeats: 2, velocity: 100 }]])),
+  }] };
   const script = `<script>${observeSettings}
     sessionStorage.setItem('vibecomposer.project.v12', ${JSON.stringify(JSON.stringify(project))});
     (async () => {
@@ -205,9 +215,10 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
         const trigger = await wait(()=>document.querySelector('button[aria-label="Export"]'), 'export trigger');
         trigger.focus(); key(trigger,'ArrowDown');
         await wait(()=>menu() && menu().contains(document.activeElement),'keyboard menu focus');
-        ensure(menu().querySelectorAll('button').length===3,'three export actions');
         const rect=menu().getBoundingClientRect();
         ensure(rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight,'menu inside viewport');
+        key(document.activeElement,'ArrowDown');
+        ensure(document.activeElement===item('Export MIDI with Spare Channels'),'spare channel option is keyboard accessible');
         key(document.activeElement,'ArrowDown');
         ensure(document.activeElement===item('Export Project'),'arrow navigation');
         key(document.activeElement,'Escape');
@@ -354,6 +365,22 @@ for (const { width, missingMethod, sampler, chiptune, lateClock, stems } of [
               }
             }
           } finally { await stemContext.close(); }
+          const sharedTransfer = new DataTransfer();
+          sharedTransfer.items.add(new File([${JSON.stringify(JSON.stringify(sharedProject))}], 'shared.vibe.json'));
+          input.files = sharedTransfer.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          const notice = () => document.querySelector('.project-message span')?.textContent;
+          await wait(() => notice()?.includes('Loaded Shared MIDI.'), 'shared MIDI project loaded');
+          const sharedIndex = downloads.length;
+          trigger.click(); await wait(menu, 'stored MIDI route'); item('Export MIDI').click();
+          await wait(() => downloads[sharedIndex] && notice()?.includes('incompatible settings on MIDI channel 3'), 'shared channel warning');
+          trigger.click(); await wait(menu, 'spare MIDI route'); item('Export MIDI with Spare Channels').click();
+          await wait(() => downloads[sharedIndex + 1] && notice()?.trim() === 'MIDI exported.', 'spare channel export');
+          trigger.click(); await wait(menu, 'project routes'); item('Export Project').click();
+          const projectDownload = await wait(() => downloads[sharedIndex + 2], 'project after MIDI export');
+          const stored = JSON.parse(await (await projectDownload.blob).text());
+          ensure(stored.name === 'Shared MIDI' && stored.tracks.length === 2
+            && stored.tracks.every(track => track.midiChannel === 3), 'spare channel export preserves project routes');
         }
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});
       } catch(error) { await fetch('/result',{method:'POST',body:JSON.stringify({error:error.stack,

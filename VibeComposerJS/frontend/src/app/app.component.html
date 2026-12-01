@@ -43,6 +43,7 @@
       <ng-template #exportMenu>
         <div cdkMenu class="export-menu" aria-label="Export">
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportMidi()">Export MIDI</button>
+          <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportMidi('spare-channels')">Export MIDI with Spare Channels</button>
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportProject()">Export Project</button>
           <button type="button" cdkMenuItem class="audio-menu-trigger" [cdkMenuItemDisabled]="audioExport.busy()" [disabled]="audioExport.busy()"
             [cdkMenuTriggerFor]="audioMenu" [cdkMenuTriggerData]="{ regionOnly: false }">Export Audio</button>
