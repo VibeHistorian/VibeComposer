@@ -177,6 +177,7 @@ function fixture(reactivity, { scheduled = false } = {}) {
   const module = { exports: {} };
   const phraseEdit = phraseEditLibrary();
   new Function('require', 'module', 'exports', compiled)(name => name === './score-glide-lane.component' || name === '../../shared/tooltip.directive' ? {}
+    : name === './score-pixi' ? require('pixi.js')
     : name.startsWith('./score-') ? scoreHelper(name.slice(2))
     : name.includes('musical-time') ? loadHelper(path.resolve(__dirname, '../src/app/core/ui/musical-time.ts'))
     : name.includes('track-color') || name.endsWith('/appearance') ? loadHelper(path.resolve(__dirname, '../src/app/features/score', name + '.ts'))

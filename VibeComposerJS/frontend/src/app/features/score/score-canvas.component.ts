@@ -16,6 +16,7 @@ import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
 import type { Application as PixiApplication, Color as PixiColor, Graphics as PixiGraphics, Sprite, StrokeStyle } from 'pixi.js';
+import * as pixi from './score-pixi';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import type { PhraseSource } from '../../core/music/phrase';
 import { snapMidiToScale, type PhraseDragMode } from '../../core/music/phrase-edit';
@@ -414,7 +415,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private async initializeRenderer(host: HTMLDivElement): Promise<void> {
     let app: PixiApplication | undefined;
     try {
-      const pixi = await import('./score-pixi');
       if (this.destroyed) return;
       this.colorClass = pixi.Color;
       app = new pixi.Application();
