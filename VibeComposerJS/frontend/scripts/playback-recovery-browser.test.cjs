@@ -6,6 +6,61 @@ const ts = require('typescript');
 const { findBrowser, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const clockTestSeconds = Number(process.env.PLAYBACK_CLOCK_TEST_SECONDS ?? 3);
 
+test('first production playback stays scheduled while the worker script loads', { skip: !findBrowser() }, async () => {
+  const root = requireProductionBuild();
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('</body>', `<script>
+    const underruns = [];
+    const warn = console.warn.bind(console);
+    console.warn = (message, detail, ...args) => {
+      if (message === 'Audio scheduler underrun.') underruns.push(detail.schedulerGap);
+      warn(message, detail, ...args);
+    };
+    const opening = setInterval(() => {
+      const play = document.querySelector('.play-button');
+      if (!play) return;
+      clearInterval(opening);
+      play.click();
+      const started = setInterval(() => {
+        if (play.getAttribute('aria-label') !== 'Pause') return;
+        clearInterval(started);
+        const progress = () => Number(document.querySelector('.progress-track')?.getAttribute('aria-valuenow'));
+        const initialProgress = progress();
+        let progressWhileLoading = 0;
+        setTimeout(() => { progressWhileLoading = progress() - initialProgress; }, 250);
+        setTimeout(() => fetch('/result', { method: 'POST', body: JSON.stringify({
+          underruns, progressWhileLoading, state: play.getAttribute('aria-label'),
+          status: document.querySelector('.playback-error')?.textContent?.trim() ?? '',
+        }) }), 1100);
+      }, 10);
+    }, 10);
+  </script></body>`);
+  let resolve, reject;
+  const result = new Promise((done, fail) => { resolve = done; reject = fail; });
+  result.catch(() => {});
+  const server = createBrowserServer({ root, html, resolve, reject });
+  const [serve] = server.listeners('request');
+  let delayedClockRequests = 0;
+  server.removeListener('request', serve);
+  server.on('request', (request, response) => {
+    if (request.url === '/audio-playback-clock.js') {
+      delayedClockRequests++;
+      setTimeout(() => serve(request, response), 550);
+    } else serve(request, response);
+  });
+  await listen(server);
+  const child = launchBrowser(findBrowser(), ['--headless', '--disable-gpu', '--no-first-run',
+    '--autoplay-policy=no-user-gesture-required', 'http://127.0.0.1:' + server.address().port]);
+  const watchdog = watchBrowser(child, reject, 15000);
+  try {
+    const output = await result;
+    assert.equal(delayedClockRequests, 1);
+    assert.equal(output.state, 'Pause');
+    assert.deepEqual(output.underruns, []);
+    assert.ok(output.progressWhileLoading > 0, 'transport advances before the first worker tick');
+    assert.equal(output.status, '');
+  } finally { await closeBrowser({ child, server, watchdog }); }
+});
+
 test('realtime audio survives delays and fractional loops without hidden playhead updates', { skip: !findBrowser() }, async () => {
   const compile = file => ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/app/core/audio', file), 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true },
@@ -63,11 +118,8 @@ test('realtime audio survives delays and fractional loops without hidden playhea
           name => dependencies['../music/' + name.slice(2)], timelineModule, timelineModule.exports);
         dependencies['../music/project-timeline'] = timelineModule.exports;
         const service = { exports: {} };
-        let forbidWindowScheduler = false;
-        // Drive the service scheduler explicitly, while the real audio thread continues.
-        new Function('require', 'module', 'exports', 'setInterval', 'clearInterval', ${JSON.stringify(compile('audio-playback.service.ts'))})(
-          name => dependencies[name], service, service.exports,
-          () => { if (forbidWindowScheduler) throw Error('Playback must not depend on the window timer'); return 1; }, () => {});
+        new Function('require', 'module', 'exports', ${JSON.stringify(compile('audio-playback.service.ts'))})(
+          name => dependencies[name], service, service.exports);
         playback = new service.exports.AudioPlaybackService();
         const startScheduler = playback.startScheduler.bind(playback);
         playback.startScheduler = () => {};
@@ -107,7 +159,6 @@ test('realtime audio survives delays and fractional loops without hidden playhea
         }
         playback.stop();
         playback.startScheduler = startScheduler;
-        forbidWindowScheduler = true;
         // Both lengths reproduce the original floating-point boundary error.
         // The default run crosses that boundary in seconds; soak mode retains
         // the user's original length for a longer real-time check.
@@ -135,7 +186,6 @@ test('realtime audio survives delays and fractional loops without hidden playhea
         let publications = 0;
         const publish = playback.position.set;
         playback.position.set = value => { publications++; publish(value); };
-        const audioClockMode = playback.clockMode;
         let clockPeak = Infinity;
         const until = performance.now() + ${clockTestSeconds} * 1000;
         while (performance.now() < until) {
@@ -143,6 +193,8 @@ test('realtime audio survives delays and fractional loops without hidden playhea
           await wait(100);
         }
         const audioClockPlaying = playback.state() === 'playing';
+        const audioClockMode = playback.clockMode;
+        const windowTimerReleased = playback.scheduler === undefined;
         const hiddenPublications = publications;
         visibility = 'visible';
         document.dispatchEvent(new Event('visibilitychange'));
@@ -191,7 +243,7 @@ test('realtime audio survives delays and fractional loops without hidden playhea
           cutoffs.push({ action, level, error, after });
         }
         await fetch('/result', { method: 'POST', body: JSON.stringify({ peaks, graphPreserved,
-          contextState: context.state, audioClockMode, audioTicks, clockPeak, audioClockPlaying, clockReleased,
+          contextState: context.state, audioClockMode, audioTicks, clockPeak, audioClockPlaying, clockReleased, windowTimerReleased,
           hiddenPublications, playheadCaughtUp, boundaryDelays, cutoffs, audioSinkType: context.sinkId?.type ?? null }) });
       } catch (error) {
         await fetch('/result', { method: 'POST', body: JSON.stringify({ error: String(error.stack || error) }) });
@@ -215,6 +267,7 @@ test('realtime audio survives delays and fractional loops without hidden playhea
     assert.equal(output.contextState, 'running');
     assert.equal(output.graphPreserved, true, 'late ticks do not tear down the working audio graph');
     assert.equal(output.audioClockMode, 'worker');
+    assert.equal(output.windowTimerReleased, true, 'the worker takes over from the startup timer');
     assert.ok(output.audioTicks > clockTestSeconds * 10, 'the audio clock keeps the scheduler running without window timer callbacks');
     assert.equal(output.audioClockPlaying, true);
     assert.ok(output.clockPeak > 1e-7, 'the audio clock keeps producing PCM throughout the fractional loop');

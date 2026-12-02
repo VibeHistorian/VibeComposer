@@ -6,6 +6,7 @@ const ts = require('typescript');
 
 function fixture({ loop = false } = {}) {
   let runningEffect;
+  let intervalTick;
   const effect = (callback) => {
     const run = () => { runningEffect = run; try { callback(); } finally { runningEffect = undefined; } };
     run();
@@ -50,7 +51,8 @@ function fixture({ loop = false } = {}) {
     } }).outputText;
     const module = { exports: {} };
     new Function('require', 'module', 'exports', 'setInterval', 'clearInterval', 'setTimeout', compiled)(
-      (name) => dependencies[name], module, module.exports, () => 1, () => {}, () => 1);
+      (name) => dependencies[name], module, module.exports,
+      callback => { intervalTick = callback; return 1; }, () => { intervalTick = undefined; }, () => 1);
     return module.exports;
   };
   const timelineModule = require('./support/timeline-fixture.cjs')((project, track) =>
@@ -100,7 +102,7 @@ function fixture({ loop = false } = {}) {
       { id: 'sustain', midi: 48, startBeat: 0, durationBeats: 8, velocity: 100 },
       { id: 'next', midi: 50, startBeat: 4, durationBeats: 1, velocity: 100 },
     ], mix: { program: 32, volumePercent: 80, panPercent: 0, muted: false, solo: false } }] };
-  return { playback, context, sources, project, angular, load, midi, instruments, timelineModule };
+  return { playback, context, sources, project, angular, load, midi, instruments, timelineModule, tickWindow: () => intervalTick?.() };
 }
 
 test('legato keeps a single transport voice through overlaps while mono retriggers and resumes held notes', async () => {
@@ -329,7 +331,7 @@ test('the first note of fractional loop three is queued before its boundary inst
 });
 
 test('worker clock schedules playback, releases on pause, and reports worker failures', async (t) => {
-  const { playback, context, project } = fixture({ loop: true });
+  const { playback, context, project, tickWindow } = fixture({ loop: true });
   const previousWorker = globalThis.Worker, previousDocument = globalThis.document;
   t.after(() => { globalThis.Worker = previousWorker; globalThis.document = previousDocument; });
   const workers = [];
@@ -340,13 +342,17 @@ test('worker clock schedules playback, releases on pause, and reports worker fai
     terminate() { this.terminated = true; }
   };
   await playback.start(project);
-  assert.equal(playback.clockMode, 'worker');
-  assert.equal(playback.scheduler, undefined, 'window intervals are not needed');
+  assert.equal(playback.clockMode, 'timer');
+  context.currentTime = .04;
+  tickWindow();
+  assert.equal(playback.beat(), .08, 'playback advances while the worker is loading');
   assert.equal(workers[0].url, 'https://example.test/composer/audio-playback-clock.js');
   assert.deepEqual(workers[0].messages[0], { type: 'start', intervalMs: 25 });
   context.currentTime = .05;
   workers[0].onmessage({ data: 'tick' });
   assert.equal(playback.beat(), .1);
+  assert.equal(playback.clockMode, 'worker');
+  assert.equal(playback.scheduler, undefined, 'the first worker tick releases the startup timer');
   assert.equal(workers[0].messages.at(-1), 'ack');
   const staleTick = workers[0].onmessage;
   playback.pause();

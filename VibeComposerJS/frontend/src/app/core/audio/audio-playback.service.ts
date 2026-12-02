@@ -611,26 +611,29 @@ export class AudioPlaybackService {
   }
 
   private startScheduler(): void {
-    if (globalThis.Worker) {
-      const worker = new Worker(new URL('audio-playback-clock.js', document.baseURI));
-      this.schedulerWorker = worker;
-      this.clockMode = 'worker';
-      worker.onmessage = () => {
-        if (this.schedulerWorker !== worker) return;
-        this.tick();
-        if (this.schedulerWorker === worker) worker.postMessage('ack');
-      };
-      worker.onerror = () => {
-        if (this.schedulerWorker !== worker) return;
-        this.pause();
-        this.playbackError.set('The audio clock failed. Press Play to retry.');
-        console.error('Audio clock failed.', this.playbackDiagnostics());
-      };
-      worker.postMessage({ type: 'start', intervalMs: SCHEDULER_INTERVAL_MS });
-      return;
-    }
+    // Cover the time between starting audio and receiving the worker's first tick.
     this.clockMode = 'timer';
     this.scheduler = setInterval(() => this.tick(), SCHEDULER_INTERVAL_MS);
+    if (!globalThis.Worker) return;
+    const worker = new Worker(new URL('audio-playback-clock.js', document.baseURI));
+    this.schedulerWorker = worker;
+    worker.onmessage = () => {
+      if (this.schedulerWorker !== worker) return;
+      if (this.scheduler !== undefined) {
+        clearInterval(this.scheduler);
+        this.scheduler = undefined;
+        this.clockMode = 'worker';
+      }
+      this.tick();
+      if (this.schedulerWorker === worker) worker.postMessage('ack');
+    };
+    worker.onerror = () => {
+      if (this.schedulerWorker !== worker) return;
+      this.pause();
+      this.playbackError.set('The audio clock failed. Press Play to retry.');
+      console.error('Audio clock failed.', this.playbackDiagnostics());
+    };
+    worker.postMessage({ type: 'start', intervalMs: SCHEDULER_INTERVAL_MS });
   }
 
   private prepareMix(project: CompositionProject, context: AudioContext, crossfade = false): void {

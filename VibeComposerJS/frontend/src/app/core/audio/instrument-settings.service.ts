@@ -3,6 +3,7 @@ import { ProjectService } from '../project/project.service';
 import type { InstrumentEngineKind } from './instrument-engine';
 import type { Sf2Bank } from './sf2-resolver';
 import { BUILT_IN_SOUNDBANKS } from './built-in-soundbanks';
+import { calibrateInstruments } from './instrument-loudness';
 
 export const MAX_SOUNDFONT_BYTES = 250 * 1024 * 1024;
 export const MAX_LOADED_SOUNDFONTS = 3;
@@ -54,8 +55,8 @@ export class InstrumentSettingsService {
     const name = this.options().find(entry => entry.value === kind)?.label ?? 'Soundfont';
     this.calibrationStatus.set(`Preparing loudness normalization for ${name}…`);
     try {
-      const { calibrateInstruments } = await import('./instrument-loudness');
-      // An obsolete request must not start more work after a settings change.
+      // Let a superseding settings update invalidate this request before calibration starts.
+      await Promise.resolve();
       if (request !== this.calibrationRequest) return;
       await calibrateInstruments(bank, message => {
         if (request === this.calibrationRequest) this.calibrationStatus.set(`${name}: ${message}`);
