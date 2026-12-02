@@ -2,6 +2,14 @@
   <vc-workspace-canvas />
 
   <vc-transport-dock>
+    <div transportNavigation class="workspace-jumps" role="group" aria-label="Scroll to workspace panel">
+      @if (workspaceOverflows()) {
+        @for (jump of workspaceJumps; track jump.target) {
+          <button type="button" class="vc-button" [attr.aria-label]="jump.label" [attr.aria-controls]="jump.target"
+            [vcTooltip]="jump.label" (click)="scrollToWorkspacePanel(jump.target)">{{ jump.letter }}</button>
+        }
+      }
+    </div>
       <div transportDevices class="project-tool-group project-device-tools" role="group" aria-label="MIDI and settings">
       <button type="button" class="midi-port-button" [class.midi-connected]="midi.selectedOutput() !== null"
         [cdkMenuTriggerFor]="midiMenu" [cdkMenuPosition]="exportMenuPositions"

@@ -243,7 +243,7 @@ vc-section-context-editor { grid-column: 1 / -1; min-width: 0; }
 @media (max-width: 680px) {
   .workspace-canvas { grid-template-columns: 1fr; }
   .track-browser { max-height: none; }
-  .track-groups { max-height: 330px; grid-template-columns: minmax(0, 1fr); }
+  .track-groups { max-height: 660px; grid-template-columns: minmax(0, 1fr); }
   .song-canvas { grid-template-rows: auto auto auto; }
   .score-panel { box-sizing: border-box; min-height: 0; height: clamp(280px, 65svh, 640px); }
   .context-inspector { grid-template-columns: 1fr; }

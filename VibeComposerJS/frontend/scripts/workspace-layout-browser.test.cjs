@@ -26,6 +26,7 @@ for (const [width, height] of [[1440, 900], [1920, 1200], [2560, 1600], [780, 21
           root: document.querySelector('vc-root').getBoundingClientRect().toJSON(),
           frame: document.querySelector('.app-frame').getBoundingClientRect().toJSON() });
         ensure(document.documentElement.scrollHeight<=innerHeight,'unnecessary page scrollbar: '+JSON.stringify(heightBounds()));
+        ensure(!document.querySelector('.workspace-jumps button')?.getClientRects().length,'scroll shortcuts shown on a fitting page');
         const gaps = { within: 0, between: 0 };
         for (const role of ['melody','bass','chords','arpeggio','drums']) {
           document.querySelector('.track-group.'+role+' .track-select').click();
@@ -80,6 +81,32 @@ for (const [width, height] of [[1440, 900], [1920, 1200], [2560, 1600], [780, 21
             && !['hidden','clip'].includes(getComputedStyle(document.body).overflowY);
         })()` });
       assert.equal(scrolling.result.value, true, 'short windows retain access to overflowing content');
+      const navigation = await connection.command('Runtime.evaluate', { awaitPromise: true, returnByValue: true,
+        expression: `(async () => {
+          const settle = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          await settle();
+          const buttons = [...document.querySelectorAll('.workspace-jumps button')];
+          if (buttons.map(button=>button.textContent.trim()).join('') !== 'TASI') return 'missing shortcuts';
+          const dock = document.querySelector('.transport-dock');
+          const trackGroups = document.querySelector('.track-groups');
+          trackGroups.scrollTop = trackGroups.scrollHeight;
+          for (const [letter, selector] of [
+            ['I', '.context-inspector'], ['A', 'vc-arrangement-overview'],
+            ['S', '.score-panel'], ['T', '.track-group']
+          ]) {
+            const button = buttons.find(button=>button.textContent.trim()===letter);
+            const target = document.querySelector(selector);
+            if (!button.getClientRects().length || document.getElementById(button.getAttribute('aria-controls'))!==target) {
+              return letter+' does not point to '+selector;
+            }
+            button.click();
+            await settle();
+            const top = target.getBoundingClientRect().top;
+            if (top < -1 || top + 24 > dock.getBoundingClientRect().top) return letter+' target is out of view: '+top;
+          }
+          return trackGroups.scrollTop === 0 ? null : 'T did not return to the first track role';
+        })()` });
+      assert.equal(navigation.result.value, null);
     } finally {
       await closeBrowser({ child, server, socket, watchdog });
     }

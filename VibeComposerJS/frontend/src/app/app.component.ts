@@ -33,20 +33,36 @@ import { isEditingText, usesArrowKeys, usesSpaceKey } from './shared/keyboard-sh
 export class AppComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
-    destroyRef.onDestroy(installPointerActionFocus(inject(DOCUMENT)));
+    destroyRef.onDestroy(installPointerActionFocus(this.document));
     destroyRef.onDestroy(() => this.fileOpen?.abort());
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
     afterNextRender(() => {
       this.watchForOtherTabs(destroyRef);
       const frame = host.nativeElement.querySelector<HTMLElement>('.app-frame')!;
       const dock = frame.querySelector<HTMLElement>('.transport-dock')!;
-      const updateHeight = () => frame.style.setProperty('--transport-height', `${dock.getBoundingClientRect().height}px`);
-      const observer = new ResizeObserver(updateHeight);
+      const updateLayout = () => {
+        frame.style.setProperty('--transport-height', `${dock.getBoundingClientRect().height}px`);
+        const page = this.document.documentElement;
+        this.workspaceOverflows.set(page.scrollHeight > page.clientHeight);
+      };
+      const observer = new ResizeObserver(updateLayout);
       observer.observe(dock);
-      updateHeight();
-      destroyRef.onDestroy(() => observer.disconnect());
+      observer.observe(frame);
+      window.addEventListener('resize', updateLayout);
+      updateLayout();
+      destroyRef.onDestroy(() => {
+        window.removeEventListener('resize', updateLayout);
+        observer.disconnect();
+      });
     });
   }
+  protected readonly workspaceOverflows = signal(false);
+  protected readonly workspaceJumps = [
+    { letter: 'T', target: 'first-track-role', label: 'Scroll to first track role' },
+    { letter: 'A', target: 'workspace-arrangement', label: 'Scroll to arrangement' },
+    { letter: 'S', target: 'workspace-score', label: 'Scroll to score' },
+    { letter: 'I', target: 'part-inspector', label: 'Scroll to inspector' },
+  ];
   readonly projectMessage = signal('');
   readonly multipleTabsWarning = signal(false);
   readonly openingProject = signal(false);
@@ -62,9 +78,14 @@ export class AppComponent {
   readonly projects = inject(ProjectService);
   readonly workspaceUi = inject(WorkspaceUiService);
   readonly project = this.projects.project;
+  private readonly document = inject(DOCUMENT);
   private readonly dialogs = inject(Dialog);
   private readonly workspace = viewChild(WorkspaceCanvasComponent);
   private fileOpen?: AbortController;
+
+  protected scrollToWorkspacePanel(target: string): void {
+    this.document.getElementById(target)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }
 
   private watchForOtherTabs(destroyRef: DestroyRef): void {
     if (typeof BroadcastChannel !== 'function') return;

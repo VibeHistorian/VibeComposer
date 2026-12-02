@@ -21,7 +21,8 @@
   <aside class="track-browser" aria-label="Tracks">
     <div class="track-groups">
       @for (group of roles; track group.role) {
-        <section class="track-group" [class]="'track-group ' + group.role" [class.group-selected]="selectedRole() === group.role">
+        <section class="track-group" [class]="'track-group ' + group.role" [class.group-selected]="selectedRole() === group.role"
+          [attr.id]="$first ? 'first-track-role' : null">
           <header class="group-heading">
             <button type="button" class="group-select" [disabled]="editing()" [attr.aria-pressed]="selectedRole() === group.role" [attr.aria-expanded]="!isGroupCollapsed(group.role)" (click)="selectRoleHeading(group.role)"
               [attr.aria-label]="group.name" [vcTooltip]="group.name + ' — Select role; middle-click to solo only this role'" (mousedown)="preventSelectionScroll($event)" (auxclick)="soloSelection($event, roleTrackIds(group.role))">
@@ -192,7 +193,7 @@
         [phraseLength]="editPhraseLength()" (applied)="closeEditor()" (cancelled)="closeEditor()" />
     }
     }
-      <vc-arrangement-overview [project]="projects.projectWithoutVolumeChanges()"
+      <vc-arrangement-overview id="workspace-arrangement" [project]="projects.projectWithoutVolumeChanges()"
         [sectionHarmony]="sectionHarmony()"
         [loopRange]="loopRange()"
         [settingsTarget]="settingsTarget()"
@@ -295,7 +296,7 @@
 
       }
 
-      <section class="score-panel" aria-label="Song score" [class.midi-drag-over]="editor()?.midiDragOver()"
+      <section id="workspace-score" class="score-panel" aria-label="Song score" [class.midi-drag-over]="editor()?.midiDragOver()"
         (dragenter)="editor()?.midiDragEnter($event)" (dragover)="editor()?.midiDragEnter($event)"
         (dragleave)="editor()?.midiDragLeave($event)" (drop)="editor()?.dropMidi($event)">
         <div class="score-scroll">

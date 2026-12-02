@@ -55,6 +55,7 @@
       <button type="button" class="transport-button loop-button" [class.active]="playback.loopEnabled()"
         [attr.aria-pressed]="playback.loopEnabled()" (click)="toggleLoop()" aria-label="Toggle loop"
         [vcTooltip]="workspaceUi.selectedSectionIds().length ? 'Loop selected sections' : 'Loop full arrangement'">⟳</button>
+      <ng-content select="[transportNavigation]" />
     </div>
 
     <div class="transport-progress">
