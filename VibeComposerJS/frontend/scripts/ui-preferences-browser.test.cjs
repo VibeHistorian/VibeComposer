@@ -458,6 +458,26 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         const colorInput=await wait(()=>dialog.querySelector('[aria-label="Bass color"]'),'appearance colors');
         ensure(dialog.querySelectorAll('input[type="color"]').length===14,'nine theme and five role colors');
         const style=()=>getComputedStyle(document.documentElement);
+        const checkFavicon=async()=>{
+          const icon=document.head.querySelector('link[rel="icon"]');
+          ensure(icon?.href.startsWith('data:image/png;base64,'),'tab icon is a local PNG');
+          const image=new Image();
+          image.src=icon.href;
+          await image.decode();
+          const canvas=document.createElement('canvas');
+          canvas.width=image.width;
+          canvas.height=image.height;
+          const context=canvas.getContext('2d');
+          context.drawImage(image,0,0);
+          const [red,green,blue]=context.getImageData(image.width/2,4,1,1).data;
+          const color='#'+[red,green,blue].map(value=>value.toString(16).padStart(2,'0')).join('');
+          ensure(color===style().getPropertyValue('--accent-primary').trim(),'tab icon follows visible accent');
+        };
+        await checkFavicon();
+        const accentInput=dialog.querySelector('[aria-label="Accent theme color"]');
+        accentInput.value='#ab1267'; accentInput.dispatchEvent(new Event('input',{bubbles:true}));
+        await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#ab1267','custom accent');
+        await checkFavicon();
         const originalSurface=style().getPropertyValue('--surface-base');
         const originalCellSurface=style().getPropertyValue('--role-bass-cell-surface');
         const surfaceInput=dialog.querySelector('[aria-label="Surface theme color"]');
@@ -505,6 +525,7 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await changeControl(master, '100');
         await changeAdjustment('Brightness',50);
         await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#5dffff','brightness scales and clamps');
+        await checkFavicon();
         ensure(style().getPropertyValue('--role-melody').trim()==='#ff00ff','brightness adjusts role colors');
         await changeAdjustment('Brightness',0);
         await wait(()=>style().getPropertyValue('--accent-primary').trim()==='#3ee3fa','brightness returns to original');

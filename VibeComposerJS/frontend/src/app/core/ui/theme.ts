@@ -46,6 +46,12 @@ export const DEFAULT_UI_COLORS = {
 } as const;
 export type UiColors = Readonly<Record<keyof typeof DEFAULT_UI_COLORS, string>>;
 
+export function colorLuminance(color: string): number {
+  const [red, green, blue] = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255)
+    .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+  return red * .2126 + green * .7152 + blue * .0722;
+}
+
 /** Derive concrete colors so CSS, Canvas and Pixi share the same palette. */
 export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, scoreGridBrightness = 0,
   uiColors: UiColors = DEFAULT_UI_COLORS): Readonly<Record<string, string>> {
@@ -57,14 +63,9 @@ export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, sc
   const raised = (amount: number) => mix(surface, border, amount);
   const tinted = (amount: number) => mix(surface, accent, amount);
   const muted = (amount: number) => mix(text, surface, amount);
-  const luminance = (color: string): number => {
-    const channels = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255)
-      .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
-    return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
-  };
-  const loopBackgrounds = [background, surface, raised(.18)].map(luminance);
+  const loopBackgrounds = [background, surface, raised(.18)].map(colorLuminance);
   const loopContrast = (color: string): number => {
-    const light = luminance(color);
+    const light = colorLuminance(color);
     return Math.min(...loopBackgrounds.map(other => (Math.max(light, other) + .05) / (Math.min(light, other) + .05)));
   };
   const inverseBackground = '#' + [1, 3, 5].map(offset =>

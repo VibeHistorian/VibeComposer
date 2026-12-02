@@ -5,7 +5,7 @@ import { EXPORT_NAME_FIELDS, type ExportNameField } from '../project/export-file
 import { type ArrangedPart, ARRANGED_PARTS } from '../music/part-role';
 import { decodeAppearance, adjustedPalette, COLOR_ADJUSTMENTS, COLOR_ADJUSTMENT_SCOPE_OPTIONS, defaultAppearance, FONT_CHOICES, isRoleColor, roleColorTokens, PANEL_LAYOUT_OPTIONS, type PanelLayout, WINDOW_WIDTH_OPTIONS, type WindowWidthLimit, type ColorAdjustment, type FontArea } from './appearance';
 import { PART_CONTROLS } from '../music/part-settings';
-import { THEME_COLORS, themeColorTokens, type ThemeColor } from './theme';
+import { colorLuminance, THEME_COLORS, themeColorTokens, type ThemeColor } from './theme';
 import { randomAppearance, type AppearanceMode } from './random-appearance';
 import { SCORE_NOTE_SHAPES, type ScoreNoteShape, combinedControlKeys, decodeUiPreferences, defaultQuickSettings, defaultUiPreferences, type QuickSettings, type UiPreferences } from './ui-preferences';
 
@@ -17,6 +17,7 @@ export class UiPreferencesService {
   private readonly storage = inject(SettingsStorage);
   private readonly state = signal(decodeUiPreferences(this.storage.read(UI_PREFERENCES_KEY)) ?? defaultUiPreferences());
   private latestWrite?: Promise<void>;
+  private faviconAccent?: string;
   private readonly draft = signal<QuickSettings | null>(null);
   readonly preferences = this.state.asReadonly();
   readonly newProjectSettings = computed<ProjectSoundSettings & { behaviorSettings?: Partial<ProjectBehaviorSettings> }>(() => {
@@ -187,7 +188,8 @@ export class UiPreferencesService {
   }
 
   private applyAppearance(preferences: UiPreferences): void {
-    const style = globalThis.document?.documentElement?.style;
+    const document = globalThis.document;
+    const style = document?.documentElement?.style;
     if (!style) return;
     const compact = preferences.appearance.panelLayout === 'compact';
     for (const [name, value] of Object.entries({
@@ -211,6 +213,37 @@ export class UiPreferencesService {
     for (const role of ARRANGED_PARTS) {
       for (const [name, value] of Object.entries(roleColorTokens(role, roleColors[role], themeColors))) style.setProperty(name, value);
     }
+    this.updateFavicon(document, themeColors.accent);
+  }
+
+  private updateFavicon(document: Document, accent: string): void {
+    if (this.faviconAccent === accent || !document.head) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+
+    context.fillStyle = accent;
+    context.roundRect(0, 0, 32, 32, 8);
+    context.fill();
+
+    context.strokeStyle = colorLuminance(accent) > .179 ? '#000000' : '#ffffff';
+    context.lineWidth = 3;
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+    context.beginPath();
+    context.moveTo(10, 9);
+    context.lineTo(16, 23);
+    context.lineTo(22, 9);
+    context.stroke();
+
+    const existing = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const icon = existing ?? document.createElement('link');
+    icon.rel = 'icon';
+    icon.type = 'image/png';
+    icon.href = canvas.toDataURL('image/png');
+    if (!existing) document.head.append(icon);
+    this.faviconAccent = accent;
   }
 
   beginQuickSettings(): void { this.draft.set({ ...this.state().quickSettings }); }
