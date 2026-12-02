@@ -42,7 +42,7 @@ function Get-SafePath([string]$Root, [string]$Relative) {
 
 $files = [Collections.Generic.Dictionary[string, byte[]]]::new([StringComparer]::Ordinal)
 $tracked = @(Invoke-Git $repo @('ls-files', '--', 'VibeComposerJS'))
-$rootFiles = @('.gitattributes', 'App.go', 'main.go', 'go.mod', 'go.sum', 'wails.json')
+$rootFiles = @('.gitattributes', 'App.go', 'desktop.go', 'desktop_windows.go', 'main.go', 'go.mod', 'go.sum', 'wails.json')
 $frontendFiles = @('angular.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.app.json')
 foreach ($trackedPath in $tracked) {
     $relative = $trackedPath.Substring('VibeComposerJS/'.Length)
@@ -169,7 +169,7 @@ foreach ($entry in $files.GetEnumerator()) {
         throw "Binary data or local filesystem path in $($entry.Key)"
     }
 }
-foreach ($required in @('main.go', 'go.mod', 'frontend/src/main.ts', 'frontend/pnpm-lock.yaml',
+foreach ($required in @('main.go', 'desktop.go', 'desktop_windows.go', 'go.mod', 'frontend/src/main.ts', 'frontend/pnpm-lock.yaml',
     'frontend/patches/smplr@1.1.0.patch', 'frontend/patches/webaudio-tinysynth@1.1.3.patch',
     'frontend/wailsjs/go/main/App.js', 'frontend/public/licenses/DM-Sans-OFL.txt', 'frontend/public/licenses/DM-Mono-OFL.txt')) {
     if (-not $files.ContainsKey($required)) { throw "Missing required file: $required" }
