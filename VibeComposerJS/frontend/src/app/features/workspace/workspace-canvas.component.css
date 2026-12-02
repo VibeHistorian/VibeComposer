@@ -74,8 +74,14 @@
 .track-row-card.selected { border-color: var(--border-default); background: color-mix(in srgb, var(--track-group-color) 8%, var(--surface-role-group-selected)); }
 .track-row-card:not(.selected):hover { border-color: var(--border-default); background: color-mix(in srgb, var(--text-primary) 2%, transparent) }
 .track-line { min-width: 0; display: grid; grid-template-columns: var(--track-name-column-width) auto minmax(0, 1fr) auto; align-items: center; }
-.track-select { min-width: 0; padding: 4px 0; display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--text-primary); cursor: pointer; text-align: left; font: 10px var(--font-ui); }
-.track-select span { overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.track-select { width: 100%; min-width: 0; padding: 4px 0; display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--text-primary); cursor: pointer; text-align: left; font: 10px var(--font-ui); }
+.track-select span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .role-dot { width: 7px; height: 7px; flex: 0 0 auto; display: inline-block; border-radius: 50%; background: var(--role-bass); }
 .role-dot.melody { background: var(--role-melody); }
 .role-dot.bass { background: var(--role-bass); }.role-dot.chords { background: var(--role-chords); }.role-dot.arpeggio { background: var(--role-arpeggio); }.role-dot.drums { background: var(--role-drums); }
