@@ -4,7 +4,8 @@ opening a realtime audio device. It also exposes the existing sequencer timer as
 `timerId` so disposing an offline engine clears it. The MIDI send path only
 auto-resumes realtime contexts: offline contexts start via `startRendering()`.
 This prevents rejected resume promises from the two initialization MIDI messages.
-Synthesis is unchanged.
+Operator gains start at zero so fractional note times cannot leak a sample at
+unity gain before a zero-attack envelope takes effect.
 
 The `smplr@1.1.0` patch adds per-region pan and scale tuning, volume-envelope
 delay/attack/hold/decay/sustain, and release from the envelope's computed level.

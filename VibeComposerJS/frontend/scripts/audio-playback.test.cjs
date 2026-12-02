@@ -661,7 +661,7 @@ test('seeking within a playing loop preserves it; seeking outside cancels queued
   playback.seek(project, 2);
   assert.equal(playback.loopEnabled(), false);
   assert.equal(playback.beat(), 2);
-  assert.ok(oldSources.every(source => source.stopTime === .012));
+  assert.ok(oldSources.every(source => source.stopTime === undefined), 'seeking cancels voices that have not started');
   context.currentTime = .5;
   playback.tick();
   assert.equal(playback.beat(), 3, 'the playback clock advances from the seek target');
@@ -775,7 +775,8 @@ test('bass playback follows its selected program on start and during LIVE change
     const oldSource = sources.at(-1);
     playback.reload({ ...project, tracks: [{ ...project.tracks[0],
       mix: { ...project.tracks[0].mix, program } }] });
-    assert.equal(oldSource.stopTime, 1.012, 'the previous sustained voice is cancelled');
+    assert.equal(oldSource.stopTime, oldSource.startTime > context.currentTime ? undefined : 1.012,
+      'the previous voice is faded if active and cancelled if queued');
     assert.equal(sources.at(-1).program, program, `bass uses program ${program}`);
     assert.equal(sources.at(-1).frequency.value, frequency, 'instrument changes preserve pitch');
     assert.equal(playback.beat(), 2, 'instrument changes preserve the playhead');
@@ -1031,7 +1032,7 @@ test('changing or clearing the loop selection during playback updates the queued
   const oldSource = sources[0];
   playback.setLoopRange({ startBeat: 0, endBeat: 4 });
   assert.equal(playback.beat(), 0, 'moving to a different range seeks its start');
-  assert.equal(oldSource.stopTime, 1.012, 'old queued audio is cancelled');
+  assert.equal(oldSource.stopTime, .523, 'a loop edit cannot extend a voice that has already ended');
   assert.equal(playback.queuedNotes.length, 1);
   context.currentTime = 2;
   playback.tick();

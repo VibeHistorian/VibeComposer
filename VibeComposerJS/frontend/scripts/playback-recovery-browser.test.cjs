@@ -150,9 +150,49 @@ test('realtime audio survives delays and fractional loops without hidden playhea
         const clock = playback.schedulerWorker;
         playback.pause();
         const clockReleased = playback.schedulerWorker === undefined && playback.clockMode === 'idle' && clock.onmessage === null;
+
+        const cutoffs = [];
+        for (const action of ['pause', 'stop']) {
+          const rate = 48000, cutoffFrame = 3072;
+          const cutoff = cutoffFrame / rate, fadeFrames = .012 * rate;
+          const offline = new OfflineAudioContext(2, 8192, rate);
+          // Trigger the public transport command at a known render quantum.
+          // Its view of the clock is running, while the offline fixture is suspended.
+          Object.defineProperty(offline, 'state', { get: () => 'running' });
+          const transport = new service.exports.AudioPlaybackService();
+          transport.context = offline;
+          transport.engineKind = 'synth';
+          transport.engineNormalized = false;
+          transport.startScheduler = () => {};
+          transport.resolveChannelGlides = () => new Map([[10, { pitch: [], volume: [
+            { startBeat: 0, endBeat: .4, startValue: .5, endValue: .5 },
+          ] }]]);
+          transport.synth = { context: offline, schedule(destination, program, percussion, midi, velocity, start) {
+            const source = offline.createConstantSource();
+            source.offset.value = .5;
+            source.connect(destination);
+            source.start(start);
+            source.stop(.5);
+            return [{ stopTime: .5, stop: time => source.stop(time),
+              onEnded: callback => { source.onended = callback; }, dispose: () => source.disconnect() }];
+          } };
+          await transport.start({ ...project, tracks: [{ ...project.tracks[0], midiChannel: 10, notes: [
+            { id: 'held', midi: 36, startBeat: 0, durationBeats: 1, velocity: 100 },
+            { id: 'queued', midi: 36, startBeat: (cutoff + .006) * 2, durationBeats: 1, velocity: 100 },
+          ] }] });
+          const stopping = offline.suspend(cutoff).then(async () => { transport[action](); await offline.resume(); });
+          const [pcm] = await Promise.all([offline.startRendering(), stopping]);
+          const data = pcm.getChannelData(0), level = data[cutoffFrame - 1];
+          let error = 0, after = 0;
+          for (let frame = 0; frame < fadeFrames; frame++) {
+            error = Math.max(error, Math.abs(data[cutoffFrame + frame] - level * (1 - frame / fadeFrames)));
+          }
+          for (let frame = cutoffFrame + fadeFrames; frame < data.length; frame++) after = Math.max(after, Math.abs(data[frame]));
+          cutoffs.push({ action, level, error, after });
+        }
         await fetch('/result', { method: 'POST', body: JSON.stringify({ peaks, graphPreserved,
           contextState: context.state, audioClockMode, audioTicks, clockPeak, audioClockPlaying, clockReleased,
-          hiddenPublications, playheadCaughtUp, boundaryDelays, audioSinkType: context.sinkId?.type ?? null }) });
+          hiddenPublications, playheadCaughtUp, boundaryDelays, cutoffs, audioSinkType: context.sinkId?.type ?? null }) });
       } catch (error) {
         await fetch('/result', { method: 'POST', body: JSON.stringify({ error: String(error.stack || error) }) });
       } finally {
@@ -184,5 +224,10 @@ test('realtime audio survives delays and fractional loops without hidden playhea
     assert.ok(output.boundaryDelays.length >= 3, 'the test reaches the third fractional loop boundary');
     assert.ok(output.boundaryDelays.every(delay => Math.abs(delay) < 1e-8), 'boundary notes are never deferred by an extra loop');
     assert.equal(output.audioSinkType, 'none', 'realtime PCM renders to a silent device instead of speakers');
+    for (const { action, level, error, after } of output.cutoffs) {
+      assert.ok(level > .05, action + ' interrupts an audible voice routed through a channel glide');
+      assert.ok(error < 1e-5, action + ' fades without a gain step or a queued onset: ' + error);
+      assert.equal(after, 0, action + ' ends in silence');
+    }
   } finally { await closeBrowser({ child, server, watchdog }); }
 });

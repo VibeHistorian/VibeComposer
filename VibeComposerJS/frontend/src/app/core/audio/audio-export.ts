@@ -18,6 +18,7 @@ const RENDER_QUANTUM = 128;
 const SCHEDULE_WINDOW_FRAMES = 4 * SAMPLE_RATE;
 const MIN_NOTE_SECONDS = 0.035;
 const END_PADDING_SECONDS = 0.01;
+const REGION_FADE_SECONDS = 0.005;
 const MAX_AUDIO_EXPORT_SECONDS = 20 * 60;
 // Pinned GM timbres include 11s releases, multiplied by TinySynth's 3.5 ratio.
 // Reserve enough render space, then trim to the actual scheduled voice endings.
@@ -105,6 +106,16 @@ export async function renderPreparedAudio({ project, region, timeline, glides, s
   const synth = await createInstrumentEngine(context, kind, bank, normalize, calibrationProgress);
   const master = context.createGain();
   master.gain.value = 0.8 * (project.masterVolumePercent ?? 100) / 100;
+  if (region) {
+    // The region can cut through a held note or release. Fade to zero on the
+    // last emitted sample while preserving the requested frame count.
+    const end = (length - 1) / SAMPLE_RATE;
+    if (end === 0) master.gain.value = 0;
+    else {
+      master.gain.setValueAtTime(master.gain.value, Math.max(0, end - REGION_FADE_SECONDS));
+      master.gain.linearRampToValueAtTime(0, end);
+    }
+  }
   master.connect(protectedAudioOutput(context));
   const nodes: AudioNode[] = [master];
   const channels = createChannelGlideAudio(context, master, glides);

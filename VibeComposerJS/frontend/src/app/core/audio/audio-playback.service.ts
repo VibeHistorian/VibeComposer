@@ -45,7 +45,7 @@ const SCHEDULE_AHEAD_SECONDS = 0.18;
 const MAX_SCHEDULE_AHEAD_SECONDS = 1;
 const LOOKAHEAD_RECOVERY_SECONDS = 5;
 const SCHEDULER_DELAY_MESSAGE = 'Audio scheduling was delayed. Playback is recovering.';
-const RELOAD_FADE_SECONDS = 0.012;
+const MIX_FADE_SECONDS = 0.012;
 
 @Injectable({ providedIn: 'root' })
 export class AudioPlaybackService {
@@ -74,6 +74,7 @@ export class AudioPlaybackService {
   private trackVolumeOverrides = new Map<string, number>();
   private pendingTrackVolumes?: Map<string, number>;
   private mixBus?: GainNode;
+  private mixFadeInStart?: number;
   private synth?: InstrumentEngine;
   private startRequest = 0;
   private engineLoading?: Promise<void>;
@@ -106,7 +107,7 @@ export class AudioPlaybackService {
   private channelGlides: ReadonlyMap<number, PhraseGlides> = new Map();
   private glideAudio: ReadonlyMap<number, ChannelGlideAudio> = new Map();
   private glidesScheduledTo?: number;
-  private readonly activeSources = new Set<InstrumentVoice>();
+  private readonly activeSources = new Map<InstrumentVoice, number>();
   private readonly liveVoicing = new Map<string, LiveTrackVoicing>();
   private scheduledNotes: { trackId: string; noteId: string; startTime: number; endTime: number }[] = [];
   private readonly foreground = () => {
@@ -627,26 +628,6 @@ export class AudioPlaybackService {
   private prepareMix(project: CompositionProject, context: AudioContext, crossfade = false): void {
     this.mixProject = project;
     this.midiDrumPan = drumChannelPan(project.tracks);
-    const oldBuses = [...this.buses.values()];
-    const oldMixBus = this.mixBus;
-    const oldGlideAudio = this.glideAudio;
-    const disconnect = () => {
-      for (const bus of oldBuses) {
-        bus.pan.disconnect();
-        bus.gain.disconnect();
-      }
-      oldMixBus?.disconnect();
-      disposeChannelGlideAudio(oldGlideAudio);
-    };
-    if (crossfade && oldMixBus) {
-      oldMixBus.gain.cancelScheduledValues(context.currentTime);
-      oldMixBus.gain.setValueAtTime(oldMixBus.gain.value, context.currentTime);
-      oldMixBus.gain.linearRampToValueAtTime(0, context.currentTime + RELOAD_FADE_SECONDS);
-      setTimeout(disconnect, RELOAD_FADE_SECONDS * 1000 + SCHEDULER_INTERVAL_MS);
-    } else {
-      disconnect();
-    }
-    this.buses.clear();
     this.audibleMidiTracks.clear();
     this.programs.clear();
     if (!this.master) {
@@ -657,7 +638,12 @@ export class AudioPlaybackService {
     // Reload fades and user level changes have independent automation.
     this.mixBus = context.createGain();
     this.mixBus.gain.value = crossfade ? 0 : 1;
-    if (crossfade) this.mixBus.gain.linearRampToValueAtTime(1, context.currentTime + RELOAD_FADE_SECONDS);
+    if (crossfade) {
+      const now = context.currentTime;
+      this.mixFadeInStart = now;
+      this.mixBus.gain.setValueAtTime(0, now);
+      this.mixBus.gain.linearRampToValueAtTime(1, now + MIX_FADE_SECONDS);
+    }
     this.mixBus.connect(this.master);
     const midiOutput = this.midi.selectedOutput();
     this.glideAudio = midiOutput ? new Map() : createChannelGlideAudio(context, this.mixBus, this.channelGlides);
@@ -902,7 +888,7 @@ export class AudioPlaybackService {
       instrumentToneForBank(bus.track.instrumentTone, this.engineKind, this.mixProject?.soundbankName));
     if (voices.length) this.scheduledNotes.push({ trackId: note.trackId, noteId: note.id, startTime, endTime: startTime + duration });
     for (const voice of voices) {
-      this.activeSources.add(voice);
+      this.activeSources.set(voice, startTime);
       voice.onEnded(() => {
         this.activeSources.delete(voice);
         voice.dispose();
@@ -1007,7 +993,7 @@ export class AudioPlaybackService {
     if (!this.context || !this.mixProject) return;
     const elapsed = this.recordingBacking ? this.recordingBacking.offset + this.currentAbsoluteBeat() - this.recordingBacking.range.startBeat : 0;
     const now = this.context.currentTime;
-    this.stopSources(now + RELOAD_FADE_SECONDS);
+    this.stopSources();
     this.prepareMix(this.mixProject, this.context, true);
     this.originTime = now - this.absoluteSeconds(beat);
     if (this.recordingBacking) this.recordingBacking.offset = elapsed - (beat - this.recordingBacking.range.startBeat);
@@ -1030,17 +1016,51 @@ export class AudioPlaybackService {
     }
   }
 
-  private stopSources(stopTime?: number): void {
+  private stopSources(): void {
     this.scheduledNotes = [];
     this.glidesScheduledTo = undefined;
     this.midi.silence();
-    for (const source of this.activeSources) {
-      try { source.stop(stopTime); } catch { /* It may have ended between scheduler ticks. */ }
+    const context = this.context;
+    const now = context?.currentTime ?? 0;
+    const fadeEnd = context?.state === 'running' ? now + MIX_FADE_SECONDS : undefined;
+    const mix = this.mixBus;
+    const fadeInStart = this.mixFadeInStart;
+    const buses = [...this.buses.values()];
+    const glides = this.glideAudio;
+    this.mixBus = undefined;
+    this.mixFadeInStart = undefined;
+    this.buses.clear();
+    this.glideAudio = new Map();
+    const disconnect = () => {
+      for (const { pan, gain } of buses) {
+        pan.disconnect();
+        gain.disconnect();
+      }
+      mix?.disconnect();
+      disposeChannelGlideAudio(glides);
+    };
+    if (mix && context && fadeEnd !== undefined && this.activeSources.size) {
+      if (typeof mix.gain.cancelAndHoldAtTime === 'function') mix.gain.cancelAndHoldAtTime(now);
+      else mix.gain.cancelScheduledValues(now);
+      const level = fadeInStart === undefined ? 1 : Math.min(1, Math.max(0, (now - fadeInStart) / MIX_FADE_SECONDS));
+      mix.gain.setValueAtTime(level, now);
+      mix.gain.linearRampToValueAtTime(0, fadeEnd);
+      // Keep channel glides and the old mix connected until the audio clock
+      // completes the fade, including when a new mix starts in the meantime.
+      const fadeClock = context.createConstantSource();
+      fadeClock.offset.value = 0;
+      fadeClock.connect(mix);
+      fadeClock.onended = () => { fadeClock.disconnect(); disconnect(); };
+      fadeClock.start(now);
+      fadeClock.stop(fadeEnd);
+    } else disconnect();
+
+    for (const [source, start] of this.activeSources) {
+      try {
+        if (fadeEnd === undefined || start > now) source.stop();
+        else if (source.stopTime > fadeEnd) source.stop(fadeEnd);
+      } catch { /* It may have ended between scheduler ticks. */ }
     }
-    if (stopTime === undefined) {
-      this.activeSources.clear();
-      disposeChannelGlideAudio(this.glideAudio);
-      this.glideAudio = new Map();
-    }
+    this.activeSources.clear();
   }
 }

@@ -1,7 +1,8 @@
 diff --git a/webaudio-tinysynth.js b/webaudio-tinysynth.js
+index 4f8a187bbcb3df32dfd5b30d3094d7c0551706d8..95da7b03c9cf7c67ec3524eda89515ecf301938a 100644
 --- a/webaudio-tinysynth.js
 +++ b/webaudio-tinysynth.js
-@@ -669,7 +669,7 @@
+@@ -669,7 +669,7 @@ function WebAudioTinySynthCore(target) {
        this.rhythm[9]=1;
        this.preroll=0.2;
        this.relcnt=0;
@@ -10,7 +11,24 @@ diff --git a/webaudio-tinysynth.js b/webaudio-tinysynth.js
          function(){
            if(++this.relcnt>=3){
              this.relcnt=0;
-@@ -1211,7 +1211,7 @@
+@@ -1052,13 +1052,15 @@ function WebAudioTinySynthCore(target) {
+           break;
+         }
+         g[i]=this.actx.createGain();
++        // The source can render one sample before its gain event at a
++        // fractional start time. Keep that sample silent.
++        g[i].gain.value=0;
+         r[i]=pn.r;
+         o[i].connect(g[i]); g[i].connect(out);
+         vp[i]=sc*pn.v;
+         if(pn.k)
+           vp[i]*=Math.pow(2,(n-60)/12*pn.k);
+         if(pn.a){
+-          g[i].gain.value=0;
+           g[i].gain.setValueAtTime(0,t);
+           g[i].gain.linearRampToValueAtTime(vp[i],t+pn.a);
+         }
+@@ -1211,7 +1213,7 @@ function WebAudioTinySynthCore(target) {
        const cmd=msg[0]&~0xf;
        if(cmd<0x80||cmd>=0x100)
          return;
@@ -19,7 +37,7 @@ diff --git a/webaudio-tinysynth.js b/webaudio-tinysynth.js
          this.audioContext.resume();
        }
        switch(cmd){
-@@ -1468,6 +1468,8 @@
+@@ -1458,6 +1460,8 @@ class WebAudioTinySynth {
      }
      this.setQuality(1);
      if(opt){

@@ -164,7 +164,7 @@ settings:
 
 patchedDependencies:
   smplr@1.1.0: 3c7f30ff19f560fcf9587d49f2d868ed064489bc7962036ea1bd07951c50d196
-  webaudio-tinysynth@1.1.3: ef1ecdbe903265ead2f0d3eef8958d417cff79c143b8d41f2cfa6fa94737298a
+  webaudio-tinysynth@1.1.3: 9d3221ad5d94840e8637c77a71428cff090073f0f5e75cf5223ea304833677e3
 
 importers:
 
@@ -226,7 +226,7 @@ importers:
         version: 2.8.1
       webaudio-tinysynth:
         specifier: 1.1.3
-        version: 1.1.3(patch_hash=ef1ecdbe903265ead2f0d3eef8958d417cff79c143b8d41f2cfa6fa94737298a)
+        version: 1.1.3(patch_hash=9d3221ad5d94840e8637c77a71428cff090073f0f5e75cf5223ea304833677e3)
     devDependencies:
       '@angular/build':
         specifier: 22.2.1
@@ -3702,7 +3702,7 @@ snapshots:
   weak-lru-cache@1.2.2:
     optional: true
 
-  webaudio-tinysynth@1.1.3(patch_hash=ef1ecdbe903265ead2f0d3eef8958d417cff79c143b8d41f2cfa6fa94737298a): {}
+  webaudio-tinysynth@1.1.3(patch_hash=9d3221ad5d94840e8637c77a71428cff090073f0f5e75cf5223ea304833677e3): {}
 
   wrap-ansi@10.0.2:
     dependencies:
