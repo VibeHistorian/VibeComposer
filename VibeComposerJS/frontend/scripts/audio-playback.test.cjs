@@ -39,7 +39,8 @@ function fixture({ loop = false } = {}) {
     createOscillator() { const source = node(); sources.push(source); return source; },
   };
   const instruments = { kind: signal('synth'), normalization: signal(false), calibrationStatus: signal(''), selectedBank: () => undefined };
-  const midi = { selectedOutput: signal(null), drumMapping: signal('general-midi'), schedule() {}, scheduleGlide() {}, updateChannelMix() {}, updateVolume() {}, silence() {} };
+  const midi = { selectedOutput: signal(null), recoveryVersion: signal(0), resetDelaySeconds: () => 0, drumMapping: signal('general-midi'),
+    schedule() {}, scheduleGlide() {}, updateChannelMix() {}, updateVolume() {}, flushPending() {}, silence() {} };
   const angular = { Injectable: () => (type) => type, Component: () => (type) => type,
     signal, effect, untracked, inject: (token) => token.name === 'InstrumentSettingsService' ? instruments : midi, computed: (read) => read, ChangeDetectionStrategy: { OnPush: 0 } };
   const load = (file, dependencies) => {
@@ -190,6 +191,53 @@ test('routing from MIDI to the app prepares an unused engine and keeps the music
   assert.equal(playback.state(), 'playing');
   assert.equal(playback.beat(), beat);
   playback.stop();
+});
+
+test('MIDI schedules close attacks from one clock snapshot and resumes at the current beat after reopening', async () => {
+  const { playback, context, project, midi } = fixture();
+  const track = project.tracks[0];
+  const first = { ...track.notes[0], startBeat: .2 };
+  track.notes = [first, { ...first, id: 'close', midi: 50, startBeat: .204 }];
+  project.tempoBpm = 240;
+  const output = { id: 'external' };
+  midi.selectedOutput.set(output);
+  const timestamps = [];
+  midi.schedule = (_track, _pitch, _velocity, start) => {
+    timestamps.push(start);
+    if (timestamps.length === 1) context.currentTime += .0015;
+  };
+  await playback.start(project);
+  try {
+    assert.equal(timestamps.length, 2);
+    assert.ok(Math.abs(timestamps[1] - timestamps[0] - 1) < 1e-8);
+    context.currentTime = .3;
+    const beat = playback.currentSongBeat();
+    midi.recoveryVersion.set(1);
+    assert.equal(midi.selectedOutput(), output);
+    assert.equal(playback.state(), 'playing');
+    assert.equal(playback.beat(), beat);
+    assert.equal(timestamps.length, 4, 'recovery schedules the sustained notes again');
+  } finally { playback.stop(); }
+});
+
+test('a MIDI restart waits for already-submitted packets without stacking new notes at the reset', async () => {
+  const { playback, context, project, midi } = fixture();
+  const track = project.tracks[0];
+  const note = { ...track.notes[0], durationBeats: .1 };
+  track.notes = [note, { ...note, id: 'later', startBeat: .08 }];
+  midi.selectedOutput.set({ id: 'external' });
+  const timestamps = [];
+  midi.schedule = (_track, _pitch, _velocity, start) => timestamps.push(start);
+  await playback.start(project);
+  try {
+    timestamps.length = 0;
+    midi.resetDelaySeconds = () => .12;
+    context.currentTime = .2;
+    playback.restartAfterCompose(project);
+    assert.ok(Math.abs(playback.currentSongBeat()) < 1e-8);
+    assert.equal(timestamps.length, 2);
+    assert.ok(Math.abs(timestamps[1] - timestamps[0] - 40) < 1e-8);
+  } finally { playback.stop(); }
 });
 
 test('draft playback and audition share temporary drum slots without editing project assignments', async () => {

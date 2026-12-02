@@ -19,9 +19,17 @@ interface ChannelConfiguration {
 }
 
 interface TimedMessage {
-  readonly timestamp: number;
+  timestamp: number;
+  readonly release?: TimedMessage;
   data: number[][];
 }
+
+// Chromium exposes send() without the optional native queue cancellation.
+type OutputPort = MIDIOutput & { clear?: () => void };
+const REOPEN_TIMEOUT_MS = 750;
+const REOPEN_COOLDOWN_MS = 2000;
+const DISPATCH_AHEAD_MS = 180;
+const MAX_LATE_NOTE_GATE_MS = 35;
 
 interface QueuedNote {
   readonly attack: TimedMessage;
@@ -69,17 +77,26 @@ function soundingConfiguration(configuration: ChannelConfiguration): ChannelConf
 export class MidiOutputService {
   private readonly projects = inject(ProjectService);
   private access?: MIDIAccess;
-  private readonly output = signal<MIDIOutput | null>(null);
+  private readonly output = signal<OutputPort | null>(null);
   private readonly ports = signal<readonly MIDIOutput[]>([]);
   private readonly pending = signal(false);
   private readonly message = signal('');
+  private readonly recovered = signal(0);
   private readonly channels = new Set<number>();
   private readonly glideValues = new Map<number, Partial<Record<GlideLane, number>>>();
   private readonly configurations = new Map<number, ChannelConfiguration>();
   private readonly queuedNotes = new Map<number, QueuedNote[]>();
   private readonly pendingMessages = new Set<TimedMessage>();
   private pruneAfter = 0;
+  private dispatchTimer?: ReturnType<typeof setTimeout>;
+  private dispatchAt = Infinity;
+  private submittedThrough = 0;
+  private restartAfter = 0;
+  private reopening?: { output: OutputPort };
+  private retryAfter = 0;
   readonly selectedOutput = this.output.asReadonly();
+  readonly recoveryVersion = this.recovered.asReadonly();
+  resetDelaySeconds(): number { return Math.max(0, this.restartAfter - performance.now()) / 1000; }
   readonly drumMapping = computed(() => resolveDrumMapping(this.projects.behaviorSettings().drumMapping, this.selectedOutput() !== null));
   drumLabel(pitch: number, slots?: DrumSlots): string { return drumInstrumentLabel(pitch, this.drumMapping(), slots); }
   readonly outputs = this.ports.asReadonly();
@@ -132,8 +149,13 @@ export class MidiOutputService {
       }
       const previous = this.output();
       this.silence();
+      const previousDeadline = this.submittedThrough;
+      this.submittedThrough = 0;
+      this.restartAfter = 0;
+      this.reopening = undefined;
+      this.retryAfter = 0;
       this.output.set(next);
-      if (previous) void previous.close().catch(() => {});
+      if (previous) this.closePort(previous, previousDeadline);
     } catch {
       this.message.set('Could not open that MIDI port. Check its connection or try another port.');
     } finally {
@@ -143,16 +165,21 @@ export class MidiOutputService {
 
   /** Web MIDI timestamps use performance.now(), rather than AudioContext time. */
   schedule(track: CompositionTrack, pitch: number, velocity: number, start: number, duration: number, slots?: DrumSlots): void {
-    if (!this.output() || velocity <= 0) return;
+    const output = this.output();
+    if (!output || this.reopening || velocity <= 0) return;
+    if (!output.clear) start = Math.max(start, this.restartAfter);
+    const end = start + duration * 1000;
+    if (!Number.isFinite(end)) return;
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const channel = track.midiChannel - 1;
     const now = performance.now();
     this.pruneMessages(now);
     const current = this.currentConfiguration(channel, now);
     const notes = this.queuedNotes.get(channel) ?? [];
+    const release: TimedMessage = { timestamp: end, data: [] };
     const note: QueuedNote = {
-      attack: { timestamp: start, data: [] },
-      release: { timestamp: start + duration * 1000, data: [] },
+      attack: { timestamp: start, data: [], release },
+      release,
       pitch, velocity, audible: true, configuration: channelConfiguration(track),
     };
     let index = notes.length;
@@ -162,7 +189,7 @@ export class MidiOutputService {
     while (previousIndex >= 0 && !notes[previousIndex].attack.data.length) previousIndex--;
     const previous = notes[previousIndex];
     const configuration = this.prepareNote(channel, note, previous ? soundingConfiguration(previous.configuration) : current);
-    if (start > now) {
+    if (!output.clear || start > now) {
       notes.splice(index, 0, note);
       this.queuedNotes.set(channel, notes);
     } else if (note.attack.data.length) {
@@ -175,6 +202,7 @@ export class MidiOutputService {
   }
 
   scheduleGlide(channelNumber: number, lane: GlideLane, value: number, timestamp: number): void {
+    if (!this.output() || this.reopening || !Number.isFinite(timestamp)) return;
     const channel = channelNumber - 1;
     const values = this.glideValues.get(channel) ?? {};
     if (values[lane] === value) return;
@@ -195,13 +223,17 @@ export class MidiOutputService {
     if (velocity <= 0) return () => {};
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const output = this.output(), channel = track.midiChannel - 1;
+    const earliestRelease = output?.clear ? 0 : this.restartAfter;
     this.configure(track);
     this.send([0x90 | channel, pitch, velocity]);
-    return () => { try { output?.send([0x80 | channel, pitch, 0]); } catch { /* Disconnected input preview output. */ } };
+    return () => {
+      try { output?.send([0x80 | channel, pitch, 0], earliestRelease > performance.now() ? earliestRelease : undefined); }
+      catch { /* Disconnected input preview output. */ }
+    };
   }
 
   configure(track: CompositionTrack): void {
-    if (!this.output()) return;
+    if (!this.output() || this.reopening) return;
     const channel = track.midiChannel - 1;
     const now = performance.now();
     const previous = this.currentConfiguration(channel, now);
@@ -217,7 +249,8 @@ export class MidiOutputService {
   }
 
   updateChannelMix(changes: readonly { track: CompositionTrack; volumePercent?: number; audible?: boolean }[]): void {
-    if (!this.output() || !changes.length) return;
+    const output = this.output();
+    if (!output || this.reopening || !changes.length) return;
     const channels = new Map<number, Map<string, typeof changes[number]>>();
     for (const change of changes) {
       const channel = change.track.midiChannel - 1;
@@ -246,6 +279,7 @@ export class MidiOutputService {
         }
       }
       for (const note of this.queuedNotes.get(channel) ?? []) {
+        if (!output.clear && !this.pendingMessages.has(note.attack)) continue;
         const change = tracks.get(note.configuration.trackId);
         if (!change) continue;
         if (change.volumePercent === undefined) note.configuration = channelConfiguration(change.track);
@@ -261,9 +295,12 @@ export class MidiOutputService {
 
   private currentConfiguration(channel: number, now: number): ChannelConfiguration | undefined {
     const notes = this.queuedNotes.get(channel);
-    if (notes && notes[0].attack.timestamp <= now) {
+    const usesNativeQueue = !!this.output()?.clear;
+    if (notes) {
       let due = 0;
-      while (due < notes.length && notes[due].attack.timestamp <= now) {
+      while (due < notes.length) {
+        const attack = notes[due].attack;
+        if (attack.timestamp > now || !usesNativeQueue && this.pendingMessages.has(attack)) break;
         const note = notes[due++];
         if (note.attack.data.length) this.configurations.set(channel, soundingConfiguration(note.configuration));
       }
@@ -289,8 +326,13 @@ export class MidiOutputService {
 
   private refreshNotes(channel: number, now: number): boolean {
     let previous = this.currentConfiguration(channel, now);
+    const usesNativeQueue = !!this.output()?.clear;
     let changed = false;
     for (const note of this.queuedNotes.get(channel) ?? []) {
+      if (!usesNativeQueue && !this.pendingMessages.has(note.attack)) {
+        if (note.attack.data.length) previous = soundingConfiguration(note.configuration);
+        continue;
+      }
       const before = note.attack.data;
       const configuration = this.prepareNote(channel, note, previous);
       if (note.attack.data.length) {
@@ -304,24 +346,80 @@ export class MidiOutputService {
   }
 
   private pruneMessages(now: number): void {
-    if (now < this.pruneAfter) return;
+    if (!this.output()?.clear || now < this.pruneAfter) return;
     this.pruneAfter = now + 50;
     for (const message of this.pendingMessages) if (message.timestamp <= now) this.pendingMessages.delete(message);
   }
 
   private sendTimed(message: TimedMessage, now: number): void {
-    if (!this.output()) return;
+    const output = this.output();
+    if (!output || this.reopening) return;
+    if (!output.clear) {
+      if (message.timestamp <= now + DISPATCH_AHEAD_MS) this.submit(message);
+      else {
+        this.pendingMessages.add(message);
+        this.armDispatch(message.timestamp - DISPATCH_AHEAD_MS, now);
+      }
+      return;
+    }
     if (message.timestamp > now) this.pendingMessages.add(message);
     for (const data of message.data) this.transmit(data, message.timestamp);
   }
 
+  private armDispatch(timestamp: number, now: number): void {
+    if (timestamp >= this.dispatchAt) return;
+    clearTimeout(this.dispatchTimer);
+    this.dispatchAt = timestamp;
+    this.dispatchTimer = setTimeout(() => {
+      this.dispatchAt = Infinity;
+      this.dispatchTimer = undefined;
+      this.flushPending();
+    }, Math.max(0, Math.ceil(timestamp - now)));
+  }
+
+  /** Hand off a short window to Web MIDI for precise delivery and ordering. */
+  flushPending(): void {
+    const output = this.output();
+    if (!output || output.clear || this.reopening || !this.pendingMessages.size) return;
+    const now = performance.now();
+    if (now < this.dispatchAt) return;
+    clearTimeout(this.dispatchTimer);
+    this.dispatchTimer = undefined;
+    this.dispatchAt = Infinity;
+    const horizon = now + DISPATCH_AHEAD_MS;
+    const due: TimedMessage[] = [];
+    for (const message of this.pendingMessages) {
+      if (message.timestamp <= horizon) due.push(message);
+    }
+    due.sort((left, right) => left.timestamp - right.timestamp);
+    for (const message of due) {
+      if (message.timestamp > horizon || !this.pendingMessages.delete(message)) continue;
+      const release = message.release;
+      if (release && message.data.length && release.timestamp <= now && release.timestamp > message.timestamp) {
+        // A late dispatch must still give the receiver time to sound a short hit.
+        release.timestamp = now + Math.min(release.timestamp - message.timestamp, MAX_LATE_NOTE_GATE_MS);
+      }
+      this.submit(message);
+      if (this.reopening || this.output() !== output) return;
+    }
+    let next = Infinity;
+    for (const message of this.pendingMessages) next = Math.min(next, message.timestamp);
+    this.armDispatch(next - DISPATCH_AHEAD_MS, performance.now());
+  }
+
+  private submit(message: TimedMessage): void {
+    if (!message.data.length) return;
+    this.submittedThrough = Math.max(this.submittedThrough, message.timestamp);
+    for (const packet of message.data) this.transmit(packet, message.timestamp);
+  }
+
   private resendPending(now: number): void {
     const output = this.output();
-    if (!output) return;
+    if (!output?.clear || this.reopening) return;
     // Web MIDI can only clear the port queue. Recompute the changed channels
     // and replay all still-pending packets, including unrelated note releases.
-    try { (output as MIDIOutput & { clear(): void }).clear(); }
-    catch { this.outputFailed(); return; }
+    try { output.clear(); }
+    catch (error) { this.handleFailure(output, 'clear', error); return; }
     for (const message of this.pendingMessages) {
       if (message.timestamp <= now) this.pendingMessages.delete(message);
       else for (const data of message.data) this.transmit(data, message.timestamp);
@@ -330,70 +428,169 @@ export class MidiOutputService {
 
   readonly silence = (): void => {
     const output = this.output();
-    if (output) {
-      try {
-        // TypeScript's DOM declarations omit this standard Web MIDI method.
-        (output as MIDIOutput & { clear(): void }).clear();
-        const now = performance.now();
-        for (const channel of new Set([...this.channels, ...this.glideValues.keys()])) {
-          if (this.channels.has(channel)) {
-            output.send([0xb0 | channel, 64, 0]);
-            output.send([0xb0 | channel, 123, 0]);
-            output.send([0xb0 | channel, 120, 0]);
-          }
-          const glides = this.glideValues.get(channel);
-          const voicing = this.currentConfiguration(channel, now)?.voiceMode;
-          if (voicing && voicing !== 'poly') for (const [controller, value] of midiVoicingControls({})) {
-            output.send([0xb0 | channel, controller, value]);
-          }
-          if (glides?.pitch !== undefined) output.send([0xe0 | channel, 0, 64]);
-          if (glides?.volume !== undefined) output.send([0xb0 | channel, MIDI_EXPRESSION_CC, 127]);
-        }
-      } catch { /* A removed port may no longer accept messages. */ }
+    const reset = this.resetMessages();
+    this.discardSchedule();
+    if (output && !output.clear) this.restartAfter = this.submittedThrough;
+    if (output?.state === 'connected' && !this.reopening) {
+      try { output.clear?.(); } catch { /* Still try to silence any sounding notes. */ }
+      this.sendReset(output, reset);
     }
+  };
+
+  private sendReset(output: OutputPort, reset: number[][]): void {
+    const tail = !output.clear && this.submittedThrough > performance.now() ? this.submittedThrough : 0;
+    for (const data of reset) {
+      try { output.send(data); } catch { /* The output may no longer accept messages. */ }
+    }
+    // A port without clear() may still play packets already handed off.
+    // Put the final reset behind them, before any replacement notes.
+    if (tail) {
+      for (const data of reset) {
+        try { output.send(data, tail); } catch { /* Best effort on the old queue. */ }
+      }
+    }
+  }
+
+  private closePort(output: OutputPort, deadline: number): void {
+    const delay = deadline - performance.now();
+    if (delay > 0) {
+      setTimeout(() => {
+        if (this.output() !== output) void output.close().catch(() => {});
+      }, Math.ceil(delay) + 1);
+    } else void output.close().catch(() => {});
+  }
+
+  private resetMessages(): number[][] {
+    const reset: number[][] = [];
+    const now = performance.now();
+    for (const channel of new Set([...this.channels, ...this.glideValues.keys()])) {
+      if (this.channels.has(channel)) {
+        reset.push([0xb0 | channel, 64, 0], [0xb0 | channel, 123, 0], [0xb0 | channel, 120, 0]);
+      }
+      const glides = this.glideValues.get(channel);
+      const voicing = this.currentConfiguration(channel, now)?.voiceMode;
+      const submittedMono = !this.output()?.clear && this.queuedNotes.get(channel)?.some(note =>
+        note.attack.data.length && !this.pendingMessages.has(note.attack) && note.configuration.voiceMode !== 'poly');
+      if (submittedMono || voicing && voicing !== 'poly') for (const [controller, value] of midiVoicingControls({})) {
+        reset.push([0xb0 | channel, controller, value]);
+      }
+      if (glides?.pitch !== undefined) reset.push([0xe0 | channel, 0, 64]);
+      if (glides?.volume !== undefined) reset.push([0xb0 | channel, MIDI_EXPRESSION_CC, 127]);
+    }
+    return reset;
+  }
+
+  private discardSchedule(): void {
+    clearTimeout(this.dispatchTimer);
+    this.dispatchTimer = undefined;
+    this.dispatchAt = Infinity;
+    this.pruneAfter = 0;
     this.channels.clear();
     this.configurations.clear();
     this.queuedNotes.clear();
     this.pendingMessages.clear();
     this.glideValues.clear();
-  };
+  }
 
   ngOnDestroy(): void {
     globalThis.removeEventListener?.('pagehide', this.silence);
     this.access?.removeEventListener('statechange', this.refreshPorts);
     this.silence();
+    this.reopening = undefined;
     void this.output()?.close().catch(() => {});
   }
 
   private readonly refreshPorts = (): void => {
     this.ports.set(Array.from(this.access?.outputs.values() ?? []).filter(port => port.state === 'connected'));
     const output = this.output();
-    if (output && !this.outputs().includes(output)) {
-      this.silence();
-      this.output.set(null);
-      this.message.set('MIDI port disconnected. Using the internal synth.');
-    }
+    if (output && !this.outputs().includes(output)) this.dropOutput(output, 'MIDI port disconnected.');
   };
 
   private send(data: number[], timestamp?: number): void {
+    const output = this.output();
+    if (!output || this.reopening) return;
+    const now = performance.now();
     if (timestamp !== undefined) {
-      const now = performance.now();
       this.pruneMessages(now);
+      if (!output.clear) timestamp = Math.max(timestamp, this.restartAfter);
       this.sendTimed({ data: [data], timestamp }, now);
-    } else this.transmit(data);
+    } else this.transmit(data, !output.clear && this.restartAfter > now ? this.restartAfter : undefined);
   }
 
   private transmit(data: number[], timestamp?: number): void {
+    const output = this.output();
+    if (!output || this.reopening) return;
     try {
-      this.output()?.send(data, timestamp);
-    } catch {
-      this.outputFailed();
+      output.send(data, timestamp);
+    } catch (error) {
+      this.handleFailure(output, 'send', error);
     }
   }
 
-  private outputFailed(): void {
+  private handleFailure(output: OutputPort, operation: 'clear' | 'send', error: unknown): void {
+    console.warn('MIDI output operation failed.', { operation, portId: output.id, state: output.state, connection: output.connection }, error);
+    if (output.state !== 'connected') {
+      this.refreshPorts();
+      return;
+    }
+    if (operation === 'send' && error instanceof TypeError) {
+      this.message.set('A MIDI message was rejected. The port is still selected.');
+      return;
+    }
+    if (performance.now() < this.retryAfter || error instanceof DOMException && error.name === 'NotAllowedError') {
+      this.dropOutput(output, 'MIDI output failed.');
+      return;
+    }
+    const reset = this.resetMessages();
+    this.discardSchedule();
+    const attempt = { output };
+    this.reopening = attempt;
+    this.message.set('Recovering MIDI output…');
+    void this.reopen(attempt, reset);
+  }
+
+  private async reopen(attempt: { output: OutputPort }, reset: number[][]): Promise<void> {
+    const { output } = attempt;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const deadline = new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('MIDI port reopen timed out.')), REOPEN_TIMEOUT_MS);
+      });
+      const reconnect = async () => {
+        await output.close();
+        if (attempt === this.reopening) await output.open();
+      };
+      await Promise.race([reconnect(), deadline]);
+      if (attempt !== this.reopening) return;
+      if (output.state !== 'connected' || output.connection && output.connection !== 'open') {
+        throw new Error('MIDI port did not reopen.');
+      }
+      output.clear?.();
+      const tail = !output.clear && this.submittedThrough > performance.now() ? this.submittedThrough : 0;
+      for (const data of reset) output.send(data);
+      if (tail) for (const data of reset) output.send(data, tail);
+      this.restartAfter = tail;
+      this.retryAfter = performance.now() + REOPEN_COOLDOWN_MS;
+      this.reopening = undefined;
+      this.message.set('');
+      this.recovered.update(version => version + 1);
+    } catch (error) {
+      if (attempt !== this.reopening) return;
+      console.warn('MIDI output recovery failed.', { portId: output.id, state: output.state, connection: output.connection }, error);
+      this.dropOutput(output, output.state === 'connected' ? 'MIDI output failed.' : 'MIDI port disconnected.');
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private dropOutput(output: OutputPort, reason: string): void {
     this.silence();
+    const deadline = this.submittedThrough;
+    this.submittedThrough = 0;
+    this.restartAfter = 0;
+    this.reopening = undefined;
+    this.message.set(`${reason} Using the internal synth.`);
     this.output.set(null);
-    this.message.set('MIDI output failed. Using the internal synth.');
+    this.closePort(output, deadline);
   }
 }

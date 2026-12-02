@@ -23,6 +23,7 @@ import { instrumentToneForBank } from './instrument-tone';
 import { LiveTrackVoicing } from './live-track-voicing';
 
 type PlaybackState = 'stopped' | 'playing' | 'paused';
+interface MidiClock { readonly audioTime: number; readonly offsetMs: number; }
 interface ScheduledNote extends VoiceNote { readonly trackId: string; readonly role: ArrangedPart; }
 interface PartBus {
   readonly gain: GainNode;
@@ -85,6 +86,7 @@ export class AudioPlaybackService {
   private schedulerWorker?: Worker;
   private clockMode: 'idle' | 'worker' | 'timer' = 'idle';
   private originTime = 0;
+  private midiStartTime = 0;
   private lastScheduleTime = 0;
   private scheduleAheadSeconds = SCHEDULE_AHEAD_SECONDS;
   private lastDelayedTickTime = 0;
@@ -145,6 +147,12 @@ export class AudioPlaybackService {
           this.restartAt(beat);
         }
         else this.stopSources();
+      });
+    });
+    effect(() => {
+      if (!this.midi.recoveryVersion()) return;
+      untracked(() => {
+        if (this.state() === 'playing') this.restartAt(this.currentSongBeat());
       });
     });
     effect(() => {
@@ -340,10 +348,10 @@ export class AudioPlaybackService {
       this.scheduleSignature = this.signature(project, this.notes, this.channelGlides);
       const safeStart = this.safeStartBeat((typeof startBeat === 'function' ? startBeat() : startBeat) ?? this.timelineStart());
       this.position.set(safeStart);
-      this.originTime = context.currentTime - this.absoluteSeconds(safeStart);
+      this.setPlaybackOrigin(context.currentTime, safeStart);
       this.resetQueue(safeStart);
       this.playbackState.set('playing');
-      this.scheduleAhead(() => this.resumeSustainedNotes(safeStart));
+      this.scheduleAhead(clock => this.resumeSustainedNotes(safeStart, clock));
       this.startScheduler();
     } catch (error: unknown) {
       if (request !== this.startRequest) return;
@@ -717,7 +725,7 @@ export class AudioPlaybackService {
     ]);
   }
 
-  private resumeSustainedNotes(beat: number, absoluteBeat = beat, missingOnly = false): void {
+  private resumeSustainedNotes(beat: number, clock?: MidiClock, absoluteBeat = beat, missingOnly = false): void {
     const { endBeat } = this.loopBounds();
     for (const note of this.queuedNotes) {
       if (note.role === 'drums' && !note.pitchChanges) continue;
@@ -727,7 +735,7 @@ export class AudioPlaybackService {
       if (note.startBeat < beat && remaining > 0) {
         if (missingOnly && this.scheduledNotes.some(voice => voice.trackId === note.trackId
           && voice.noteId === note.id && voice.startTime <= this.context!.currentTime && voice.endTime > this.context!.currentTime)) continue;
-        this.scheduleNote({ ...note, startBeat: beat, durationBeats: remaining }, absoluteBeat);
+        this.scheduleNote({ ...note, startBeat: beat, durationBeats: remaining }, absoluteBeat, clock);
       }
     }
   }
@@ -788,17 +796,20 @@ export class AudioPlaybackService {
     const beat = absoluteBeat - cycle * length;
     this.resetQueue(beat);
     this.cycle = cycle;
-    this.scheduleAhead(() => this.resumeSustainedNotes(beat, absoluteBeat, true));
+    this.scheduleAhead(clock => this.resumeSustainedNotes(beat, clock, absoluteBeat, true));
   }
 
-  private scheduleAhead(beforeNotes?: () => void): void {
+  private scheduleAhead(beforeNotes?: (clock?: MidiClock) => void): void {
     if (!this.context || !this.master || this.duration() <= 0) return;
     this.lastScheduleTime = this.context.currentTime;
+    const clock = this.midi.selectedOutput()
+      ? { audioTime: this.lastScheduleTime, offsetMs: performance.now() - this.lastScheduleTime * 1000 } : undefined;
+    if (clock) this.midi.flushPending();
     const currentBeat = this.currentAbsoluteBeat();
     const currentSeconds = this.absoluteSeconds(currentBeat);
     const horizonSeconds = currentSeconds + this.scheduleAheadSeconds;
-    this.scheduleGlides(currentSeconds, horizonSeconds);
-    beforeNotes?.();
+    this.scheduleGlides(currentSeconds, horizonSeconds, clock);
+    beforeNotes?.(clock);
     const { startBeat, endBeat } = this.loopBounds();
     const cycleBeats = endBeat - startBeat;
     let scheduled = 0;
@@ -815,12 +826,12 @@ export class AudioPlaybackService {
       scheduled++;
       if (absoluteStartBeat < currentBeat - 0.04) continue;
       this.scheduleNote(this.loopEnabled()
-        ? { ...note, durationBeats: Math.min(note.durationBeats, endBeat - note.startBeat) } : note, absoluteStartBeat);
+        ? { ...note, durationBeats: Math.min(note.durationBeats, endBeat - note.startBeat) } : note, absoluteStartBeat, clock);
     }
   }
 
   /** Schedule controllers independently of note onsets, including silent gaps and loop wraps. */
-  private scheduleGlides(current: number, horizon: number): void {
+  private scheduleGlides(current: number, horizon: number, clock?: MidiClock): void {
     if (!this.context || !this.channelGlides.size) return;
     const tempo = this.tempoMap;
     const secondsAt = (beat: number) => beatToSeconds(tempo, beat);
@@ -829,8 +840,6 @@ export class AudioPlaybackService {
     const loopStart = secondsAt(startBeat), loopEnd = secondsAt(endBeat), length = loopEnd - loopStart;
     const loop = this.loopEnabled() && length > 0;
     if (!loop) horizon = Math.min(horizon, secondsAt(this.duration()));
-    const midiOutput = this.midi.selectedOutput();
-    const midiOffset = performance.now() - this.context.currentTime * 1000;
     let from = Math.max(current, this.glidesScheduledTo ?? current);
     let cycle = loop ? Math.max(0, Math.floor((from - loopStart) / length)) : 0;
     while (from < horizon) {
@@ -845,9 +854,9 @@ export class AudioPlaybackService {
         for (const lane of GLIDE_LANES) {
           const segments = curves[lane];
           if (!segments.length) continue;
-          if (midiOutput) {
+          if (clock) {
             midiGlideEvents(lane, segments, start, end, secondsAt, beatAt, (time, value) =>
-              this.midi.scheduleGlide(channel, lane, value, midiOffset + (time + offset) * 1000));
+              this.midi.scheduleGlide(channel, lane, value, clock.offsetMs + (time + offset) * 1000));
           } else {
             const param = lane === 'pitch' ? audio?.pitch?.offset : audio?.volume?.gain;
             if (param) scheduleGlideParam(param, lane, segments, start, end, tempo, offset);
@@ -859,21 +868,21 @@ export class AudioPlaybackService {
     this.glidesScheduledTo = from;
   }
 
-  private scheduleNote(note: ScheduledNote, absoluteBeat: number): void {
+  private scheduleNote(note: ScheduledNote, absoluteBeat: number, clock?: MidiClock): void {
     if (!this.context) return;
     const context = this.context;
     const bus = this.buses.get(note.trackId);
     if (!bus) return;
     const external = this.midi.selectedOutput();
     if (external && note.velocity <= 0) return;
-    const startTime = Math.max(context.currentTime + 0.003, this.originTime + this.absoluteSeconds(absoluteBeat));
+    const startTime = Math.max((clock?.audioTime ?? context.currentTime) + 0.003, this.originTime + this.absoluteSeconds(absoluteBeat));
     const duration = Math.max(note.pitchChanges ? 0 : 0.035, this.absoluteSeconds(absoluteBeat + note.durationBeats) - this.absoluteSeconds(absoluteBeat));
     if (external) {
       const project = this.mixProject;
       const track = this.audibleMidiTracks.get(note.trackId);
       if (track && project) {
-        this.midi.schedule(this.midiTrack(track), note.midi, note.velocity,
-          performance.now() + (startTime - context.currentTime) * 1000, duration,
+        const offsetMs = clock?.offsetMs ?? performance.now() - context.currentTime * 1000;
+        this.midi.schedule(this.midiTrack(track), note.midi, note.velocity, offsetMs + startTime * 1000, duration,
           track.role === 'drums' ? this.drumSlotsFor(project) : undefined);
         this.scheduledNotes.push({ trackId: note.trackId, noteId: note.id, startTime, endTime: startTime + duration });
       }
@@ -928,7 +937,7 @@ export class AudioPlaybackService {
 
   private currentAbsoluteBeat(): number {
     if (!this.context) return 0;
-    const seconds = this.context.currentTime - this.originTime;
+    const seconds = Math.max(this.context.currentTime, this.midiStartTime) - this.originTime;
     const { startBeat, endBeat } = this.loopBounds();
     const endSeconds = beatToSeconds(this.tempoMap, endBeat);
     if (!this.loopEnabled() || seconds < endSeconds) return secondsToBeat(this.tempoMap, seconds);
@@ -995,11 +1004,17 @@ export class AudioPlaybackService {
     const now = this.context.currentTime;
     this.stopSources();
     this.prepareMix(this.mixProject, this.context, true);
-    this.originTime = now - this.absoluteSeconds(beat);
+    this.setPlaybackOrigin(now, beat);
     if (this.recordingBacking) this.recordingBacking.offset = elapsed - (beat - this.recordingBacking.range.startBeat);
     this.position.set(beat);
     this.resetQueue(beat);
-    this.scheduleAhead(() => this.resumeSustainedNotes(beat));
+    this.scheduleAhead(clock => this.resumeSustainedNotes(beat, clock));
+  }
+
+  private setPlaybackOrigin(now: number, beat: number): void {
+    // Keep the new schedule spaced in time while the previous MIDI queue drains.
+    this.midiStartTime = this.midi.selectedOutput() ? this.context!.currentTime + this.midi.resetDelaySeconds() : 0;
+    this.originTime = Math.max(now, this.midiStartTime) - this.absoluteSeconds(beat);
   }
 
   private clearScheduler(): void {

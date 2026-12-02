@@ -17,7 +17,7 @@ test('realtime audio survives delays and fractional loops without hidden playhea
         const signal = value => { const read = () => value; read.set = next => value = next; read.asReadonly = () => read; return read; };
         const instruments = { kind: () => 'synth', normalization: () => false,
           calibrationStatus: signal(''), selectedBank: () => undefined };
-        const midi = { selectedOutput: () => null, drumMapping: () => 'general-midi', silence() {}, configure() {} };
+        const midi = { selectedOutput: () => null, recoveryVersion: () => 0, drumMapping: () => 'general-midi', silence() {}, configure() {} };
         const angular = { Injectable: () => type => type, signal, effect: callback => callback(), untracked: callback => callback(),
           inject: token => token.name === 'InstrumentSettingsService' ? instruments : midi };
         const adapter = { exports: {} };

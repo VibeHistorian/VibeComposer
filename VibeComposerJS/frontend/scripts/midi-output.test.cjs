@@ -8,6 +8,7 @@ function fixture(request, preferences = { drumMapping: () => 'auto' }, clock = p
   const signal = value => {
     const read = () => value;
     read.set = next => { value = next; };
+    read.update = transform => { value = transform(value); };
     read.asReadonly = () => read;
     return read;
   };
@@ -166,6 +167,141 @@ test('live drum rows share CC7 and apply row edits to the velocity of queued hit
   assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0x99).map(({ data }) => data[2]), [100, 25]);
   assert.deepEqual(output.messages.filter(({ data }) => data[0] === 0xb9 && data[1] === 7).map(({ data }) => data[2]), [127]);
   service.ngOnDestroy();
+});
+
+test('ports without clear send due packets in order and cancel muted or replaced notes locally', async t => {
+  const { clear, ...output } = port('chromium');
+  let now = 0;
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => now });
+  t.after(() => service.ngOnDestroy());
+  await service.refresh(); await service.select(output.id);
+  const bass = { id: 'bass', role: 'bass', midiChannel: 3, mix: { program: 33, volumePercent: 80, panPercent: 0 } };
+  const muted = { ...bass, id: 'muted', midiChannel: 4 };
+  service.schedule(bass, 48, 96, 1000, .05);
+  service.schedule(bass, 50, 96, 980, .05);
+  service.schedule(muted, 72, 96, 990, .10);
+  service.scheduleGlide(3, 'volume', 50, 960);
+  assert.deepEqual(output.messages, []);
+
+  now = 815;
+  service.updateChannelMix([{ track: muted, audible: false }]);
+  service.flushPending();
+  assert.deepEqual(output.messages.map(({ data }) => data),
+    [[0xb2, 11, 50], [0xc2, 33], [0xb2, 7, 102], [0xb2, 10, 64], [0x92, 50, 96]]);
+  assert.deepEqual(output.messages.map(({ timestamp }) => timestamp), [960, 980, 980, 980, 980]);
+  now = 855;
+  service.flushPending();
+  assert.deepEqual(output.messages.slice(-2).map(({ data }) => data), [[0x92, 48, 96], [0x82, 50, 0]]);
+  assert.deepEqual(output.messages.slice(-2).map(({ timestamp }) => timestamp), [1000, 1030]);
+  assert.equal(service.selectedOutput(), output);
+
+  service.silence();
+  const reset = output.messages.map(({ data }) => data);
+  assert.ok(reset.some(data => data[0] === 0xb2 && data[1] === 120));
+  assert.ok(reset.some(data => data[0] === 0xb2 && data[1] === 11 && data[2] === 127));
+  const length = output.messages.length;
+  now = 1100;
+  service.flushPending();
+  assert.equal(output.messages.length, length);
+});
+
+test('ports without clear preserve late drum hits and hand replacement notes directly to Web MIDI after the reset', async t => {
+  const { clear, ...output } = port('short-handoff');
+  let now = 0;
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    { drumMapping: () => 'general-midi' }, { now: () => now });
+  t.after(() => service.ngOnDestroy());
+  await service.refresh(); await service.select(output.id);
+  const drums = { id: 'drums', role: 'drums', midiChannel: 10, mix: { program: 0, volumePercent: 100, panPercent: 0 } };
+  service.schedule(drums, 36, 90, 260, .015);
+  now = 300;
+  service.flushPending();
+  assert.deepEqual(output.messages.slice(-2), [
+    { data: [0x99, 36, 90], timestamp: 260 }, { data: [0x89, 36, 0], timestamp: 315 },
+  ]);
+  service.schedule(drums, 38, 90, 555, .04);
+  service.silence();
+  service.schedule(drums, 42, 90, 303, .04);
+  const reset = output.messages.findIndex(({ data, timestamp }) => data[0] === 0xb9 && data[1] === 120 && timestamp === 315);
+  const replacement = output.messages.findIndex(({ data, timestamp }) => data[0] === 0x99 && data[1] === 42 && timestamp === 315);
+  assert.ok(reset >= 0 && replacement > reset);
+  now = 580;
+  service.flushPending();
+  assert.ok(output.messages.every(({ data }) => (data[0] !== 0x99 && data[0] !== 0x89) || data[1] !== 38));
+  assert.deepEqual(output.messages.at(-1), { data: [0x89, 42, 0], timestamp: 355 });
+});
+
+test('a connected port recovers once, clears stale events and falls back on a repeated send failure', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const { clear, ...output } = port('retry');
+  let now = 0, opens = 0, fail = false;
+  output.open = async () => { opens++; output.connection = 'open'; };
+  const send = output.send.bind(output);
+  output.send = (data, timestamp) => {
+    if (fail) throw new DOMException('Injected port failure', 'InvalidStateError');
+    send(data, timestamp);
+  };
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }),
+    undefined, { now: () => now });
+  t.after(() => service.ngOnDestroy());
+  await service.refresh(); await service.select(output.id);
+  const track = { id: 'bass', role: 'bass', midiChannel: 3, mix: { program: 33, volumePercent: 80, panPercent: 0 } };
+  fail = true;
+  service.schedule(track, 48, 96, 100, .05);
+  assert.equal(service.selectedOutput(), output);
+  assert.match(service.error(), /Recovering/);
+  fail = false;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(output.closed, 1);
+  assert.equal(opens, 2);
+  assert.equal(service.recoveryVersion(), 1);
+  assert.equal(service.error(), '');
+  assert.ok(output.messages.some(({ data }) => data[0] === 0xb2 && data[1] === 120));
+  assert.ok(output.messages.every(({ data }) => data[0] !== 0x82));
+
+  fail = true;
+  service.configure(track);
+  assert.equal(service.selectedOutput(), null);
+  assert.match(service.error(), /Using the internal synth/);
+  assert.equal(opens, 2);
+});
+
+test('a rejected MIDI packet does not discard an otherwise connected output', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const output = port('invalid-packet');
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }));
+  t.after(() => service.ngOnDestroy());
+  await service.refresh(); await service.select(output.id);
+  const send = output.send.bind(output);
+  output.send = (data, timestamp) => {
+    if (data[0] === 0x92 && data[1] > 127) throw new TypeError('Invalid MIDI pitch');
+    send(data, timestamp);
+  };
+  const track = { id: 'bass', role: 'bass', midiChannel: 3, mix: { program: 33, volumePercent: 80, panPercent: 0 } };
+  service.schedule(track, 128, 96, performance.now() + 100, .05);
+  assert.equal(service.selectedOutput(), output);
+  assert.match(service.error(), /message was rejected/);
+  assert.equal(service.recoveryVersion(), 0);
+  service.schedule(track, 48, 96, performance.now() + 100, .05);
+  assert.ok(output.messages.some(({ data }) => data[0] === 0x92 && data[1] === 48));
+});
+
+test('a port that never finishes reopening falls back at the recovery deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(console, 'warn', () => {});
+  const output = port('hung-reopen');
+  const service = fixture(async () => ({ outputs: new Map([[output.id, output]]), addEventListener() {}, removeEventListener() {} }));
+  t.after(() => service.ngOnDestroy());
+  await service.refresh(); await service.select(output.id);
+  output.open = () => new Promise(() => {});
+  output.send = () => { throw new Error('Injected port failure'); };
+  service.configure({ id: 'bass', role: 'bass', midiChannel: 3, mix: { program: 33, volumePercent: 80, panPercent: 0 } });
+  assert.equal(service.selectedOutput(), output);
+  t.mock.timers.tick(750);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(service.selectedOutput(), null);
+  assert.match(service.error(), /Using the internal synth/);
 });
 
 test('channel glides send pitch bend and expression, then reset the touched channel on stop', async () => {

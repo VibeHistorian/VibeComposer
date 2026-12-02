@@ -8,10 +8,17 @@ const browser = findBrowser();
 for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard, selection and hotplug at ${width}px`, { skip: !browser }, async () => {
   const root = requireProductionBuild();
   const script = `<script>
-    let requests=0, denied=true, changed;
+    let requests=0, denied=true, changed, opens=0, failNextTimed=false;
     const messages=[];
     const output={id:'test',name:'External synthesizer with a very long device name',manufacturer:'Test',state:'connected',
-      async open(){},async close(){},clear(){},send(data,timestamp){messages.push({data,timestamp});}};
+      async open(){opens++;this.connection='open';},async close(){this.connection='closed';},
+      send(data,timestamp){
+        if(failNextTimed && (data[0]&0xf0)===0x90){
+          failNextTimed=false;
+          throw new DOMException('Injected connection failure','InvalidStateError');
+        }
+        messages.push({data,timestamp,sentAt:performance.now()});
+      }};
     Object.defineProperty(navigator,'requestMIDIAccess',{value:async options=>{
       requests++; if(options.sysex!==false) throw Error('Unexpected SysEx');
       if(denied) throw new DOMException('Denied','NotAllowedError');
@@ -63,6 +70,10 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
         ensure(messages.slice(0,messages.indexOf(firstNote)).some(message=>message.data[0]===(0xc0|channel)
           && message.timestamp===firstNote.timestamp && Number.isFinite(message.timestamp)),
           'program change precedes note-on at its Web MIDI timestamp');
+        await wait(()=>messages.slice(messages.indexOf(firstNote)+1).some(message=>
+          message.data[0]===(0x80|channel) && message.data[1]===firstNote.data[1]),'matching melodic note-off');
+        await wait(()=>messages.some(message=>(message.data[0]&0xf0)===0x90 && message.timestamp>message.sentAt),
+          'browser gets future note timestamps');
         document.querySelector('[aria-label="Stop"]').click();
         const selectedBounds=trigger.getBoundingClientRect();
         ensure(selectedBounds.left>=0 && selectedBounds.right<=innerWidth,'long device name stays inside viewport');
@@ -120,6 +131,30 @@ for (const width of [1440, 780, 700]) test(`MIDI dropdown permissions, keyboard,
         await changeControl(pool,'DRUM_ACOUSTIC');
         ensure(percussion.textContent.trim()==='Crash cymbal · 49','pool change keeps selected sound');
         ensure(JSON.stringify(JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).drumSlots)===savedSlots,'pool change preserves slots');
+        if(innerWidth>=1000){
+          trigger.click();await wait(menu,'reselect external port for live edits');item('External synthesizer').click();
+          await wait(()=>trigger.classList.contains('midi-connected'),'external port selected for live edits');
+          const noteOn=message=>(message.data[0]&0xf0)===0x90;
+          const initial=messages.length;
+          document.querySelector('[aria-label="Play"]').click();
+          await wait(()=>messages.slice(initial).some(noteOn),'playback before live edits');
+          const mute=document.querySelector('.track-group.melody .mute-toggle');
+          const solo=document.querySelector('.track-group.bass .solo-toggle');
+          mute.click();solo.click();
+          await wait(()=>mute.getAttribute('aria-pressed')==='true' && solo.getAttribute('aria-pressed')==='true','live mute and solo');
+          ensure(trigger.classList.contains('midi-connected'),'mute and solo keep the selected port');
+          mute.click();solo.click();
+          const compose=messages.length;
+          document.querySelector('[aria-label="Compose"]').click();
+          await wait(()=>messages.slice(compose).some(message=>(message.data[0]&0xf0)===0xb0 && message.data[1]===120)
+            && messages.slice(compose).some(noteOn),'Compose silences old notes and sends new notes');
+          ensure(trigger.classList.contains('midi-connected'),'Compose keeps the selected port');
+          const beforeRecovery=messages.length, beforeOpens=opens;
+          failNextTimed=true;
+          await wait(()=>opens===beforeOpens+1 && messages.slice(beforeRecovery).some(noteOn),'transient fault reopens and resumes the same port');
+          ensure(trigger.classList.contains('midi-connected') && document.querySelector('[aria-label="Pause"]'),'transport continues on the external port');
+          document.querySelector('[aria-label="Stop"]').click();
+        }
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true})});
       }catch(error){await fetch('/result',{method:'POST',body:JSON.stringify({error:error.stack})});}
     })();
