@@ -67,7 +67,7 @@ test('recording backing advances transport and arrangement while x/X release and
   await wait(()=>!document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="53"]') && document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="60"]'),'independent key release');
   port.onmidimessage({data:[0x80,60,0]});
   await wait(()=>!document.querySelector('.pitch-key.sounding'),'all idle keys released');
-  check(button('Apply').disabled,'idle audition does not change the phrase');
+  check(button('✔Global').disabled,'idle audition does not change the phrase');
   port.onmidimessage({data:[0x90,108,100]});
   await wait(()=>document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="108"]'),'idle MIDI expands pitch view');
   await wait(()=>document.querySelector('.keyboard-label.column-two'),'dense labels use two columns');
@@ -77,7 +77,7 @@ test('recording backing advances transport and arrangement while x/X release and
   }
   port.onmidimessage({data:[0x80,108,0]});
   await wait(()=>!document.querySelector('.pitch-key.sounding'),'outlier release');
-  check(button('Apply').disabled,'zooming and auditioning leave the draft unchanged');
+  check(button('✔Global').disabled,'zooming and auditioning leave the draft unchanged');
   const before=sessionStorage.getItem('vibecomposer.project.v12');
   button('Record live').click();await wait(()=>document.querySelector('[aria-label="Recording count-in"]'),'count-in');
   press('keydown','Digit1','!',true);press('keyup','Digit1','!',true);await pause(150);
@@ -104,7 +104,7 @@ test('recording backing advances transport and arrangement while x/X release and
   check(document.querySelector('#note-pitch').value==='63','text field does not record');
   input.blur();press('keydown','Digit2','2');await pause(120);
   check(sessionStorage.getItem('vibecomposer.project.v12')===before,'recording remains a draft');
-  button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'),'applied');
+  button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'),'applied');
   await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==before,'saved');
   const track=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.find(t=>t.role==='bass');
   const notes=track.phraseEdits.flatMap(edit=>edit.notes);
@@ -144,7 +144,7 @@ test('recording backing advances transport and arrangement while x/X release and
   const position=progress();const overview=document.querySelector('vc-arrangement-overview .playhead-canvas');const overviewBefore=overview.toDataURL();
   await pause(400);check(progress()!==position,'transport position advances during backing recording');
   check(overview.toDataURL()!==overviewBefore,'arrangement playhead advances during backing recording');
-  check(button('Apply').disabled,'backing alone creates no phrase notes');
+  check(button('✔Global').disabled,'backing alone creates no phrase notes');
   button('Stop recording').click();await pause(60);const stopped=progress();await pause(160);check(progress()===stopped,'backing stops with recording');
   await changeControl(document.querySelector('[aria-label="Recording mode"]'),'armed');
   button('Arm recording').click();await wait(()=>button('Waiting for note'),'armed backing waiting');
@@ -155,7 +155,7 @@ test('recording backing advances transport and arrangement while x/X release and
   check(document.querySelector('#note-velocity').value==='107','armed backing retains MIDI velocity');
   button('Stop recording').click();
   (await wait(()=>button('Arm recording'),'armed backing stopped')).focus();press('keydown','Backquote','~',true);press('keyup','Backquote','~',true);
-  await wait(()=>button('Apply').disabled,'armed backing batch cancelled');
+  await wait(()=>button('✔Global').disabled,'armed backing batch cancelled');
   button('Cancel').click();await wait(()=>!document.querySelector('#phrase-grid'),'backing editor closed');
   await fetch('/result',{method:'POST',body:JSON.stringify({passed:true})});
  }catch(error){await fetch('/result',{method:'POST',body:JSON.stringify({error:error.stack + " | controls: " + document.querySelector('vc-live-recording')?.textContent + " | alerts: " + [...document.querySelectorAll('[role=alert]')].map(e=>e.textContent).join(' / ')})});}

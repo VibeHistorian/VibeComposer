@@ -63,7 +63,7 @@
     @if (drumInputTracks(); as tracks) {
       <p class="inspector-copy">Play drum tracks in order with 1–0 (top row or numpad), Q–P, A–L, Z–M, or MIDI notes starting at 36.@if (tracks.length > 36) { Hold Shift for tracks 37 and up. }</p>
     }
-    <p class="inspector-copy">Loop recording adds notes on the time grid. Hold keys or MIDI notes for longer notes. Stop before Apply; Cancel discards the draft.</p>
+    <p class="inspector-copy">Loop recording adds notes on the time grid. Hold keys or MIDI notes for longer notes. Stop recording before saving. Cancel discards the draft.</p>
     <label class="field-label" for="phrase-grid">Time grid (beats)</label>
     <vc-select [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
     <div class="phrase-actions">
@@ -80,7 +80,7 @@
   </div>
   <details class="phrase-help">
     <summary>Editing gestures and shortcuts</summary>
-    <p>Apply replaces this beat range globally. Each section keeps its notes outside the range; shorter sections use only the overlap. Local Apply saves to this section only.</p>
+    <p>✔Global replaces this beat range across sections. Each section keeps its notes outside the range. Shorter sections use only the overlap. ✔Section saves to the current section only.</p>
     <p>View and customize editing gestures, playback and keyboard actions in Settings > Shortcuts. Drag note edges to trim; use the time-grid modifier to bypass snapping and keep move drags at the same pitch. Arrow keys focus notes; Enter selects.</p>
     <p>Harmony snapping uses the global or section scale and transpose for pitch edits and pitch-row highlights. Choose Harmony snapping off for chromatic editing.</p>
     <p>Choose Pitch glide or Volume glide in the lane menu, then drag across beats to draw. Glides affect every note on the MIDI channel, including held notes. Pitch returns to center and volume returns to 100% outside the drawn curve.</p>

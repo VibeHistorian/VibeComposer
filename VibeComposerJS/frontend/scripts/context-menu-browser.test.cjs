@@ -50,7 +50,11 @@ for (const width of [1440, 780]) test(`track context menu at ${width}px`, { skip
    const velocity=await wait(()=>document.querySelector('#note-velocity'),'selected note velocity');
    velocity.value=Number(velocity.value)===90?'91':'90';
    velocity.dispatchEvent(new Event('change',{bubbles:true}));
-   (await wait(()=>button('[aria-label="Score edit actions"] button:enabled',applyLabel),'apply phrase edit')).click();
+   const apply=await wait(()=>button('[aria-label="Score edit actions"] button:enabled',applyLabel),'apply phrase edit');
+   apply.scrollIntoView({block:'nearest',inline:'nearest'});
+   const rect=apply.getBoundingClientRect();
+   ensure(apply.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)),'save button is reachable in the toolbar');
+   apply.click();
    await wait(()=>!document.querySelector('#phrase-grid'),'editor closed');
  };
  document.querySelector(chords).click();
@@ -59,13 +63,13 @@ for (const width of [1440, 780]) test(`track context menu at ${width}px`, { skip
  ensure(!restoreButton(),'generated track has no inspector restore action');
  await openMenu(chords);
  ensure(!menuButton('Restore generated'),'generated track has no restore action');
- await editVelocity('Local Apply');
+ await editVelocity('✔Section');
  const localNotes=JSON.stringify(await wait(sectionPhrase,'local phrase saved'));
  ensure(!globalEditIndicator(),'local-only edit has no global indicator');
  ensure(!restoreButton(),'local-only edit has no inspector restore action');
  await openMenu(chords);
  ensure(!menuButton('Restore generated'),'local-only edit has no restore action');
- await editVelocity('Apply');
+ await editVelocity('✔Global');
  await wait(()=>chordTrack()?.phraseEdits?.length,'global phrase edit saved');
  await wait(globalEditIndicator,'global edit indicator shown on the lock button');
  await openMenu(chords);

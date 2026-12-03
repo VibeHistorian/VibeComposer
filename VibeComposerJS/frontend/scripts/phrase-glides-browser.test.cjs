@@ -52,7 +52,7 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
         const open = async () => {
           (await wait(() => document.querySelector('.track-group.bass .track-select'))).click();
           (await wait(() => [...document.querySelectorAll('#part-inspector button')].find(button => button.textContent.trim().startsWith('Edit notes')))).click();
-          await wait(() => edit('Apply') && !edit('Export Phrase').disabled);
+          await wait(() => edit('✔Global') && !edit('Export Phrase').disabled);
         };
         const ink = () => lane().getContext('2d').getImageData(0, 0, lane().width, lane().height).data
           .filter((value, index) => index % 4 === 3 && value > 20).length;
@@ -157,20 +157,20 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
     const { x0, x1, y0, y1, initialInk } = geometry;
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (x0 + x1) / 2, y: (y0 + y1) / 2, buttons: 1 });
-    assert.equal(await evaluate(`return edit('Apply').disabled;`), true, 'preview changes no draft history until release');
+    assert.equal(await evaluate(`return edit('✔Global').disabled;`), true, 'preview changes no draft history until release');
     await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 });
     assert.ok(await evaluate(`
-      await wait(() => !edit('Apply').disabled && !tool('Clear lane').disabled);
+      await wait(() => !edit('✔Global').disabled && !tool('Clear lane').disabled);
       return ink();
     `) > initialInk + 30);
     assert.equal(await evaluate(`return channel('B1').classList.contains('has-pitch-glide');`), false, 'drafts leave the committed indicator unchanged');
     const screenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/phrase-glides.png'), Buffer.from(screenshot.data, 'base64'));
     assert.equal(await evaluate(`
-      edit('Undo phrase').click();
-      await wait(() => edit('Apply').disabled && tool('Clear lane').disabled);
-      edit('Redo phrase').click();
-      await wait(() => !edit('Apply').disabled);
+      edit('Undo').click();
+      await wait(() => edit('✔Global').disabled && tool('Clear lane').disabled);
+      edit('Redo').click();
+      await wait(() => !edit('✔Global').disabled);
       await choose('volume');
       await wait(() => tool('Fade in') && tool('Clear lane').disabled);
       tool('Fade in').click();
@@ -188,7 +188,7 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
       }
       hoverAt(.875);
       await wait(() => document.querySelector('.glide-cursor')?.textContent.includes('VERSE1 · bar 3 60%'));
-      edit('Local Apply').click();
+      edit('✔Section').click();
       const section = await wait(() => project()?.arrangement.find(section => section.trackGlides?.['track-bass-1']
         ?.some(edit => edit.lane === 'pitch')));
       const glides = section.trackGlides['track-bass-1'];
@@ -204,7 +204,7 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
       await open();
       await choose('volume');
       await wait(() => !tool('Clear lane').disabled);
-      const clean = edit('Apply').disabled;
+      const clean = edit('✔Global').disabled;
       edit('Cancel').click();
       return clean;
     `), true, 'local save kept both controllers and cancel discarded the cleared lane');

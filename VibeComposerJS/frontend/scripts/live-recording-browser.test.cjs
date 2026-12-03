@@ -55,7 +55,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   check(oldPort.onmidimessage===null && typeof port.onmidimessage==='function','handler moves to replacement input');
   press('keyup','KeyQ','q');
   await wait(()=>!document.querySelector('.pitch-key.sounding'),'all idle keys released');
-  check(button('Apply').disabled,'idle audition does not change the phrase');
+  check(button('✔Global').disabled,'idle audition does not change the phrase');
   port.onmidimessage({data:[0x90,108,100]});
   await wait(()=>document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="108"]'),'idle MIDI expands pitch view');
   await wait(()=>document.querySelector('.keyboard-label.column-two'),'dense labels use two columns');
@@ -65,7 +65,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   }
   port.onmidimessage({data:[0x80,108,0]});
   await wait(()=>!document.querySelector('.pitch-key.sounding'),'outlier release');
-  check(button('Apply').disabled,'zooming and auditioning leave the draft unchanged');
+  check(button('✔Global').disabled,'zooming and auditioning leave the draft unchanged');
   const discardLoop=await wait(()=>button('Discard on Loop'),'discard on loop');check(discardLoop.getAttribute('aria-pressed')==='true','discard on loop defaults on');
   discardLoop.click();await wait(()=>discardLoop.getAttribute('aria-pressed')==='false','keep loop passes');
   discardLoop.click();await wait(()=>discardLoop.getAttribute('aria-pressed')==='true','discard loop passes');
@@ -109,11 +109,11 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   const selectedBatch=()=>[...document.querySelectorAll('.inspector-copy')].some(p=>p.textContent.trim()==='4 notes selected');
   button('Stop recording').click();press('keyup','Digit2','2');
   await wait(selectedBatch,'stop selects the whole batch including the held note');
-  button('Undo phrase').click();
-  await wait(()=>button('Apply').disabled && !document.querySelector('#note-pitch'),'undo removes the batch in one step');
-  button('Redo phrase').click();
+  button('Undo').click();
+  await wait(()=>button('✔Global').disabled && !document.querySelector('#note-pitch'),'undo removes the batch in one step');
+  button('Redo').click();
   await wait(selectedBatch,'redo restores the whole batch selection');
-  button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'),'applied');
+  button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'),'applied');
   await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==before,'saved');
   const track=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.find(t=>t.role==='bass');
   const notes=track.phraseEdits.flatMap(edit=>edit.notes);
@@ -148,13 +148,13 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   await wait(()=>document.querySelector('#phrase-grid'),'armed phrase');
   await changeControl(document.querySelector('[aria-label="Recording mode"]'),'armed');
   button('Arm recording').focus();press('keydown','Backquote',String.fromCharCode(96));press('keyup','Backquote',String.fromCharCode(96));
-  await wait(()=>button('Waiting for note'),'armed waiting');check(button('Apply').disabled,'arming leaves draft unchanged');
+  await wait(()=>button('Waiting for note'),'armed waiting');check(button('✔Global').disabled,'arming leaves draft unchanged');
   press('keydown','KeyQ','q');await pause(180);press('keyup','KeyQ','q');
-  await wait(()=>!button('Apply').disabled,'triggering note recorded');
+  await wait(()=>!button('✔Global').disabled,'triggering note recorded');
   press('keydown','Backquote',String.fromCharCode(96));press('keyup','Backquote',String.fromCharCode(96));
   await wait(()=>button('Arm recording'),'shortcut stops');
   press('keydown','Backquote','~',true);press('keyup','Backquote','~',true);
-  await wait(()=>button('Apply').disabled,'shortcut cancels last batch');
+  await wait(()=>button('✔Global').disabled,'shortcut cancels last batch');
   button('Cancel').click();await wait(()=>!document.querySelector('#phrase-grid'),'armed editor closed');
   document.querySelector('.track-group.drums .track-select').click();
   (await wait(()=>document.querySelector('vc-part-settings-editor[data-control-role="drums"] button[aria-label="Edit rhythm pattern"]'),'pattern launcher')).click();
@@ -213,7 +213,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   port.onmidimessage({data:[0x99,37,117]});await pause(100);port.onmidimessage({data:[0x89,37,0]});
   await wait(()=>document.querySelector('#note-velocity')?.value==='117','second drum records the MIDI input');
   check(document.querySelector('#note-pitch').value==='42','the track instrument pitch is recorded');
-  button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'),'drum phrase applied');
+  button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'),'drum phrase applied');
   await wait(()=>{
     const [first, second]=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.filter(track=>track.role==='drums');
     return first.phraseEdits?.some(edit=>edit.notes.some(note=>note.midi===42&&note.velocity===90))

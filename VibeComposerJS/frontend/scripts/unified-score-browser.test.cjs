@@ -266,7 +266,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const overviewViewport=await evaluate(`(()=>{const canvas=document.querySelector('vc-score-canvas canvas');const c=canvas.getBoundingClientRect();canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-346.57,ctrlKey:true,clientX:c.left,clientY:c.top+10,bubbles:true,cancelable:true}));const content=document.querySelector('vc-score-canvas .horizontal-scroll > div');return content.style.width;})()`);
   const point=await evaluate(`(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const canvas=document.querySelector('vc-score-canvas canvas');canvas.scrollIntoView({block:'center'});const c=canvas.getBoundingClientRect(),key=document.querySelector('.pitch-key:not(.drum-label)[data-midi="48"]').getBoundingClientRect();return {x:c.left+c.width/32,y:key.top+key.height/2};})()`);
   await command('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
-  const edit=await evaluate(`(async()=>{${waitCode}await wait(()=>document.querySelector('#note-velocity'));return {arrangement:!!document.querySelector('vc-arrangement-overview canvas'),settings:!!document.querySelector('.part-settings-panel'),local:[...document.querySelectorAll('.score-display-header button')].some(b=>b.textContent==='Local Apply'),noStepGrid:!document.querySelector('.drum-grid')};})()`);for(const v of Object.values(edit))assert.equal(v,true);
+  const edit=await evaluate(`(async()=>{${waitCode}await wait(()=>document.querySelector('#note-velocity'));return {arrangement:!!document.querySelector('vc-arrangement-overview canvas'),settings:!!document.querySelector('.part-settings-panel'),local:[...document.querySelectorAll('.score-display-header button')].some(b=>b.textContent==='✔Section'),noStepGrid:!document.querySelector('.drum-grid')};})()`);for(const v of Object.values(edit))assert.equal(v,true);
   await capture('unified-score-edit');
   assert.equal(await evaluate(`(() => {
     const canvas = document.querySelector('vc-score-canvas canvas').getBoundingClientRect();
@@ -294,7 +294,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     canvas.dispatchEvent(new MouseEvent('click',point));
     await wait(()=>Number(position.getAttribute('aria-valuenow'))!==before);
     return !!document.querySelector('#note-velocity')
-      && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Apply').disabled
+      && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global').disabled
       && sessionStorage.getItem('vibecomposer.project.v12')===saved;
   })()`),true,'Plain left click on empty phrase grid seeks the global transport without changing the draft or selection');
   assert.equal(await evaluate(`(async()=>{${waitCode}
@@ -315,7 +315,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const canvas=document.querySelector('vc-score-canvas canvas'),bounds=canvas.getBoundingClientRect();
     const row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="60"]').getBoundingClientRect();
     const starts=[];
-    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Apply');
+    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
     const point={bubbles:true,cancelable:true,button:0,pointerId:1,clientX:bounds.left+bounds.width*.637,clientY:row.top+row.height/2};
     for(const modifiers of [{ctrlKey:true},{shiftKey:true}]){
       canvas.dispatchEvent(new PointerEvent('pointermove',{...point,...modifiers}));
@@ -352,8 +352,8 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const shortcuts = await evaluate(`(async()=>{${waitCode}
     if (document.querySelector('#phrase-grid').getAttribute("value") !== '0.25') throw Error('Initial grid does not match snapping');
     const key=(key,extra={})=>document.querySelector('vc-score-canvas canvas').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
-    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Apply');
-    if (!apply().disabled || apply().classList.contains('active')) throw Error('Unchanged Apply must be disabled');
+    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
+    if (!apply().disabled || apply().classList.contains('active')) throw Error('✔Global must be disabled when the draft is unchanged');
     const snap=document.querySelector('vc-select[aria-label="Harmony snapping"]');
     const recordingMode=document.querySelector('vc-select[aria-label="Recording mode"]');
     for (const [select, button] of [[snap, apply()], [recordingMode, recordingMode.closest('.recording-controls').querySelector('button')]]) {
@@ -399,7 +399,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const change = changeControl;
     const transpose=document.querySelector('[aria-label="Transpose in semitones"]');
     const pitch=()=>document.querySelector('#note-pitch');
-    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Apply');
+    const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
     const key=key=>document.querySelector('vc-score-canvas canvas').dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true}));
     await change(transpose,'7');await wait(()=>pitch().value==='55');
     if(!apply().disabled || !document.querySelector('.pitch-key:not(.drum-label)[data-midi="55"].in-scale')) throw Error('Transpose must update the roll and scale without dirtying the draft');
@@ -430,7 +430,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await changeControl(transpose, '7');
     await wait(()=>document.querySelector('#note-pitch').value==='55');
     const input=document.querySelector('#note-velocity');await changeControl(input, '115');
-    [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Local Apply').click();
+    [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Section').click();
     await changeControl(transpose, '0');
     const p=await wait(()=>{const p=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));return p.arrangement[0].trackPhrases&&p.transposeSemitones===0?p:null;});
     return {global:p.tracks.find(t=>t.role==='bass').editedPhrase[0].velocity,local:p.arrangement[0].trackPhrases['track-bass-1'][0].velocity,pitch:p.arrangement[0].trackPhrases['track-bass-1'][0].midi};
@@ -462,7 +462,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await changeControl(transpose, '7');
     await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).transposeSemitones===7);
     const unchanged=document.querySelector('#note-pitch').value===pitch
-      && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Apply').disabled;
+      && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global').disabled;
     await changeControl(transpose, '0');
     await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).transposeSemitones===0);
     return unchanged;
@@ -781,7 +781,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   await dragPlayhead(10.20, 36, 10.25);
   await dragPlayhead(10.20, 'drum', 10.125); // The other drum row can latch to MIDI 36.
   assert.equal(await evaluate(`[...document.querySelectorAll('.score-display-header button')]
-    .find(button => button.textContent === 'Apply').disabled`), true, 'dragging the playhead leaves the phrase draft clean');
+    .find(button => button.textContent === '✔Global').disabled`), true, 'dragging the playhead leaves the phrase draft clean');
 
   const timingControls = await evaluate(`(async () => { ${waitCode}
     const knob = label => document.querySelector('input[aria-label="' + label + '"]');
@@ -811,7 +811,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     applyQuantize.click();
     await wait(() => Number(start()?.value) === 1.75);
     const undo = [...document.querySelectorAll('.score-display-header button')]
-      .find(button => button.textContent.trim() === 'Undo phrase');
+      .find(button => button.textContent.trim() === 'Undo');
     for (const beat of [1.8125, 1.75, 1.5]) {
       undo.click();
       await wait(() => Number(start()?.value) === beat);
@@ -860,7 +860,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   assert.ok(Math.abs(scaled.length - 0.5 * (13.5 - 8.125) / 13.5) < 1e-10);
   await evaluate(`(async () => { ${waitCode}
     document.querySelector('vc-score-canvas canvas').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
-    await wait(() => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === 'Apply').disabled);
+    await wait(() => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === '✔Global').disabled);
   })()`);
 
   const velocityPoint = await evaluate(`(async () => { ${waitCode}
@@ -879,7 +879,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...velocityTarget, button: 'left', modifiers: 8, clickCount: 1 });
   const scaledVelocities = await evaluate(`(async () => { ${waitCode}
     const canvas = document.querySelector('vc-score-canvas canvas');
-    const apply = () => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === 'Apply');
+    const apply = () => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === '✔Global');
     const shortcut = key => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
     await wait(() => Number(document.querySelector('#note-velocity')?.value) === 110);
     shortcut('z');
@@ -933,7 +933,7 @@ test('the piano roll fits a saved note beyond the shortened section margin and b
           return { x: section.left + section.width * beat / 6, y: pitch.top + pitch.height / 2 };
         };
         const apply = () => [...document.querySelectorAll('.score-display-header button')]
-          .find(button => button.textContent.trim() === 'Local Apply');
+          .find(button => button.textContent.trim() === '✔Section');
         ${expression}
       })()`, awaitPromise: true, returnByValue: true });
       assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));

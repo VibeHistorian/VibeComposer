@@ -79,6 +79,9 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     await change(knob(),'5');await wait(()=>document.querySelector('#note-pitch').value==='66');
     const savedBeforeExport=sessionStorage.getItem('vibecomposer.project.v12');
     const exportButton=button('Export Phrase');
+    const toolbar=document.querySelector('.score-display-header');
+    const laneSelect=document.querySelector('#phrase-lane');
+    const rowCenter=element=>{const rect=element.getBoundingClientRect();return rect.top+rect.height/2;};
     const originalClick=HTMLAnchorElement.prototype.click;
     let download;
     HTMLAnchorElement.prototype.click=function(){download={name:this.download,blob:fetch(this.href).then(r=>r.arrayBuffer())};};
@@ -87,21 +90,24 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
       name:download.name,bytes:[...new Uint8Array(await download.blob)],
       unchanged:savedBeforeExport===sessionStorage.getItem('vibecomposer.project.v12'),
       stillEditing:!!document.querySelector('#phrase-grid'),draggable:exportButton.draggable,
-      firstAction:document.querySelector('.score-display-header').firstElementChild===exportButton,
+      laneFirst:toolbar.firstElementChild===laneSelect && laneSelect.nextElementSibling===exportButton,
+      exportBeforeTranspose:exportButton.nextElementSibling===knob().closest('vc-compact-knob'),
+      singleRow:!document.querySelector('.score-lane-controls')
+        && [...toolbar.children].every(control=>Math.abs(rowCenter(control)-rowCenter(exportButton))<1),
       hint:exportButton.getAttribute('aria-description')};
-    button('Undo phrase').click();await wait(()=>knob().value==='0'&&document.querySelector('#note-pitch').value==='61');
-    button('Redo phrase').click();await wait(()=>knob().value==='5'&&document.querySelector('#note-pitch').value==='66');
-    button('Undo phrase').click();await wait(()=>knob().value==='0');
-    {const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
+    button('Undo').click();await wait(()=>knob().value==='0'&&document.querySelector('#note-pitch').value==='61');
+    button('Redo').click();await wait(()=>knob().value==='5'&&document.querySelector('#note-pitch').value==='66');
+    button('Undo').click();await wait(()=>knob().value==='0');
+    {const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
     const notes=read().tracks.find(t=>t.role==='bass').phraseEdits.at(-1).notes;
     const compensation=notes.some(n=>n.midi===54&&n.startBeat===0);
     const preserved=notes.some(n=>n.id.endsWith('-old'));
     const preservedTail=notes.some(n=>n.startBeat===15&&n.durationBeats===3)&&notes.length===3;
     await open('bass');const reopenedZero=knob().value==='0';button('Cancel').click();await wait(()=>!document.querySelector('#phrase-grid'));
     const checkbox=await settings();checkbox.click();closeSettings();
-    await open('bass');await drop();{const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
+    await open('bass');await drop();{const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
     const replaced=read().tracks.find(t=>t.role==='bass').phraseEdits.at(-1).notes.length===2;
-    await open('drums');await drop();{const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
+    await open('drums');await drop();{const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
     const drumsUntransposed=read().tracks.find(t=>t.role==='drums').phraseEdits.at(-1).notes.some(n=>n.midi===61);
     const oldDrumsCleared=read().tracks.find(t=>t.id==='track-drums-extra').phraseEdits.at(-1).notes.length===0;
     return {defaultOff,initialZero,noAddNote,glow,noGlow,freePitch,compensation,preserved,preservedTail,reopenedZero,replaced,drumsUntransposed,oldDrumsCleared};
@@ -111,7 +117,9 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
   assert.equal(exported.unchanged,true,'export leaves project and unapplied draft open');
   assert.equal(exported.stillEditing,true);
   assert.equal(exported.draggable,false);
-  assert.equal(exported.firstAction,true);
+  assert.equal(exported.laneFirst,true);
+  assert.equal(exported.exportBeforeTranspose,true);
+  assert.equal(exported.singleRow,true);
   assert.equal(exported.hint,'Download the current phrase as a MIDI file, including unapplied edits.');
   assert.ok(exported.name.endsWith('_phrase.mid'));
   assert.ok(!/[<>:"/\\|?*]/.test(exported.name));
@@ -135,16 +143,16 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const select=dialog.querySelector('#midi-import-scale');const choice=(await selectOptions(select))[1];await change(select,choice.value);
     apply.click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
     await wait(()=>document.querySelector('.score-display-header button.active'));
-    button('Undo phrase').click();await wait(()=>!button('Redo phrase').disabled);
-    const singleUndo=button('Undo phrase').disabled;
-    button('Redo phrase').click();await wait(()=>!button('Undo phrase').disabled && !button('Apply').disabled);
-    {const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('Apply').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
+    button('Undo').click();await wait(()=>!button('Redo').disabled);
+    const singleUndo=button('Undo').disabled;
+    button('Redo').click();await wait(()=>!button('Undo').disabled && !button('✔Global').disabled);
+    {const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
     const notes=read().tracks.find(t=>t.role==='bass').phraseEdits.at(-1).notes;
     const scaled=notes.length===3&&Math.abs(Math.max(...notes.map(n=>n.startBeat+n.durationBeats))-12)<1e-8;
     const translated=notes.every(n=>[0,2,4,5,7,9,11].includes(n.midi%12));
     await open('bass');startDrop();await wait(()=>document.querySelector('vc-midi-import-dialog button[type="submit"]'));
     document.querySelector('[aria-label="Cancel MIDI import"]').click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
-    const cancelClean=button('Undo phrase').disabled;
+    const cancelClean=button('Undo').disabled;
     button('Cancel').click();await wait(()=>!document.querySelector('#phrase-grid'));
     await open('bass');const snap=document.querySelector('vc-select[aria-label="Harmony snapping"]');await change(snap,'off');
     await wait(()=>snap.getAttribute('value')==='off');
@@ -196,7 +204,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const inputCopyIsNative = key(document.querySelector('#note-pitch'), 'c', { ctrlKey: true });
     key(document.body, 'c', { ctrlKey: true });
     await wait(() => !button('Paste notes').disabled);
-    const copyLeavesUndoEmpty = button('Undo phrase').disabled;
+    const copyLeavesUndoEmpty = button('Undo').disabled;
     button('Remove selected notes').click();
     await wait(() => !field('pitch'));
     seekForward(2);
@@ -207,8 +215,8 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     seekForward(2);
     button('Paste notes').click();
     await wait(() => selected(2) && field('start') === '5');
-    button('Undo phrase').click(); await wait(() => selected(2) && field('start') === '3');
-    button('Redo phrase').click(); await wait(() => selected(2) && field('start') === '5');
+    button('Undo').click(); await wait(() => selected(2) && field('start') === '3');
+    button('Redo').click(); await wait(() => selected(2) && field('start') === '5');
     const originalClick = HTMLAnchorElement.prototype.click;
     let exportBytes;
     HTMLAnchorElement.prototype.click = function() { exportBytes = fetch(this.href).then(r => r.arrayBuffer()); };
@@ -227,7 +235,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
       && (await selectOptions(dialog.querySelector('#midi-import-scale')))[1].textContent.trim().startsWith('C Major → D Natural minor');
     dialog.querySelector('[aria-label="Cancel paste"]').click();
     await wait(() => !pasteDialog());
-    const cancelLeavesUndoEmpty = button('Undo phrase').disabled;
+    const cancelLeavesUndoEmpty = button('Undo').disabled;
     button('Paste notes').click();
     (await wait(pasteDialog)).querySelector('button[type="submit"]').click();
     await wait(() => selected(2) && field('start') === '3');

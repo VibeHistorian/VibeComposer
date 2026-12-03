@@ -53,7 +53,7 @@ test('production score edits pickups and late notes with 00/END space and retain
       const before={start:Number(start.value),minimum:Number(start.min),maximum:Number(start.max)};
       await changeControl(start,'7');
       await changeControl(document.querySelector('#note-length'),'2');
-      (await wait(()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='Local Apply'&&!b.disabled))).click();
+      (await wait(()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Section'&&!b.disabled))).click();
       await wait(()=>!document.querySelector('#note-start'));
       await wait(()=>read().arrangement[0].trackPhrases?.[read().tracks.find(t=>t.role==='bass').id]?.find(n=>n.id==='late')?.startBeat===6);
       const p=read(),id=p.tracks.find(t=>t.role==='bass').id;

@@ -373,12 +373,9 @@
               </div>
           </div>
         </div>
-        @if (editing()) {
-        @if (editor(); as edit) {
-          <div class="score-lane-controls" role="group" aria-label="Phrase lanes">
-            <vc-select id="phrase-lane" aria-label="Phrase lane" [options]="edit.laneOptions"
-              [value]="edit.lane()" (valueChange)="edit.setLane($event)" />
-            @if (edit.glideLane(); as lane) {
+        @if (editing() && editor(); as edit) {
+          @if (edit.glideLane(); as lane) {
+            <div class="score-lane-controls" role="group" aria-label="Glide actions">
               <button type="button" class="vc-button" [disabled]="!edit.canDrawGlides()" (click)="edit.addGlideRamp(true)"
                 vcTooltip="Add a rising glide across selected notes or the phrase">{{ lane === 'pitch' ? 'Bend up' : 'Fade in' }}</button>
               <button type="button" class="vc-button" [disabled]="!edit.canDrawGlides()" (click)="edit.addGlideRamp(false)"
@@ -391,26 +388,27 @@
                   <span class="glide-legend-ghost">Other phrases</span><span class="glide-legend-output">Channel output</span>
                 </span>
               }
-            }
-          </div>
-        }
-        <footer class="score-display-header" aria-label="Score edit actions">
-            <button type="button" class="export-phrase vc-button" [disabled]="!editor()?.draftReady()"
+            </div>
+          }
+          <footer class="score-display-header" aria-label="Score edit actions">
+            <vc-select id="phrase-lane" aria-label="Phrase lane" [options]="edit.laneOptions"
+              [value]="edit.lane()" (valueChange)="edit.setLane($event)" />
+            <button type="button" class="vc-button" [disabled]="!edit.draftReady()"
               vcTooltip="Download the current phrase as a MIDI file, including unapplied edits."
-              (click)="editor()?.exportPhrase()">Export Phrase</button>
+              (click)="edit.exportPhrase()">Export Phrase</button>
             <vc-compact-knob label="Transpose phrase" description="Transpose the whole phrase freely in semitones" unit=" st"
               [mini]="true" [hoverLabelOnly]="true" [minimum]="-36" [maximum]="36" [defaultValue]="0"
-              [value]="editor()?.freeTranspose() ?? 0" (valueCommit)="editor()?.transposePhrase($event)" />
-            <button class="vc-button" type="button" vcTooltip="Undo. Shortcuts: Settings > Shortcuts." [disabled]="!editor()?.canUndo()" (click)="editor()?.undo()">Undo phrase</button>
-            <button class="vc-button" type="button" vcTooltip="Redo. Shortcuts: Settings > Shortcuts." [disabled]="!editor()?.canRedo()" (click)="editor()?.redo()">Redo phrase</button>
-            <button class="vc-button" type="button" (click)="editor()?.cancelChanges()">Cancel</button>
-            @if (editor(); as edit) {
-              <vc-select aria-label="Harmony snapping" [disabled]="selectedPart() === 'drums'" [options]="edit.harmonySnappingOptions"
-                [value]="edit.harmonySnapping()" selectDefault="global" (valueChange)="edit.setHarmonySnapping($event)" />
-            }
-            <button class="vc-button" type="button" (click)="editor()?.applyLocalChanges()" [disabled]="!editSectionId() || !editor()?.hasChanges()">Local Apply</button>
-            <button class="vc-button" type="button" [class.active]="editor()?.hasChanges()" [disabled]="!editor()?.hasChanges()" (click)="editor()?.applyChanges()">Apply</button>
-        </footer>
+              [value]="edit.freeTranspose()" (valueCommit)="edit.transposePhrase($event)" />
+            <button class="vc-button" type="button" vcTooltip="Undo phrase edit. Shortcuts: Settings > Shortcuts." [disabled]="!edit.canUndo()" (click)="edit.undo()">Undo</button>
+            <button class="vc-button phrase-redo" type="button" vcTooltip="Redo phrase edit. Shortcuts: Settings > Shortcuts." [disabled]="!edit.canRedo()" (click)="edit.redo()">Redo</button>
+            <button class="vc-button" type="button" (click)="edit.cancelChanges()">Cancel</button>
+            <vc-select aria-label="Harmony snapping" [disabled]="selectedPart() === 'drums'" [options]="edit.harmonySnappingOptions"
+              [value]="edit.harmonySnapping()" selectDefault="global" (valueChange)="edit.setHarmonySnapping($event)" />
+            <button class="vc-button" type="button" vcTooltip="Save this phrase to the current section"
+              (click)="edit.applyLocalChanges()" [disabled]="!editSectionId() || !edit.hasChanges()">✔Section</button>
+            <button class="vc-button" type="button" vcTooltip="Save this phrase to the track across sections"
+              [class.active]="edit.hasChanges()" [disabled]="!edit.hasChanges()" (click)="edit.applyChanges()">✔Global</button>
+          </footer>
         }
       </section>
   </main>
