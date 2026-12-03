@@ -1,29 +1,33 @@
 <ng-template #inspector>
-  @if (applyError(); as error) { <p class="inspector-copy" role="alert">{{ error }}</p> }
+  <div class="inspector-heading">
+    <h2 id="inspector-title"><span class="edit-mark" aria-hidden="true">{{ isEdited() ? '✎' : '♪' }}</span>{{ selectedPart() | titlecase }} notes</h2>
+    <p class="eyebrow">{{ isEdited() ? 'CUSTOM PHRASE' : 'SEEDED PHRASE' }}</p>
+  </div>
+
+  @if (applyError(); as error) { <p class="inspector-copy inspector-notice" role="alert">{{ error }}</p> }
   @if (phraseMidiWarning(); as warning) {
-    <p class="inspector-copy" role="status">{{ warning.text }}</p>
-    @if (warning.retry) {
-      <button type="button" class="vc-button" (click)="exportPhrase('spare-channels')">Export Phrase with Spare Channels</button>
-    }
-  }
-      <div class="inspector-heading">
-        <h2 id="inspector-title"><span class="edit-mark" aria-hidden="true">{{ isEdited() ? '✎' : '♪' }}</span>{{ selectedPart() | titlecase }} notes</h2>
-        <p class="eyebrow">{{ isEdited() ? 'CUSTOM PHRASE' : 'SEEDED PHRASE' }}</p>
-      </div>
-
-      @if (isEdited()) {
-        <div class="restore-panel">
-          <p>{{ generationAvailable() ? 'This part includes your saved note edits.' : 'This track uses your saved melody notes.' }}</p>
-          @if (generationAvailable()) { <button type="button" class="vc-button" (click)="restoreGenerated()">Restore generated phrase</button> }
-        </div>
-      } @else {
-        <div class="source-panel"><span class="status-dot"></span> {{ generationAvailable() ? 'Following current seed and generation settings' : 'Add melody notes here. Automatic generation is not available yet.' }}</div>
+    <div class="inspector-notice">
+      <p class="inspector-copy" role="status">{{ warning.text }}</p>
+      @if (warning.retry) {
+        <button type="button" class="vc-button" (click)="exportPhrase('spare-channels')">Export Phrase with Spare Channels</button>
       }
+    </div>
+  }
 
-  <div class="phrase-tools">
+  <fieldset>
+    <legend>Phrase source</legend>
+    @if (isEdited()) {
+      <p class="inspector-copy">{{ generationAvailable() ? 'This part includes your saved note edits.' : 'This track uses your saved melody notes.' }}</p>
+      @if (generationAvailable()) { <button type="button" class="vc-button" (click)="restoreGenerated()">Restore generated phrase</button> }
+    } @else {
+      <p class="inspector-copy">{{ generationAvailable() ? 'Following current seed and generation settings' : 'Add melody notes here. Automatic generation is not available yet.' }}</p>
+    }
+  </fieldset>
+
+  <fieldset class="phrase-timing">
+    <legend>Timing</legend>
     <label class="field-label" for="phrase-grid">Time grid (beats)</label>
     <vc-select [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
-    <hr class="phrase-divider" />
     <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
     <vc-select [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
     <div class="phrase-timing-controls">
@@ -40,13 +44,18 @@
         <button type="button" class="vc-button" aria-label="Apply quantize" [disabled]="!canApplyTiming()" (click)="applyTiming('quantize')">Apply</button>
       </div>
     </div>
-    <hr class="phrase-divider" />
+  </fieldset>
+
+  <fieldset>
+    <legend>Recording</legend>
     <vc-live-recording [notes]="true" [measureBeats]="recordingMeasureBeats()" [startBeat]="phrasePlayheadBeat()" (began)="beginRecording()" (cancelled)="cancelRecording()" [drumTracks]="drumInputTracks()" [preferActionShortcut]="preferActionShortcut" [backingContext]="recordingBackingContext()" [keyboardScale]="keyboardScale()" [keyboardTonic]="keyboardTonic()" [beats]="phraseBeats()" (span)="recordSpan($event)" (cursor)="recordCursor($event)" (noteInput)="previewInput($event)" (heldNotes)="updateHeldNotes($event)" (ended)="finishRecording()" />
     @if (drumInputTracks(); as tracks) {
       <p class="inspector-copy">Play drum tracks in order with 1–0 (top row or numpad), Q–P, A–L, Z–M, or MIDI notes starting at 36.@if (tracks.length > 36) { Hold Shift for tracks 37 and up. }</p>
     }
-  </div>
-  <div class="phrase-selection">
+  </fieldset>
+
+  <fieldset class="phrase-selection">
+    <legend>Note actions</legend>
     <div class="phrase-actions">
       <button type="button" class="vc-button" vcTooltip="Shortcuts: Settings > Shortcuts" (click)="selectAll()">Select all</button>
       <button type="button" class="vc-button" vcTooltip="Shortcuts: Settings > Shortcuts" (click)="copyNotes()" [disabled]="!selectedNoteIds().length">Copy notes</button>
@@ -61,5 +70,5 @@
     @if (selectedNoteIds().length) {
       <p class="inspector-copy selected-note-count">{{ selectedNoteIds().length }} {{ selectedNoteIds().length === 1 ? 'note' : 'notes' }} selected</p>
     }
-  </div>
+  </fieldset>
 </ng-template>

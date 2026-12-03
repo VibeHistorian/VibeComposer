@@ -1,4 +1,7 @@
 /* Recording controls */
-.recording-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 6px; color: var(--text-secondary); }
+.recording-controls, .recording-primary-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.recording-controls { margin-block: 6px; color: var(--text-secondary); }
+.recording-primary:not(.recording-primary-row) { display: contents; }
+.recording-primary-row { flex-basis: 100%; }
 button, vc-select { padding: 6px 9px; font: 11px var(--font-ui); }
 button { --button-active-shadow: none; --button-border: 1px solid var(--border-default); }

@@ -270,22 +270,26 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const edit = await evaluate(`(async()=>{${waitCode}
     await wait(()=>selectedNoteCount()===1);
     const inspector = document.querySelector('#part-inspector');
-    const count = inspector.querySelector('.selected-note-count');
-    const selection = inspector.querySelector('.phrase-selection');
-    const tools = inspector.querySelector('.phrase-tools');
-    const divider = inspector.querySelector('.phrase-timing-controls + hr + vc-live-recording');
+    const groups = [...inspector.querySelectorAll(':scope > fieldset')];
+    const [source, timing, recording, selection] = groups;
+    const count = selection?.querySelector('.selected-note-count');
     return {
       arrangement: !!document.querySelector('vc-arrangement-overview canvas'),
       settings: !!document.querySelector('.part-settings-panel'),
       local: [...document.querySelectorAll('.score-display-header button')].some(button=>button.textContent==='✔Section'),
       noStepGrid: !document.querySelector('.drum-grid'),
-      selectionSummary: count.textContent.trim()==='1 note selected' && count===selection.lastElementChild
-        && selection===inspector.lastElementChild && selection.firstElementChild.matches('.phrase-actions')
-        && getComputedStyle(selection).borderTopWidth==='1px',
-      timeGridFirst: tools.firstElementChild.htmlFor==='phrase-grid' && !!tools.querySelector('#phrase-grid + hr + label[for="phrase-timing-grid"]')
-        && getComputedStyle(tools).borderTopWidth==='1px',
-      recordingDivider: !!divider && getComputedStyle(divider.previousElementSibling).borderTopWidth==='1px',
-      noTopDivider: getComputedStyle(inspector.querySelector('.restore-panel')).borderTopWidth==='0px',
+      namedGroups: groups.map(group=>group.firstElementChild?.matches('legend') && group.firstElementChild.textContent.trim()).join('|')
+        ==='Phrase source|Timing|Recording|Note actions',
+      borderedGroups: groups.every(group=>{
+        const style = getComputedStyle(group);
+        return ['Top', 'Right', 'Bottom', 'Left'].every(side=>style['border'+side+'Width']==='1px');
+      }),
+      sourceAction: source?.querySelector('button')?.textContent.trim()==='Restore generated phrase',
+      timingControls: !!timing?.querySelector('#phrase-grid + label[for="phrase-timing-grid"] + #phrase-timing-grid')
+        && !!timing.querySelector('.phrase-timing-controls'),
+      recordingControls: !!recording?.querySelector('vc-live-recording'),
+      selectionSummary: count?.textContent.trim()==='1 note selected' && count===selection.lastElementChild
+        && selection===inspector.lastElementChild && !!selection.querySelector('.phrase-actions'),
       noHelpOrNoteFields: !inspector.querySelector('.phrase-help, #note-pitch, #note-start, #note-length, #note-velocity, .remove-note'),
     };
   })()`);
@@ -380,12 +384,23 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     if (!apply().disabled || apply().classList.contains('active')) throw Error('✔Global must be disabled when the draft is unchanged');
     const snap=document.querySelector('vc-select[aria-label="Harmony snapping"]');
     const recordingMode=document.querySelector('vc-select[aria-label="Recording mode"]');
-    for (const [select, button] of [[snap, apply()], [recordingMode, recordingMode.closest('.recording-controls').querySelector('button')]]) {
+    const recordingControls=recordingMode.closest('.recording-controls');
+    const recordButton=recordingControls.querySelector('button');
+    for (const [select, button] of [[snap, apply()], [recordingMode, recordButton]]) {
       const triggerStyle=getComputedStyle(select), buttonStyle=getComputedStyle(button);
       if (triggerStyle.fontSize!==buttonStyle.fontSize || triggerStyle.padding!==buttonStyle.padding) {
         throw Error(select.getAttribute('aria-label')+' must use the adjacent button spacing and type size');
       }
     }
+    const originalMode=recordingMode.getAttribute('value');
+    for (const mode of ['count-in', 'armed']) {
+      await changeControl(recordingMode,mode);
+      await wait(()=>recordingMode.getAttribute('value')===mode);
+      const bottom=Math.max(recordButton.getBoundingClientRect().bottom, recordingMode.getBoundingClientRect().bottom);
+      const tick=recordingControls.querySelector('button[aria-label="Recording tick"]');
+      if (tick.getBoundingClientRect().top<=bottom) throw Error('Recording tick must start below the record button and mode in '+mode);
+    }
+    await changeControl(recordingMode,originalMode);
     if (snap.getAttribute('value') !== 'global' || !document.querySelector('.pitch-key.in-scale')) throw Error('Global snapping must start enabled and highlight rows');
     await changeControl(snap,'section');
     await wait(()=>snap.getAttribute('value')==='section');

@@ -1,10 +1,12 @@
 <div class="recording-controls">
-  <button class="vc-button vc-toggle" type="button" [disabled]="disabled() && !running()" [attr.aria-pressed]="running()" (click)="toggle()">{{ waiting() ? 'Waiting for note' : running() ? 'Stop recording' : armed() ? 'Arm recording' : 'Record live' }}</button>
-  @if (notes()) {
-    <vc-select aria-label="Recording mode" [disabled]="running()" [options]="recordingModes" [value]="preferences.preferences().recordingMode" (valueChange)="preferences.setRecordingMode($event)" />
-  } @else {
-    <vc-compact-toggle label="Count-in" [disabled]="running()" [active]="preferences.preferences().recordingCountIn" (toggled)="preferences.setRecordingOption('recordingCountIn', !preferences.preferences().recordingCountIn)" />
-  }
+  <div class="recording-primary" [class.recording-primary-row]="notes()">
+    <button class="vc-button vc-toggle" type="button" [disabled]="disabled() && !running()" [attr.aria-pressed]="running()" (click)="toggle()">{{ waiting() ? 'Waiting for note' : running() ? 'Stop recording' : armed() ? 'Arm recording' : 'Record live' }}</button>
+    @if (notes()) {
+      <vc-select aria-label="Recording mode" [disabled]="running()" [options]="recordingModes" [value]="preferences.preferences().recordingMode" (valueChange)="preferences.setRecordingMode($event)" />
+    } @else {
+      <vc-compact-toggle label="Count-in" [disabled]="running()" [active]="preferences.preferences().recordingCountIn" (toggled)="preferences.setRecordingOption('recordingCountIn', !preferences.preferences().recordingCountIn)" />
+    }
+  </div>
   <vc-compact-toggle label="Recording tick" [active]="preferences.preferences().recordingTick" (toggled)="preferences.setRecordingOption('recordingTick', !preferences.preferences().recordingTick)" />
   @if (notes()) { <vc-compact-toggle label="Play other tracks" [disabled]="running()" [active]="preferences.preferences().recordingOtherTracks" (toggled)="preferences.setRecordingOption('recordingOtherTracks', !preferences.preferences().recordingOtherTracks)" /> }
   @if (notes() && !drumTracks()) { <vc-compact-toggle label="Match scale/key" description="Map keyboard letters to scale degrees. Shift adds one semitone; MIDI pitches stay unchanged." [active]="preferences.preferences().keyboardMatchScale" (toggled)="preferences.setRecordingOption('keyboardMatchScale', !preferences.preferences().keyboardMatchScale)" /> }
