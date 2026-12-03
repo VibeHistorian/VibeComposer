@@ -71,4 +71,8 @@
       <p class="inspector-copy selected-note-count">{{ selectedNoteIds().length }} {{ selectedNoteIds().length === 1 ? 'note' : 'notes' }} selected</p>
     }
   </fieldset>
+  @if (section(); as targetSection) {
+    <vc-phrase-harmony [section]="targetSection" [track]="selectedTrack()" [notes]="notes()"
+      [phraseStartBeat]="phraseStartBeat()" [recording]="recordingRunning()" (inferenceOpening)="stopLiveInput()" />
+  }
 </ng-template>

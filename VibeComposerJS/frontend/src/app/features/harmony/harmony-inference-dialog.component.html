@@ -1,0 +1,32 @@
+<section class="inference-dialog">
+  <header>
+    <h2 id="harmony-inference-title">Infer harmony</h2>
+    <button type="button" class="vc-button" aria-label="Close harmony suggestions" (click)="dialog.close()">×</button>
+  </header>
+  @if (data.suggestions.length) {
+    <p>Audition with {{ data.track.name }} at {{ data.tempoBpm }} BPM.</p>
+    <div class="suggestions" role="radiogroup" aria-label="Harmony suggestions">
+      @for (suggestion of data.suggestions; track $index; let index = $index) {
+        <div class="suggestion" [class.selected]="selected() === index">
+          <label>
+            <input type="radio" name="harmony-suggestion" [checked]="selected() === index" (change)="selected.set(index)">
+            <span class="progression">
+              @for (slot of suggestion; track $index) {
+                <span class="chord"><strong>{{ symbol(slot.chord) }}</strong><small>{{ slot.durationBeats | number:'1.0-6' }} beats</small></span>
+              }
+            </span>
+          </label>
+          <button type="button" class="vc-button" [attr.aria-label]="(playing() === index ? 'Stop' : 'Play') + ' suggestion ' + (index + 1)"
+            (click)="play(index)"><span aria-hidden="true">{{ playing() === index ? '■' : '▶' }}</span></button>
+        </div>
+      }
+    </div>
+  } @else {
+    <p>No alternative harmony suggestions for this section.</p>
+  }
+  @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
+  <footer>
+    <button type="button" class="vc-button" (click)="dialog.close()">Cancel</button>
+    <button type="button" class="vc-button apply-harmony" [disabled]="!data.suggestions.length" (click)="apply()">Apply</button>
+  </footer>
+</section>

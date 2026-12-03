@@ -2,6 +2,7 @@
 :host { display: block; min-width: 0; }
 .chordlet-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .chordlet-list { min-width: 0; display: flex; gap: 4px; overflow-x: auto; padding: 4px 1px 8px; scrollbar-width: thin; }
+.chordlet-slot { min-width: 0; flex: 0 0 auto; }
 .chordlet { position: relative; display: flex; flex: 0 0 auto; align-items: center; border: 1px solid transparent; border-radius: 5px; background: color-mix(in srgb, hsl(var(--chord-hue) var(--chordlet-background-tone)), var(--surface-base) var(--chordlet-background-mix)); font: 9px var(--font-mono); min-width: calc(var(--chord-function-width) + 8px); }
 /* Function marker interrupts the bottom edge without covering the tinted surface */
 .chordlet::before, .root-choice::before { content: ''; position: absolute; inset: -1px; border: 1px solid var(--chord-function-border, hsl(var(--chord-hue) var(--chordlet-border-tone))); border-radius: inherit; pointer-events: none; mask-image: linear-gradient(#000, #000), linear-gradient(to right, #000 calc(50% - var(--chord-function-width) / 2), transparent calc(50% - var(--chord-function-width) / 2), transparent calc(50% + var(--chord-function-width) / 2), #000 calc(50% + var(--chord-function-width) / 2)); mask-size: 100% calc(100% - 1px), 100% 1px; mask-position: top, bottom; mask-repeat: no-repeat; }
@@ -53,6 +54,16 @@ button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2
 
 /* Inferred harmony preview */
 .chordlet-row button:disabled { cursor: default; opacity: 0.55; }
+
+/* Section drafts pair each chordlet with its sounding duration. */
+.draft-row { align-items: flex-start; }
+.draft-row .chordlet-list { flex-wrap: wrap; gap: 10px 6px; max-height: 15rem; overflow: auto; }
+.draft-row .chordlet { justify-content: space-between; }
+.draft-row .chordlet-add { margin-top: 4px; }
+.draft-row .chordlet-add::after { display: none; }
+.chordlet-duration { display: block; box-sizing: border-box; width: 43px; margin-top: 8px; padding: 3px; border: 1px solid var(--border-default); border-radius: var(--radius-control); background: var(--surface-input); color: var(--text-primary); font: 11px var(--font-mono); }
+.chordlet-duration[aria-invalid="true"] { border-color: var(--color-danger); }
+.chordlet-duration:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 
 /* Keep the dock scrollbar below the chord faces without changing its row height */
 :host-context(vc-transport-dock) .chordlet-row { height: 38px; align-items: flex-start; }

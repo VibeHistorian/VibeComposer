@@ -10,6 +10,7 @@ import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, keyboardLabels, type RecordedSpan, type RecordingPitch } from '../../core/audio/live-recording';
 import { SelectComponent } from '../../shared/select.component';
 import { CompactKnobComponent } from '../../shared/compact-knob.component';
+import { PhraseHarmonyComponent } from '../harmony/phrase-harmony.component';
 import { afterNextRender, Injector, ChangeDetectionStrategy, Component, HostListener, input, output, computed, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { DOCUMENT, TitleCasePipe } from '@angular/common';
 import { Dialog } from '@angular/cdk/dialog';
@@ -44,7 +45,7 @@ export interface PhraseDraftNote extends PhraseNote { readonly trackId: string; 
 
 @Component({
   selector: 'vc-edit-workspace',
-  imports: [TooltipDirective, LiveRecordingComponent, SelectComponent, CompactKnobComponent, TitleCasePipe],
+  imports: [TooltipDirective, LiveRecordingComponent, SelectComponent, CompactKnobComponent, TitleCasePipe, PhraseHarmonyComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './edit-workspace.component.html',
   styleUrl: './edit-workspace.component.css',
@@ -176,6 +177,8 @@ export class EditWorkspaceComponent {
     && (['selectAllNotes', 'copyNotes', 'transposeNotes', 'deleteNotes', 'undo', 'redo', 'playback'] as const)
       .some(action => this.preferences.matchesShortcut(action, event));
   private readonly recorder = viewChild(LiveRecordingComponent);
+  readonly recordingRunning = computed(() => this.recorder()?.running() ?? false);
+  stopLiveInput(): void { this.recorder()?.stop(); }
   readonly recordingGrid = computed(() => this.preferences.preferences().recordingLockGrid ? this.snapBeats() : null);
   readonly recordingMeasureBeats = computed(() => {
     const section = this.project().arrangement.find(section => section.id === this.sectionId());
@@ -203,7 +206,7 @@ export class EditWorkspaceComponent {
   readonly project = this.projects.project;
   readonly inspectorTemplate = viewChild.required<TemplateRef<unknown>>('inspector');
   readonly sectionId = input<string | null>(null);
-  private readonly section = computed(() => this.project().arrangement.find(section => section.id === this.sectionId()));
+  readonly section = computed(() => this.project().arrangement.find(section => section.id === this.sectionId()));
   readonly phraseStartBeat = input<number>(0);
   readonly phraseLength = input<number | null>(null);
   readonly initialNoteId = input<string | null>(null);

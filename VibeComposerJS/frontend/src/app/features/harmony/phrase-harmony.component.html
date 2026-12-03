@@ -1,0 +1,19 @@
+<fieldset>
+  <legend>Harmony</legend>
+  <vc-chordlet-editor [section]="section()" [draft]="draft()" [draftLimit]="maxSlots()" (draftChange)="$event && setDraft($event)" />
+  <p class="beat-total" role="status" [class.invalid]="!validDurations() || !matchesLength()">
+    @if (!validDurations()) {
+      Enter a valid duration for every chord.
+    } @else {
+      {{ totalBeats() | number:'1.0-6' }} / {{ openingBeats | number:'1.0-6' }} beats
+      @if (!matchesLength()) { · Match the section length to apply. }
+    }
+  </p>
+  <div class="harmony-actions">
+    <button type="button" class="vc-button" aria-haspopup="dialog" [disabled]="!hasPitchedNotes() || recording()" (click)="infer()">Infer</button>
+    <button type="button" class="vc-button" [disabled]="!canReset()" (click)="reset()">Reset</button>
+    <button type="button" class="vc-button apply-harmony" [disabled]="!canApply()" (click)="apply()">Apply to Section</button>
+  </div>
+  @if (!hasPitchedNotes()) { <p>Infer needs pitched notes in the phrase.</p> }
+  @if (error(); as message) { <p class="invalid" role="alert">{{ message }}</p> }
+</fieldset>

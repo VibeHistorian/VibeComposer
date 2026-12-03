@@ -273,6 +273,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const groups = [...inspector.querySelectorAll(':scope > fieldset')];
     const [source, timing, recording, selection] = groups;
     const count = selection?.querySelector('.selected-note-count');
+    const harmony = inspector.lastElementChild;
     return {
       arrangement: !!document.querySelector('vc-arrangement-overview canvas'),
       settings: !!document.querySelector('.part-settings-panel'),
@@ -289,7 +290,8 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
         && !!timing.querySelector('.phrase-timing-controls'),
       recordingControls: !!recording?.querySelector('vc-live-recording'),
       selectionSummary: count?.textContent.trim()==='1 note selected' && count===selection.lastElementChild
-        && selection===inspector.lastElementChild && !!selection.querySelector('.phrase-actions'),
+        && !!selection.querySelector('.phrase-actions'),
+      harmonyLast: harmony?.matches('vc-phrase-harmony') && harmony.querySelector('legend')?.textContent.trim()==='Harmony',
       noHelpOrNoteFields: !inspector.querySelector('.phrase-help, #note-pitch, #note-start, #note-length, #note-velocity, .remove-note'),
     };
   })()`);

@@ -23,7 +23,7 @@ import { validTrackVoicing, type TrackVoicing } from '../music/track-voicing';
 import { decodeProject, isProject, validateMelodyGrids } from './project-codec';
 import { formatProjectJson } from './project-json';
 import { encodeProjectStorage } from './project-storage';
-import { MAX_LOCAL_PHRASE_END_BEAT, MAX_TRACK_NAME_LENGTH } from './project-limits';
+import { MAX_LOCAL_PHRASE_END_BEAT, MAX_SECTION_MEASURES, MAX_TRACK_NAME_LENGTH } from './project-limits';
 import { ProjectPersistence } from './project-persistence';
 import { WorkspaceStorage } from './workspace-storage';
 import { copyDefaultProject, DEFAULT_DRUM_SETTINGS, DEFAULT_PROJECT, DEFAULT_TRACKS } from './project-defaults';
@@ -59,7 +59,8 @@ import { contextualRange } from '../music/contextual-randomizer';
 import { DEFAULT_MELODY_GLOBAL } from '../music/melody-global-settings';
 import { DEFAULT_TRACK_POLICIES, chooseMelodyPattern, decodeTrackGenerationPolicy, rerollRoleSettings } from '../music/track-generation';
 import { DEFAULT_INSTRUMENT_POLICIES, decodeInstrumentPolicy, rerollInstruments } from '../music/instrument-generation';
-import { sectionDegrees, sectionProject, sectionValuesEqual, validSectionHarmony } from '../music/section-context';
+import { sameBeatDuration, sectionDegrees, sectionDurationBeats, sectionProject, sectionValuesEqual, validSectionHarmony } from '../music/section-context';
+import type { SectionHarmonyState } from '../music/section-harmony-slots';
 import { baseGenerationHarmony } from '../music/project-harmony';
 import { layOutTrackPhrase, phraseForTrack, resolvedTrackPhrase } from '../music/phrase';
 
@@ -410,6 +411,18 @@ export class ProjectService {
     const displayed = progressionChords(BASE_KEY, contextual.scale, harmony.degrees, harmony.customChords);
     const custom = Array.from({ length: count }, (_, i) => i === index ? chord : displayed[i]);
     this.setSectionMusicalState(sectionId, { chordDegrees: Array.from({ length: count }, (_, i) => degrees[i % degrees.length]), customChords: custom });
+  }
+
+  /** The phrase inspector can repartition chord slots within the existing beat span. */
+  applyPhraseSectionHarmony(sectionId: string, harmony: SectionHarmonyState): PartWorkflowResult {
+    const project = this.state(), section = project.arrangement.find(item => item.id === sectionId);
+    if (!section || !harmony || !Number.isInteger(harmony.measures)
+      || harmony.measures < 1 || harmony.measures > MAX_SECTION_MEASURES) return 'invalid';
+    const { measures, chordDegrees, customChords, customDurations, useMelodyHarmony } = structuredClone(harmony);
+    const next = { ...section, measures, chordDegrees, customChords, customDurations, useMelodyHarmony };
+    if (!validSectionHarmony(next)
+      || !sameBeatDuration(sectionDurationBeats(project, section), sectionDurationBeats(project, next))) return 'invalid';
+    return this.commit({ ...project, arrangement: project.arrangement.map(item => item === section ? next : item) });
   }
 
   editSectionChordList(sectionId: string, action: 'add' | 'remove' | 'move', from = 0, to = 0): void {

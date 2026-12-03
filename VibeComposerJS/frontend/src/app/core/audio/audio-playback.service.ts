@@ -97,6 +97,7 @@ export class AudioPlaybackService {
   private scheduledProject?: CompositionProject;
   private recordingBacking: { range: PlaybackRange; tempoBpm: number; excluded: ReadonlySet<string>; offset: number; previousRange: PlaybackRange | null; previousLoop: boolean; stop(): void } | null = null;
   private phrasePreview: PlaybackPhrasePreview | null = null;
+  private stopPassageAudition?: () => void;
   private previewDrumSlots?: { project: CompositionProject; preview: PlaybackPhrasePreview | null; slots: ReturnType<typeof resolvedDrumSlots> };
   private notes: ScheduledNote[] = [];
   private queuedNotes: ScheduledNote[] = [];
@@ -134,6 +135,7 @@ export class AudioPlaybackService {
       this.midi.selectedOutput();
       this.midi.drumMapping();
       untracked(() => {
+        this.stopPassageAudition?.();
         if (this.midi.selectedOutput()) this.disposeLiveVoicing();
         if (this.state() === 'playing' && !this.midi.selectedOutput() && !this.synth && this.mixProject) {
           const beat = this.currentSongBeat();
@@ -282,6 +284,82 @@ export class AudioPlaybackService {
     }
   }
 
+  /** Play a pitched draft and its accompaniment on the same instrument, off the song timeline. */
+  auditionPassage(track: CompositionTrack, notes: readonly PhraseNote[], tempoBpm: number,
+    project: CompositionProject, ended: (error?: string) => void): () => void {
+    this.stop();
+    const queue = [...notes].sort((a, b) => a.startBeat - b.startBeat);
+    const voices = new Set<InstrumentVoice>();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let destination: GainNode | undefined, pan: StereoPannerNode | undefined;
+    let usedMidi = false;
+    const finish = (error?: string) => {
+      if (this.stopPassageAudition !== finish) return;
+      this.stopPassageAudition = undefined;
+      clearInterval(timer);
+      if (usedMidi) this.midi.silence();
+      destination?.disconnect();
+      pan?.disconnect();
+      for (const voice of voices) {
+        try { voice.stop(); } catch { /* The voice has already ended. */ }
+      }
+      ended(error);
+    };
+    const failed = (error: unknown) => finish(error instanceof Error ? error.message : 'Harmony preview could not play.');
+    this.stopPassageAudition = finish;
+    void (async () => {
+      const context = this.getContext();
+      if (context.state !== 'running') await context.resume();
+      if (context.state !== 'running') throw new Error('Audio is interrupted. Try playing the suggestion again.');
+      const output = this.midi.selectedOutput();
+      if (!output) await this.prepareInstrument(context);
+      if (this.stopPassageAudition !== finish) return;
+      usedMidi = !!output;
+      // Always allow the simultaneous chord tones, including for a mono lead patch.
+      const previewTrack = withMasterVolume({ ...track, voiceMode: 'poly' }, project.masterVolumePercent);
+      const tone = instrumentToneForBank(track.instrumentTone, this.engineKind, project.soundbankName);
+      if (!output) {
+        destination = context.createGain();
+        pan = context.createStereoPanner();
+        destination.gain.value = 0.8 * previewTrack.mix.volumePercent / 100;
+        pan.pan.value = previewTrack.mix.panPercent / 100;
+        destination.connect(pan);
+        pan.connect(protectedAudioOutput(context));
+      }
+      const secondsPerBeat = 60 / tempoBpm;
+      const origin = context.currentTime + Math.max(0.015, output ? this.midi.resetDelaySeconds() : 0)
+        - Math.min(0, queue[0]?.startBeat ?? 0) * secondsPerBeat;
+      const end = queue.reduce((latest, note) => Math.max(latest, note.startBeat + note.durationBeats), 0);
+      let next = 0;
+      const tick = () => {
+        try {
+          if (context.state !== 'running') {
+            finish('Audio is interrupted. Try playing the suggestion again.');
+            return;
+          }
+          const now = context.currentTime;
+          const midiOffset = performance.now() - now * 1000;
+          while (next < queue.length && origin + queue[next].startBeat * secondsPerBeat <= now + SCHEDULE_AHEAD_SECONDS) {
+            const note = queue[next++];
+            const start = Math.max(now + 0.003, origin + note.startBeat * secondsPerBeat);
+            const duration = origin + (note.startBeat + note.durationBeats) * secondsPerBeat - start;
+            if (duration <= 0 || note.velocity <= 0) continue;
+            if (output) this.midi.schedule(previewTrack, note.midi, note.velocity, start * 1000 + midiOffset, duration);
+            else for (const voice of scheduleInstrumentNote(this.synth!, destination!, track.mix.program,
+              false, note.midi, note.velocity, start, duration, undefined, tone)) {
+              voices.add(voice);
+              voice.onEnded(() => { voices.delete(voice); voice.dispose(); });
+            }
+          }
+          if (now >= origin + end * secondsPerBeat && !voices.size) finish();
+        } catch (error) { failed(error); }
+      };
+      timer = setInterval(tick, SCHEDULER_INTERVAL_MS);
+      tick();
+    })().catch(failed);
+    return () => finish();
+  }
+
   /** Temporary transport loop excluding the edited tracks; never mutates the project. */
   beginRecordingBacking(context: RecordingBackingContext, beats: number): RecordingBackingSession {
     this.recordingBacking?.stop();
@@ -321,6 +399,7 @@ export class AudioPlaybackService {
   }
 
   private async startPlayback(project: CompositionProject, startBeat: number | (() => number) | undefined, resetVolumes: boolean): Promise<void> {
+    this.stopPassageAudition?.();
     const request = ++this.startRequest;
     // Keep the current mix active while preparing the new graph.
     this.pendingTrackVolumes = resetVolumes ? new Map() : undefined;
@@ -373,6 +452,7 @@ export class AudioPlaybackService {
   }
 
   stop(): void {
+    this.stopPassageAudition?.();
     this.startRequest++;
     this.pendingTrackVolumes = undefined;
     this.clearScheduler();

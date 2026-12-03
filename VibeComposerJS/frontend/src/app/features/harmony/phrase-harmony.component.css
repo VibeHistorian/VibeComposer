@@ -1,0 +1,11 @@
+:host { display: block; grid-column: 1 / -1; min-width: 0; align-self: start; }
+fieldset { min-width: 0; margin: 8px 0 0; padding: 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-small); }
+legend { color: var(--text-muted); font: 11px var(--font-mono); }
+p { margin: 6px 0 0; color: var(--text-muted); font: 11px/1.5 var(--font-ui); }
+.beat-total { margin: 4px 0 8px; font-family: var(--font-mono); }
+.invalid { color: var(--color-danger); }
+.harmony-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vc-button { padding: 6px 9px; font: 11px var(--font-ui); }
+.vc-button:disabled { opacity: .5; }
+.apply-harmony:not(:disabled) { --button-border: 1px solid var(--border-accent); --button-background: var(--surface-accent); }
+@media (max-width: 1050px) { fieldset { margin-top: 0; } }

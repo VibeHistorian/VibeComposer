@@ -1,5 +1,5 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, model, signal } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { ProjectService } from '../../core/project/project.service';
 import {
@@ -9,7 +9,8 @@ import {
 } from '../../core/music/harmony';
 import type { ArrangementSection } from '../../core/project/arrangement.model';
 import { baseGenerationHarmony, sectionGenerationHarmony, type ResolvedHarmony } from '../../core/music/project-harmony';
-import { sectionDegrees, sectionProject } from '../../core/music/section-context';
+import { MAX_SECTION_CHORD_BEATS, MIN_SECTION_CHORD_BEATS, sectionDegrees, sectionProject } from '../../core/music/section-context';
+import type { HarmonySlot } from '../../core/music/section-harmony-slots';
 import { SCALE_DEFINITIONS } from '../../core/music/scales';
 import { NumericSequenceDialogComponent, type NumericSequenceDialogData } from '../../shared/numeric-sequence-dialog.component';
 import { ContextMenuComponent, type ContextMenuItem } from '../../shared/context-menu.component';
@@ -34,7 +35,12 @@ export class ChordletEditorComponent {
   readonly project = this.projects.project;
   readonly section = input<ArrangementSection>();
   readonly allSections = input(false);
-  readonly disabled = computed(() => !!this.section()?.useMelodyHarmony);
+  readonly draft = model<readonly HarmonySlot[]>();
+  readonly draftLimit = input(MAX_PROGRESSION_CHORDS);
+  private readonly beatMultiplier = computed(() => this.section()?.context?.beatDurationMultiplier ?? 1);
+  readonly minDuration = computed(() => MIN_SECTION_CHORD_BEATS * this.beatMultiplier());
+  readonly maxDuration = computed(() => MAX_SECTION_CHORD_BEATS * this.beatMultiplier());
+  readonly disabled = computed(() => !this.draft() && !!this.section()?.useMelodyHarmony);
   private readonly selectionScope = computed(() => JSON.stringify([
     this.projects.projectActivation(), this.section()?.id, this.allSections(), this.disabled(),
   ]));
@@ -56,12 +62,14 @@ export class ChordletEditorComponent {
         ? chords.map((_, index) => section.customDurations?.[index] ?? 4) : undefined }));
   }
   readonly chords = computed(() => {
+    const draft = this.draft();
+    if (draft) return draft.map(slot => slot.chord);
     const section = this.section();
     const project = sectionProject(this.project(), section), harmony = section?.useMelodyHarmony
       ? sectionGenerationHarmony(this.project(), section, 'chords') : baseGenerationHarmony(this.project(), section);
     return progressionChords(BASE_KEY, project.scale, harmony.degrees, harmony.customChords);
   });
-  readonly addAtLimit = computed(() => this.chords().length >= MAX_PROGRESSION_CHORDS);
+  readonly addAtLimit = computed(() => this.chords().length >= (this.draft() ? this.draftLimit() : MAX_PROGRESSION_CHORDS));
   readonly progressionMenu = computed((): ContextMenuItem[] => {
     const project = this.project();
     const longest = this.allSections()
@@ -164,7 +172,7 @@ export class ChordletEditorComponent {
   }
   private openNotes(index: number, chord: ProgressionChord): void {
     if (this.dialogs.openDialogs.length) return;
-    const project = this.project(), scope = this.selectionScope();
+    const project = this.project(), scope = this.selectionScope(), draft = this.draft();
     const intervals = chordIntervals(chord);
     const title = `Chord ${index + 1} notes`;
     const data: NumericSequenceDialogData = {
@@ -176,7 +184,7 @@ export class ChordletEditorComponent {
         saveHint: this.allSections() ? 'Saving updates this chord slot in sections that have it.' : undefined,
         validate: values => values.includes(0) ? undefined : 'Include 0 for the root.',
       },
-      stale: () => this.project() !== project || this.selectionScope() !== scope,
+      stale: () => this.project() !== project || this.selectionScope() !== scope || this.draft() !== draft,
       save: values => {
         if (values.length === intervals.length && values.every((value, i) => value === intervals[i]) && !this.mixed()) return undefined;
         this.projects.dismissGenerationError();
@@ -189,8 +197,11 @@ export class ChordletEditorComponent {
   add(): void {
     if (this.disabled() || this.addAtLimit()) return;
     this.closeMenu();
-    const section = this.section();
-    if (this.allSections()) this.applyAll([...this.chords(), null]);
+    const section = this.section(), draft = this.draft();
+    if (draft) {
+      const chord = progressionChords(BASE_KEY, this.colorContext().scale, [1])[0];
+      this.draft.set([...draft, { chord, durationBeats: 4 * this.beatMultiplier() }]);
+    } else if (this.allSections()) this.applyAll([...this.chords(), null]);
     else if (section) this.projects.editSectionChordList(section.id, 'add');
     else this.projects.addChord();
   }
@@ -282,10 +293,23 @@ export class ChordletEditorComponent {
     afterNextRender(() => this.element.nativeElement.querySelector<HTMLButtonElement>('.chordlet-add')?.focus(),
       { injector: this.injector });
   }
+  changeDuration(index: number, durationBeats: number): void {
+    const draft = this.draft();
+    if (!draft || Object.is(draft[index].durationBeats, durationBeats)) return;
+    this.draft.set(draft.map((slot, at) => at === index ? { ...slot, durationBeats } : slot));
+  }
+  invalidDuration(durationBeats: number): boolean {
+    return !Number.isFinite(durationBeats) || durationBeats < this.minDuration() || durationBeats > this.maxDuration();
+  }
   remove(index: number): void {
     if (this.disabled()) return;
     this.closeMenu();
     this.selectedIndex.set(null);
+    const draft = this.draft();
+    if (draft) {
+      if (draft.length > 1) this.draft.set(draft.filter((_, at) => at !== index));
+      return;
+    }
     if (this.allSections()) {
       if (this.chords().length > 1) this.applyAll(this.chords().filter((_, i) => i !== index));
       return;
@@ -302,6 +326,11 @@ export class ChordletEditorComponent {
   }
   private setChord(index: number, chord: ProgressionChord) {
     if (this.disabled()) return 'invalid';
+    const draft = this.draft();
+    if (draft) {
+      this.draft.set(draft.map((slot, at) => at === index ? { ...slot, chord } : slot));
+      return 'changed';
+    }
     if (this.allSections()) {
       return this.projects.editAllSectionMusic(section => {
         const context = sectionProject(this.project(), section), harmony = baseGenerationHarmony(this.project(), section);
@@ -316,7 +345,12 @@ export class ChordletEditorComponent {
   }
   private moveChord(from: number, to: number): void {
     if (from === to) return;
-    if (this.allSections()) {
+    const draft = this.draft();
+    if (draft) {
+      const slots = [...draft];
+      slots.splice(to, 0, slots.splice(from, 1)[0]);
+      this.draft.set(slots);
+    } else if (this.allSections()) {
       const chords = [...this.chords()];
       chords.splice(to, 0, chords.splice(from, 1)[0]);
       this.applyAll(chords);

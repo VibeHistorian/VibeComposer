@@ -24,9 +24,9 @@ The following groups describe scope, not a mandatory delivery order. Define inte
 
 ### Scale and chord inference from an open phrase
 
-- Add actions in the phrase editor to infer candidate scales and chord progressions from the open phrase's current draft, regardless of its track role or whether notes were generated, edited or imported.
-- Show candidates for review and let the user explicitly apply the scale, chords or both to a clearly identified project or section context. Define inference windows, chord durations, ambiguous results and empty/percussion-only input behavior.
-- Inference must not alter notes or publish project edits. Applying results must preserve phrase ownership, use one historical command and define its interaction with unsaved phrase edits, Cancel and stale project state.
+- The phrase inspector's Harmony section edits the selected section's chordlets and beat durations as a draft. It expands the effective harmony across the section and preserves its total beats when committing the chord slots.
+- Infer uses the open draft's pitched notes and the section's current key and scale. The popup auditions alternative progressions and durations with the phrase's instrument at section tempo. Popup Apply updates the chord draft. Apply to Section commits one project history step within the open editor's history boundary. Reset restores the editor's opening harmony draft.
+- Add candidate scale inference and explicit application to a project or section context. Keep note pitch changes under the phrase editor's own Apply actions.
 - Use the phrase editor's MIDI import workflow as the entry point for imported material. This replaces the dedicated MIDI drop area and Melody-specific imported-source inference proposal; do not introduce a second import/source system.
 - Validate representative generated/manual/imported phrases, candidate stability, scoped application, persistence and shared harmony consumers.
 
