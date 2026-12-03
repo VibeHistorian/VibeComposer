@@ -779,6 +779,27 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     (await wait(() => document.querySelector('.track-group.bass .track-select'))).click();
     (await wait(() => [...document.querySelectorAll('#part-inspector button')].find(button => button.textContent.trim().startsWith('Edit notes')))).click();
     await wait(() => document.querySelector('#phrase-grid'));
+    const roles = [...document.querySelectorAll('.score-role-controls button')];
+    if (roles.length !== 5) throw Error('All five role dots must remain available while editing');
+    const role = name => roles.find(button => button.getAttribute('aria-label') === name);
+    const drumsVisible = () => !!document.querySelector('.drum-label');
+    const middleClick = button => button.dispatchEvent(new MouseEvent('auxclick', {
+      button: 1, bubbles: true, cancelable: true,
+    }));
+    await wait(drumsVisible);
+    role('Drums').click();
+    await wait(() => !drumsVisible());
+    role('Drums').click();
+    await wait(drumsVisible);
+    middleClick(role('Melody'));
+    await wait(() => !drumsVisible() && roles.every(button =>
+      button.getAttribute('aria-pressed') === String(button === role('Melody'))));
+    middleClick(role('Melody'));
+    await wait(drumsVisible);
+    // Keep Bass off through the draft selection and editing checks below.
+    role('Bass').click();
+    await wait(() => role('Bass').getAttribute('aria-pressed') === 'false');
+
     const setGhosts = async enabled => {
       document.querySelector('[aria-label="Settings"]').click();
       (await wait(() => document.querySelector('[aria-label="Appearance Score"]'))).click();

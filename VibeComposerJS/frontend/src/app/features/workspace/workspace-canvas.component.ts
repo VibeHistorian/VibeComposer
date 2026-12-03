@@ -723,8 +723,9 @@ export class WorkspaceCanvasComponent {
     const editor = this.editor();
     if (!this.editing() || !editor || !this.preferences.scoreGhostNotes()) return [];
     const editedIds = new Set(editor.editedTracks().map(track => track.id));
+    const displayedRoles = this.displayedRoles();
     const { startBeat: start, endBeat: end } = this.scoreDraftBounds();
-    return this.scoreNotes().filter(note => !editedIds.has(note.part)
+    return this.scoreNotes().filter(note => displayedRoles.has(note.color) && !editedIds.has(note.part)
       && note.startBeat < end && note.startBeat + note.durationBeats > start);
   });
   applyOnEmptyMiddleClick(event: MouseEvent): void {
