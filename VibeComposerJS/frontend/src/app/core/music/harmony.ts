@@ -16,6 +16,7 @@ export const CHORD_SPICE_GROUPS = [
   { label: 'dom', spices: ['7', '9', '11', '13', '7b5', '7#5', '7b9', '7#9', '7#11', '7b13', 'sus7', '9sus4'] },
 ] as const satisfies readonly { label: string; spices: readonly ChordSpice[] }[];
 export const SCALE_INTERVALS = [2, 3, 4, 5, 6, 7] as const;
+export const MAX_PROGRESSION_CHORDS = 32;
 export const MAX_CHORD_TONES = 7;
 export const MAX_CHORD_INTERVAL = 36;
 
@@ -73,6 +74,31 @@ export function validProgressionChords(value: unknown, count: number): value is 
 
 export function inversionSuffix(chord: ProgressionChord): string {
   return chord.inversion || chord.explicitZeroInversion ? `.${chord.inversion}` : '';
+}
+
+export function chordLabel(chord: ProgressionChord, root = chord.root): string {
+  return KEYS[root] + (chord.intervals ? `[${chord.intervals.join(',')}]` : chord.spice) + inversionSuffix(chord);
+}
+
+/** Spaces and commas separate chord labels. Bracketed semitones stay together. */
+export function parseChordLabels(text: string, transpose: number): ProgressionChord[] | undefined {
+  const labels = text.match(/(?:\[[^\]]*\]|[^\s,])+/g) ?? [];
+  if (!labels.length || labels.length > MAX_PROGRESSION_CHORDS) return undefined;
+  const chords: ProgressionChord[] = [];
+  for (const label of labels) {
+    const match = /^([a-g])([b♭#♯]?)(\[\s*\d+(?:\s*,\s*\d+)*\s*\]|[^.[\]]*)(?:\.([+-]?\d+))?$/i.exec(label);
+    if (!match) return undefined;
+    const [, letter, accidental, suffix, inversionText] = match;
+    const pitch = getPitchClass(letter.toUpperCase() + accidental.replace('b', '♭').replace('#', '♯'));
+    const intervals = suffix.startsWith('[') ? suffix.slice(1, -1).split(',').map(Number) : undefined;
+    const spice = intervals ? '' : CHORD_SPICES.find(choice => choice === suffix);
+    if (pitch === undefined || spice === undefined) return undefined;
+    const inversion = Number(inversionText ?? 0) || 0;
+    chords.push({ root: ((pitch - transpose) % 12 + 12) % 12, spice, inversion,
+      ...(inversionText !== undefined && inversion === 0 ? { explicitZeroInversion: true } : {}),
+      ...(intervals ? { intervals } : {}) });
+  }
+  return validProgressionChords(chords, labels.length) ? chords : undefined;
 }
 
 /** Wheel order: -5 … -1, automatic, explicit 0 … 5; overflow returns to automatic. */

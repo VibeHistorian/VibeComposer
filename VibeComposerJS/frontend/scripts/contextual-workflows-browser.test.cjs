@@ -1006,8 +1006,31 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
       transposed.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       await change(document.querySelector('.transport-dock [aria-label="Transpose in semitones"]'),'0');
       await wait(()=>read().transposeSemitones===0,'restore global transpose');
+      const progressionAction = async label => {
+        const add = editor.querySelector('[aria-label="Add chord"]');
+        const {left, top} = add.getBoundingClientRect();
+        add.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, button:2, clientX:left, clientY:top}));
+        const item = await wait(() => [...document.querySelectorAll('.context-menu [role="menuitem"]')]
+          .find(button => button.textContent.trim() === label), label);
+        item.click();
+      };
+      const beforeStretch = section();
+      await progressionAction('Stretch');
+      await wait(() => section().customChords?.length === 2 * beforeStretch.customChords.length, 'section stretch');
+      const sectionStretch = JSON.stringify(section().customChords) === JSON.stringify(beforeStretch.customChords.flatMap(chord => [chord, chord]))
+        && JSON.stringify(section().customDurations) === JSON.stringify(beforeStretch.customDurations.flatMap(duration => [duration, duration]));
+      document.querySelector('[aria-label="Undo"]').click();
+      await wait(() => section().customChords?.length === beforeStretch.customChords.length, 'undo section stretch');
+      await progressionAction('Edit Inline');
+      const inline = await wait(() => document.activeElement.matches('vc-section-context-editor .chordlet-inline')
+        && document.activeElement, 'focused section inline field');
+      inline.value = 'Bb7.0';
+      inline.blur();
+      const edited = await wait(() => section().customChords?.length === 1 && section().customChords[0], 'section inline edit');
+      const sectionInline = edited.root === 8 && edited.spice === '7' && edited.explicitZeroInversion === true
+        && section().customDurations.length === 1;
       editor.scrollIntoView({block:'center'});
-      return {sectionRootColors,sectionSpiceColors,transposeColors,tempo:section().context.tempoBpm===87, durations:section().customDurations[0]===2,
+      return {sectionRootColors,sectionSpiceColors,transposeColors,sectionStretch,sectionInline,tempo:section().context.tempoBpm===87, durations:section().customDurations[0]===2,
         primary:primary===JSON.stringify([read().progression,read().progressionChords]), tracks:tracks===JSON.stringify(read().tracks),
         others:other===JSON.stringify(read().arrangement.filter(section=>section.id!==id)),
         fits:editor.getBoundingClientRect().left>=0&&editor.getBoundingClientRect().right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth+1

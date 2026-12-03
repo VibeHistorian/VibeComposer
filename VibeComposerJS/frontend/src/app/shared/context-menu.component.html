@@ -1,4 +1,4 @@
-<span class="trigger" (contextmenu)="remember($event)" [cdkContextMenuTriggerFor]="root">
+<span class="trigger" (contextmenu)="remember($event)" [cdkContextMenuTriggerFor]="root" [cdkContextMenuDisabled]="disabled()">
   <ng-content />
 </span>
 <ng-template #root>

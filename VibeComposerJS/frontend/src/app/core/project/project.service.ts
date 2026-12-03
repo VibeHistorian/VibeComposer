@@ -35,7 +35,7 @@ import { normalizeVolumePercent, validVolumePercent } from '../audio/mix-values'
 import { validInstrumentToneValue, type InstrumentToneKey } from '../audio/instrument-tone';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { historyContent, preserveAudition, projectDiff } from './project-history';
-import { BASE_KEY, getDiatonicChords, progressionChords, validProgressionChords, type ProgressionChord } from '../music/harmony';
+import { BASE_KEY, MAX_PROGRESSION_CHORDS, getDiatonicChords, progressionChords, validProgressionChords, type ProgressionChord } from '../music/harmony';
 import { generateTrackPresence } from '../music/arrangement-generator';
 import type { ArpeggioSettings, BassSettings, ChordSettings, DrumSettings, PartSettingsPatch, MelodySettings, MelodyGlobalSettings } from '../music/part-settings.model';
 import type { AccompanimentRole, AccompanimentTrack } from '../music/accompaniment-pattern';
@@ -370,8 +370,7 @@ export class ProjectService {
     const next = { ...current, arrangement: current.arrangement.map(change) };
     if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
     if (JSON.stringify(current) === JSON.stringify(next)) return 'unchanged';
-    this.commit(this.followMode(current, next));
-    return 'changed';
+    return this.commit(this.followMode(current, next));
   }
 
   updateSectionContext(sectionId: string, patch: Partial<{ [K in keyof SectionMusicalContext]: SectionMusicalContext[K] | null }>): PartWorkflowResult {
@@ -398,8 +397,7 @@ export class ProjectService {
     const copied = { ...next, context: next.context ? { ...next.context } : undefined,
       chordDegrees: next.chordDegrees ? [...next.chordDegrees] : undefined,
       customChords: next.customChords?.map(chord => chord ? { ...chord } : null), customDurations: next.customDurations ? [...next.customDurations] : undefined };
-    this.commit(this.followMode(current, { ...current, arrangement: current.arrangement.map(item => item.id === sectionId ? copied : item) }));
-    return 'changed';
+    return this.commit(this.followMode(current, { ...current, arrangement: current.arrangement.map(item => item.id === sectionId ? copied : item) }));
   }
 
   setSectionChord(sectionId: string, index: number, chord: ProgressionChord): void {
@@ -1806,13 +1804,14 @@ export class ProjectService {
       progressionChords: current.progressionChords ? reorder(current.progressionChords) : undefined });
   }
 
-  setProgression(progression: readonly number[]): void {
-    const chords = getDiatonicChords(BASE_KEY, this.state().scale);
-    if (progression.length < 1 || progression.length > 32
-        || progression.some((degree) => !chords.some((chord) => chord.degree === degree))) {
-      return;
+  setProgression(progression: readonly number[], custom?: readonly (ProgressionChord | null)[]): PartWorkflowResult {
+    const current = this.state(), chords = getDiatonicChords(BASE_KEY, current.scale);
+    if (progression.length < 1 || progression.length > MAX_PROGRESSION_CHORDS
+        || progression.some(degree => !chords.some(chord => chord.degree === degree))
+        || !validProgressionChords(custom, progression.length)) {
+      return 'invalid';
     }
-    this.commit({ ...this.state(), progression: [...progression], progressionChords: undefined });
+    return this.commit({ ...current, progression: [...progression], progressionChords: custom });
   }
 
   generateProgression(sectionId?: string, allSections = false, useProjectSeed = false): void {

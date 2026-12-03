@@ -1,21 +1,28 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { ProjectService } from '../../core/project/project.service';
 import {
-  BASE_KEY, CHORD_SPICES, CHORD_SPICE_GROUPS, KEYS, MAX_CHORD_INTERVAL, MAX_CHORD_TONES, SCALE_INTERVALS,
-  chordIntervals, chordKeyOverlap, chordRomanNumeral, chordRootHue, effectiveKey, inversionSuffix, progressionChords,
+  BASE_KEY, CHORD_SPICES, CHORD_SPICE_GROUPS, KEYS, MAX_CHORD_INTERVAL, MAX_CHORD_TONES, MAX_PROGRESSION_CHORDS, SCALE_INTERVALS,
+  chordIntervals, chordKeyOverlap, chordLabel, chordRomanNumeral, chordRootHue, effectiveKey, parseChordLabels, progressionChords,
   scaleIntervalChord, stepChordInversion, type ProgressionChord,
 } from '../../core/music/harmony';
 import type { ArrangementSection } from '../../core/project/arrangement.model';
-import { baseGenerationHarmony, sectionGenerationHarmony } from '../../core/music/project-harmony';
-import { sectionProject } from '../../core/music/section-context';
+import { baseGenerationHarmony, sectionGenerationHarmony, type ResolvedHarmony } from '../../core/music/project-harmony';
+import { sectionDegrees, sectionProject } from '../../core/music/section-context';
 import { SCALE_DEFINITIONS } from '../../core/music/scales';
 import { NumericSequenceDialogComponent, type NumericSequenceDialogData } from '../../shared/numeric-sequence-dialog.component';
+import { ContextMenuComponent, type ContextMenuItem } from '../../shared/context-menu.component';
+
+type ChordListEdit = (harmony: ResolvedHarmony, section?: ArrangementSection) => {
+  chordDegrees: number[];
+  customChords?: (ProgressionChord | null)[];
+  customDurations?: number[];
+} | undefined;
 
 @Component({
   selector: 'vc-chordlet-editor', changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TooltipDirective],
+  imports: [ContextMenuComponent, TooltipDirective],
   templateUrl: './chordlet-editor.component.html', styleUrl: './chordlet-editor.component.css',
   host: { '[attr.data-section-id]': "section()?.id ?? 'primary'", '(document:click)': 'outside($event)', '(document:keydown.escape)': 'escape()' },
 })
@@ -23,6 +30,7 @@ export class ChordletEditorComponent {
   readonly projects = inject(ProjectService);
   private readonly dialogs = inject(Dialog);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly project = this.projects.project;
   readonly section = input<ArrangementSection>();
   readonly allSections = input(false);
@@ -31,6 +39,11 @@ export class ChordletEditorComponent {
     this.projects.projectActivation(), this.section()?.id, this.allSections(), this.disabled(),
   ]));
   readonly selectedIndex = linkedSignal({ source: this.selectionScope, computation: (): number | null => null });
+  readonly inlineEdit = linkedSignal({
+    source: () => [this.selectionScope(), this.project()],
+    computation: (): string | null => null,
+  });
+  readonly inlineError = signal('');
   readonly mixed = computed(() => this.allSections() && this.project().arrangement.some(section => {
     const harmony = section.useMelodyHarmony ? sectionGenerationHarmony(this.project(), section, 'chords')
       : baseGenerationHarmony(this.project(), section);
@@ -47,6 +60,21 @@ export class ChordletEditorComponent {
     const project = sectionProject(this.project(), section), harmony = section?.useMelodyHarmony
       ? sectionGenerationHarmony(this.project(), section, 'chords') : baseGenerationHarmony(this.project(), section);
     return progressionChords(BASE_KEY, project.scale, harmony.degrees, harmony.customChords);
+  });
+  readonly addAtLimit = computed(() => this.chords().length >= MAX_PROGRESSION_CHORDS);
+  readonly progressionMenu = computed((): ContextMenuItem[] => {
+    const project = this.project();
+    const longest = this.allSections()
+      ? Math.max(...project.arrangement.filter(section => !section.useMelodyHarmony)
+        .map(section => section.customDurations?.length ?? sectionDegrees(project, section).length))
+      : this.chords().length;
+    const doublingDisabled = longest * 2 > MAX_PROGRESSION_CHORDS;
+    return [
+      { id: 'duplicate', label: 'Duplicate', disabled: doublingDisabled },
+      { id: 'stretch', label: 'Stretch', disabled: doublingDisabled },
+      { id: 'half', label: 'Half', disabled: longest <= 1 },
+      { id: 'inline', label: 'Edit Inline' },
+    ];
   });
   readonly roots = KEYS;
   readonly spices = CHORD_SPICES;
@@ -124,8 +152,7 @@ export class ChordletEditorComponent {
   chordFunction(chord: ProgressionChord): string {
     return chordRomanNumeral({ ...chord, root: this.displayedPitch(chord.root) }, this.colorContext().key);
   }
-  symbol(chord: ProgressionChord): string { return this.displayedRoot(chord.root)
-    + (chord.intervals ? `[${chord.intervals.join(',')}]` : chord.spice) + inversionSuffix(chord); }
+  symbol(chord: ProgressionChord): string { return chordLabel(chord, this.displayedPitch(chord.root)); }
   activate(index: number, event: MouseEvent): void {
     if (this.disabled() || (event.detail > 0 && this.suppressPointerClick)) return;
     const chord = this.chords()[index];
@@ -159,7 +186,102 @@ export class ChordletEditorComponent {
     };
     this.dialogs.open(NumericSequenceDialogComponent, { ariaLabel: title, autoFocus: '.steps input', data });
   }
-  add(): void { if (this.disabled()) return; this.closeMenu(); if (this.allSections()) { if (this.chords().length < 32) this.applyAll([...this.chords(), null]); return; } const section = this.section(); if (section) this.projects.editSectionChordList(section.id, 'add'); else this.projects.addChord(); }
+  add(): void {
+    if (this.disabled() || this.addAtLimit()) return;
+    this.closeMenu();
+    const section = this.section();
+    if (this.allSections()) this.applyAll([...this.chords(), null]);
+    else if (section) this.projects.editSectionChordList(section.id, 'add');
+    else this.projects.addChord();
+  }
+
+  progressionAction(action: string): void {
+    if (this.disabled() || this.inlineEdit() !== null || !this.progressionMenu().some(item => item.id === action && !item.disabled)) return;
+    this.selectedIndex.set(null);
+    if (action === 'inline') {
+      this.inlineError.set('');
+      this.inlineEdit.set(this.chords().map(chord => this.symbol(chord)).join(' ').replaceAll('♭', 'b').replaceAll('♯', '#'));
+      afterNextRender(() => {
+        const field = this.element.nativeElement.querySelector<HTMLInputElement>('.chordlet-inline');
+        field?.focus();
+        field?.select();
+      }, { injector: this.injector });
+      return;
+    }
+
+    this.editChordList((harmony, section) => {
+      const slots = harmony.degrees.map((_, index) => index);
+      if (action === 'half' && slots.length <= 1) return undefined;
+      const order = action === 'duplicate' ? [...slots, ...slots]
+        : action === 'stretch' ? slots.flatMap(index => [index, index])
+        : slots.slice(0, Math.floor(slots.length / 2));
+      return {
+        chordDegrees: order.map(index => harmony.degrees[index]),
+        customChords: harmony.customChords && order.map(index => harmony.customChords![index]),
+        customDurations: section?.customDurations && order.map(index => section.customDurations![index]),
+      };
+    });
+    this.focusAdd();
+  }
+
+  finishInline(value: string, restoreFocus = false): void {
+    if (this.inlineEdit() === null) return;
+    const chords = parseChordLabels(value, this.displayTranspose());
+    if (!chords) {
+      this.inlineError.set('Enter 1–32 chord labels, for example Bbmaj7.1 G7 C[0,4,7].');
+      return;
+    }
+    const project = this.project();
+    this.projects.dismissGenerationError();
+    const result = this.editChordList((harmony, section) => {
+      const current = progressionChords(BASE_KEY, sectionProject(project, section).scale, harmony.degrees, harmony.customChords);
+      const matches = chords.map((chord, index) => !!current[index] && chordLabel(chord) === chordLabel(current[index]));
+      if (matches.every(Boolean) && chords.length === current.length) return undefined;
+      return {
+        chordDegrees: chords.map((_, index) => harmony.degrees[index] ?? 1),
+        customChords: chords.map((chord, index) => matches[index] ? harmony.customChords?.[index] ?? null : chord),
+        customDurations: section?.customDurations && chords.map((_, index) => section.customDurations![index] ?? 4),
+      };
+    });
+    if (result === 'invalid') {
+      this.inlineError.set('The progression could not be saved.');
+      return;
+    }
+    this.inlineEdit.set(null);
+    if (restoreFocus) this.focusAdd();
+  }
+
+  inlineKey(event: KeyboardEvent): void {
+    if (event.isComposing || (event.key !== 'Escape' && event.key !== 'Enter')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      this.inlineEdit.set(null);
+      this.focusAdd();
+    } else {
+      this.finishInline((event.target as HTMLInputElement).value, true);
+    }
+  }
+
+  private editChordList(edit: ChordListEdit) {
+    const project = this.project();
+    const patchFor = (section?: ArrangementSection) => edit(baseGenerationHarmony(project, section), section);
+    if (this.allSections()) {
+      return this.projects.editAllSectionMusic(section => {
+        const patch = section.useMelodyHarmony ? undefined : patchFor(section);
+        return patch ? { ...section, ...patch } : section;
+      });
+    }
+    const section = this.section(), patch = patchFor(section);
+    if (!patch) return 'unchanged';
+    return section ? this.projects.setSectionMusicalState(section.id, patch)
+      : this.projects.setProgression(patch.chordDegrees, patch.customChords);
+  }
+
+  private focusAdd(): void {
+    afterNextRender(() => this.element.nativeElement.querySelector<HTMLButtonElement>('.chordlet-add')?.focus(),
+      { injector: this.injector });
+  }
   remove(index: number): void {
     if (this.disabled()) return;
     this.closeMenu();

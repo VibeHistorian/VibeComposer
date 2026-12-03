@@ -2,23 +2,39 @@
 <div class="chordlet-row" aria-label="Primary chords">
   <ng-content select="[chordletAction]" />
   <button type="button" class="chordlet-action" (click)="generate($event)" [disabled]="disabled()" aria-label="Generate chord progression" vcTooltip="Reroll harmony with a random seed · Shift+click: use project seed">↻</button>
-  <div class="chordlet-list">
-    @for (chord of chords(); track $index; let index = $index) {
-      <div class="chordlet" [attr.data-chord-index]="index" [style.--chord-hue]="chordHue(chord)"
-        [style.--chord-function-width]="(chordFunction(chord).length + 2) + 'ch'"
-        [class.selected]="selectedIndex() === index" [class.dragging]="dragging() === index" [class.drop-target]="dropIndex() === index">
-        <span class="chordlet-function" aria-hidden="true">{{ chordFunction(chord) }}</span>
-        <button type="button" class="chordlet-label" [disabled]="disabled()" [attr.aria-label]="'Chord ' + (index + 1) + ': ' + symbol(chord) + ', function ' + chordFunction(chord)" [vcTooltip]="help"
-          [attr.aria-pressed]="selectedIndex() === index" [attr.aria-haspopup]="selectedIndex() === index ? 'dialog' : null"
-          (pointerdown)="start(index, $event)" (pointermove)="move($event)" (pointerup)="finish($event)" (pointercancel)="cancel()"
-          (lostpointercapture)="cancel()" (contextmenu)="openMenu(index, 'root', $event)" (auxclick)="$event.preventDefault()"
-          (wheel)="wheel(index, $event)" (keydown)="key(index, $event)" (click)="activate(index, $event)">{{ symbol(chord) }}</button>
-        <button type="button" class="chordlet-remove" [disabled]="disabled() || chords().length <= 1" [attr.aria-label]="'Remove chord ' + (index + 1)"
-          (click)="remove(index)" vcTooltip="Remove chord">×</button>
-      </div>
-    }
-  </div>
-  <button type="button" class="chordlet-action" (click)="add()" [disabled]="disabled() || chords().length >= 32" aria-label="Add chord" vcTooltip="Add chord">＋</button>
+  @if (inlineEdit(); as text) {
+    <div class="chordlet-inline-field">
+      <input #field type="text" class="chordlet-inline" aria-label="Edit chord progression"
+        title="Separate chord labels with spaces or commas. Enter to apply, Esc to cancel."
+        autocomplete="off" spellcheck="false" [value]="text" [attr.aria-invalid]="inlineError() ? 'true' : null"
+        (input)="inlineError.set('')" (blur)="finishInline(field.value)" (keydown)="inlineKey($event)">
+      @if (inlineError(); as error) {
+        <span class="chordlet-inline-error" role="alert">{{ error }}</span>
+      }
+    </div>
+  } @else {
+    <div class="chordlet-list">
+      @for (chord of chords(); track $index; let index = $index) {
+        <div class="chordlet" [attr.data-chord-index]="index" [style.--chord-hue]="chordHue(chord)"
+          [style.--chord-function-width]="(chordFunction(chord).length + 2) + 'ch'"
+          [class.selected]="selectedIndex() === index" [class.dragging]="dragging() === index" [class.drop-target]="dropIndex() === index">
+          <span class="chordlet-function" aria-hidden="true">{{ chordFunction(chord) }}</span>
+          <button type="button" class="chordlet-label" [disabled]="disabled()" [attr.aria-label]="'Chord ' + (index + 1) + ': ' + symbol(chord) + ', function ' + chordFunction(chord)" [vcTooltip]="help"
+            [attr.aria-pressed]="selectedIndex() === index" [attr.aria-haspopup]="selectedIndex() === index ? 'dialog' : null"
+            (pointerdown)="start(index, $event)" (pointermove)="move($event)" (pointerup)="finish($event)" (pointercancel)="cancel()"
+            (lostpointercapture)="cancel()" (contextmenu)="openMenu(index, 'root', $event)" (auxclick)="$event.preventDefault()"
+            (wheel)="wheel(index, $event)" (keydown)="key(index, $event)" (click)="activate(index, $event)">{{ symbol(chord) }}</button>
+          <button type="button" class="chordlet-remove" [disabled]="disabled() || chords().length <= 1" [attr.aria-label]="'Remove chord ' + (index + 1)"
+            (click)="remove(index)" vcTooltip="Remove chord">×</button>
+        </div>
+      }
+    </div>
+  }
+  <vc-context-menu [items]="progressionMenu()" [disabled]="disabled() || inlineEdit() !== null" (action)="progressionAction($event.id)">
+    <button type="button" class="chordlet-action chordlet-add" (click)="add()" (contextmenu)="closeMenu()"
+      [disabled]="disabled()" aria-label="Add chord" aria-haspopup="menu"
+      [vcTooltip]="(addAtLimit() ? '32-chord limit reached' : 'Add chord') + ' · Right-click for progression actions'">＋</button>
+  </vc-context-menu>
 </div>
 @if (disabled() ? null : menu(); as popup) {
   <div class="chordlet-menu" role="menu" [attr.aria-label]="popup.kind === 'root' ? 'Chord root' : 'Chord spice'"

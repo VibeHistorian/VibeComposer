@@ -291,6 +291,68 @@ for (const [width, height] of [[700, 600], ...[700, 780, 1050, 1400, 1440, 1920,
             }
           })()`);
           await waitForHarmony(`harmony => JSON.stringify(harmony) === ${JSON.stringify(JSON.stringify(before))}`);
+
+          const add = '.global-harmony [aria-label="Add chord"]';
+          const inline = '.global-harmony [aria-label="Edit chord progression"]';
+          const labels = () => evaluate("[...document.querySelectorAll('.global-harmony .chordlet-label')].map(button => button.textContent.trim())");
+          const openProgressionMenu = async () => {
+            const box = await evaluate(`(() => {
+              const { left, top, width, height } = document.querySelector('${add}').getBoundingClientRect();
+              return { x: left + width / 2, y: top + height / 2 };
+            })()`);
+            for (const type of ['mousePressed', 'mouseReleased']) {
+              await command('Input.dispatchMouseEvent', { type, ...box, button: 'right', clickCount: 1 });
+            }
+            await settle();
+            return evaluate("[...document.querySelectorAll('.context-menu [role=menuitem]')].map(item => item.textContent.trim())");
+          };
+          const progressionAction = async label => {
+            assert.deepEqual(await openProgressionMenu(), ['Duplicate', 'Stretch', 'Half', 'Edit Inline']);
+            await evaluate(`[...document.querySelectorAll('.context-menu [role=menuitem]')].find(item => item.textContent.trim() === '${label}').click()`);
+            await settle();
+          };
+          const original = await labels();
+          await progressionAction('Duplicate');
+          assert.deepEqual(await labels(), [...original, ...original]);
+          await progressionAction('Half');
+          assert.deepEqual(await labels(), original);
+          await progressionAction('Stretch');
+          assert.deepEqual(await labels(), original.flatMap(label => [label, label]));
+          await evaluate(`document.querySelector('[aria-label="Undo"]').click()`);
+          await settle();
+          assert.deepEqual(await labels(), original, 'one Undo reverses the entire stretch');
+
+          await progressionAction('Edit Inline');
+          assert.deepEqual(await labels(), []);
+          assert.equal(await evaluate(`document.activeElement.value`), original.join(' ').replaceAll('♭', 'b').replaceAll('♯', '#'));
+          await evaluate(`document.querySelector('${inline}').value = 'Bbmaj7.1, F#7b9.-2 C[4, 0, 7].0'`);
+          await key('Enter', 'Enter', 13);
+          await settle();
+          assert.deepEqual(await labels(), ['B♭maj7.1', 'F♯7b9.-2', 'C[4,0,7].0']);
+          assert.deepEqual((await waitForHarmony("([, chords]) => chords[2]?.explicitZeroInversion === true"))[1], [
+            { root: 10, spice: 'maj7', inversion: 1 },
+            { root: 6, spice: '7b9', inversion: -2 },
+            { root: 0, spice: '', inversion: 0, explicitZeroInversion: true, intervals: [4, 0, 7] },
+          ]);
+
+          await progressionAction('Edit Inline');
+          await evaluate(`document.querySelector('${inline}').value = 'G[3,7]'`);
+          await key('Enter', 'Enter', 13);
+          await settle();
+          assert.equal(await evaluate(`document.querySelector('${inline}').getAttribute('aria-invalid')`), 'true');
+          await key('Escape', 'Escape', 27);
+          await settle();
+          assert.deepEqual(await labels(), ['B♭maj7.1', 'F♯7b9.-2', 'C[4,0,7].0']);
+
+          await progressionAction('Edit Inline');
+          await evaluate(`(() => { const field = document.querySelector('${inline}'); field.value = 'Eb6/9 Am'; field.blur(); })()`);
+          await settle();
+          assert.deepEqual(await labels(), ['E♭6/9', 'Am']);
+          for (let i = 0; i < 4; i++) {
+            await evaluate(`document.querySelector('[aria-label="Undo"]').click()`);
+            await settle();
+          }
+          assert.deepEqual(await labels(), original);
         }
         const layout = await evaluate(`(async () => {
           const dock = document.querySelector('.transport-dock');

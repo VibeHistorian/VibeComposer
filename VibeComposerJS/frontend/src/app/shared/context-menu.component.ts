@@ -21,6 +21,7 @@ export interface ContextMenuAction { readonly id: string; readonly x: number; re
 export class ContextMenuComponent {
   readonly menu = viewChild.required<TemplateRef<unknown>>('root');
   readonly items = input.required<readonly ContextMenuItem[]>();
+  readonly disabled = input(false);
   readonly action = output<ContextMenuAction>();
   private point = { x: 0, y: 0 };
   childrenFor(path: readonly string[]): readonly ContextMenuItem[] {

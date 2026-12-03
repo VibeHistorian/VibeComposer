@@ -40,7 +40,11 @@ for (const width of [700, 1440]) test(`project pills, context actions, checkpoin
       const checkpoint=document.querySelector('.branch-project');
       ensure(getComputedStyle(checkpoint).display==='grid' && getComputedStyle(checkpoint).padding==='0px','checkpoint centering');
       if(sessionStorage.getItem('tabs-reload')) {
-        ensure(pills().length===2,'restored tabs');
+        await wait(()=>{
+          const restored = pills();
+          return restored.length===2 && restored[0].textContent.trim()==='Original'
+            && restored[1].textContent.trim()===checkpointName;
+        },'both project tabs restored');
         ensure(name().value==='Original','restored active');
         await wait(()=>engine()?.getAttribute('value')==='chiptune','original synth restored after reload');
         pills()[1].click();await wait(()=>name().value===checkpointName,'switch restored copy');
@@ -176,6 +180,12 @@ for (const width of [700, 1440]) test(`project pills, context actions, checkpoin
         await wait(()=>button('Remove Project'),'right click menu');
         ensure((await read()).activeId===active,'right click does not switch');
         document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        await wait(async ()=>{
+          const workspace = await read();
+          return workspace?.activeId===active && workspace.tabs.length===2
+            && workspace.tabs[0].id===active && workspace.tabs[0].project?.name==='Original'
+            && workspace.tabs[1].project?.name===checkpointName;
+        },'both project tabs saved before reload');
         sessionStorage.setItem('tabs-reload','true');location.reload();
       }
     } catch(error) {await fetch('/result',{method:'POST',body:JSON.stringify({error:error.stack})});}
