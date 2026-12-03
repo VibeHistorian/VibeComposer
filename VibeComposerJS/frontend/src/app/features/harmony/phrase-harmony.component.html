@@ -10,10 +10,21 @@
     }
   </p>
   <div class="harmony-actions">
-    <button type="button" class="vc-button" aria-haspopup="dialog" [disabled]="!hasPitchedNotes() || recording()" (click)="infer()">Infer</button>
+    <button #inferButton type="button" class="vc-button" aria-haspopup="dialog" [attr.aria-expanded]="!!inference()"
+      [attr.aria-controls]="inference() ? 'harmony-inference-popup' : null"
+      [disabled]="!hasPitchedNotes() || recording()" (click)="infer()">Infer</button>
     <button type="button" class="vc-button" [disabled]="!canReset()" (click)="reset()">Reset</button>
     <button type="button" class="vc-button apply-harmony" [disabled]="!canApply()" (click)="apply()">Apply to Section</button>
   </div>
   @if (!hasPitchedNotes()) { <p>Infer needs pitched notes in the phrase.</p> }
   @if (error(); as message) { <p class="invalid" role="alert">{{ message }}</p> }
 </fieldset>
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="inferButton" [cdkConnectedOverlayOpen]="!!inference()"
+  [cdkConnectedOverlayPositions]="inferencePositions" [cdkConnectedOverlayViewportMargin]="8"
+  [cdkConnectedOverlayFlexibleDimensions]="false" [cdkConnectedOverlayPush]="true"
+  [cdkConnectedOverlayDisableClose]="true"
+  (overlayKeydown)="$event.key === 'Escape' && closeInference(inferButton)">
+  @if (inference(); as popup) {
+    <vc-harmony-inference-dialog [data]="popup.data" (closed)="closeInference(inferButton, $event)" />
+  }
+</ng-template>

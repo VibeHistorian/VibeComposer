@@ -1,6 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal } from '@angular/core';
 import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
 import { chordLabel, chordPitches, type ProgressionChord } from '../../core/music/harmony';
 import type { PhraseNote } from '../../core/music/phrase-note';
@@ -23,26 +22,35 @@ export interface HarmonyInferenceDialogData {
   imports: [DecimalPipe],
   templateUrl: './harmony-inference-dialog.component.html',
   styleUrl: './harmony-inference-dialog.component.css',
-  host: { '(keydown)': 'keydown($event)' },
+  host: { id: 'harmony-inference-popup', role: 'dialog', 'aria-labelledby': 'harmony-inference-title', '(keydown)': 'keydown($event)' },
 })
 export class HarmonyInferenceDialogComponent {
-  readonly data = inject<HarmonyInferenceDialogData>(DIALOG_DATA);
-  readonly dialog = inject<DialogRef<readonly HarmonySlot[]>>(DialogRef);
+  readonly data = input.required<HarmonyInferenceDialogData>();
+  readonly closed = output<readonly HarmonySlot[] | undefined>();
   private readonly playback = inject(AudioPlaybackService);
   readonly selected = signal(0);
   readonly playing = signal<number | null>(null);
   readonly error = signal('');
   private stopPreview?: () => void;
 
+  constructor() {
+    const { nativeElement } = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterNextRender(() => {
+      const target = nativeElement.querySelector<HTMLElement>('input:checked')
+        ?? nativeElement.querySelector('button');
+      target?.focus({ preventScroll: true });
+    });
+  }
+
   symbol(chord: ProgressionChord): string {
-    return chordLabel(chord, ((chord.root + this.data.transpose) % 12 + 12) % 12);
+    return chordLabel(chord, ((chord.root + this.data().transpose) % 12 + 12) % 12);
   }
 
   play(index: number): void {
     const wasPlaying = this.playing() === index;
     this.stopPreview?.();
     if (wasPlaying) return;
-    const { notes, track, tempoBpm, project, transpose, suggestions } = this.data;
+    const { notes, track, tempoBpm, project, transpose, suggestions } = this.data();
     let beat = 0;
     const accompaniment = suggestions[index].flatMap(({ chord, durationBeats }, slot) => {
       const startBeat = beat;
@@ -61,7 +69,7 @@ export class HarmonyInferenceDialogComponent {
     });
   }
 
-  apply(): void { this.dialog.close(this.data.suggestions[this.selected()]); }
+  apply(): void { this.closed.emit(this.data().suggestions[this.selected()]); }
   keydown(event: KeyboardEvent): void {
     // Keep phrase and transport shortcuts behind the dialog while allowing CDK Escape.
     if (event.key !== 'Escape') event.stopPropagation();

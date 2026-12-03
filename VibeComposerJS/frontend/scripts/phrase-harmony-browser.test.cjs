@@ -63,6 +63,7 @@ test('phrase harmony previews a MIDI draft and commits equal-length chords throu
         const button = (parent, text) => [...parent.querySelectorAll('button')].find(item => item.textContent.trim() === text);
         const harmony = () => one('vc-phrase-harmony');
         const dialog = () => one('vc-harmony-inference-dialog');
+        const infer = () => button(harmony(), 'Infer');
         const durations = () => [...harmony().querySelectorAll('input[type="number"]')].map(input => input.valueAsNumber);
         const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
         const apply = () => button(harmony(), 'Apply to Section');
@@ -102,8 +103,21 @@ test('phrase harmony previews a MIDI draft and commits equal-length chords throu
         check(draft.length === 15 && saved().trackPhrases[${JSON.stringify(melody.id)}].length === 0, 'inference starts from unsaved MIDI');
         one('[aria-label="Play"]').click();
         await wait(() => one('[aria-label="Pause"]'), 'song playing');
-        button(harmony(), 'Infer').click();
+        Object.assign(infer().style, { position: 'fixed', top: '24px', left: '18px' });
+        infer().click();
         await wait(() => dialog()?.querySelectorAll('input[type="radio"]').length > 1, 'multiple suggestions');
+        await wait(() => dialog().getBoundingClientRect().top >= infer().getBoundingClientRect().bottom + 4, 'popup opens below Infer');
+        const chordWidth = Math.max(...[...dialog().querySelectorAll('.progression')].map(progression =>
+          [...progression.children].reduce((width, chord) => width + chord.getBoundingClientRect().width + 4, 0)));
+        check(dialog().getBoundingClientRect().width < chordWidth + 100, 'popup fits its chords without excess width');
+        check(!one('.cdk-overlay-backdrop-showing'), 'popup has no modal backdrop');
+        const selectAll = button(one('#part-inspector'), 'Select all');
+        selectAll.scrollIntoView({ block: 'nearest' });
+        const bounds = selectAll.getBoundingClientRect();
+        check(selectAll.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)),
+          'popup leaves background controls reachable by pointer');
+        selectAll.click();
+        await wait(() => dialog() && selectedNoteCount() === 15, 'phrase controls work with the popup open');
         check(one('[aria-label="Play"]') && dialog().textContent.includes('150 BPM'), 'Infer stops song and shows local tempo');
         packets.length = 0;
         const play = dialog().querySelector('[aria-label="Play suggestion 1"]');
@@ -122,9 +136,11 @@ test('phrase harmony previews a MIDI draft and commits equal-length chords throu
         await wait(() => !dialog(), 'cancelled popup');
         check(clears > beforeCancel && same(durations(), initial) && same(read(), opening), 'cancel stops audition and discards suggestions');
 
-        button(harmony(), 'Infer').click();
+        Object.assign(infer().style, { top: 'auto', bottom: '12px' });
+        infer().click();
         const suggestionText = item => [...item.querySelectorAll('.chord')].map(chord => chord.textContent.trim()).join('|');
         const first = suggestionText(await wait(() => dialog()?.querySelector('.suggestion'), 'reopened Infer'));
+        await wait(() => dialog().getBoundingClientRect().bottom <= infer().getBoundingClientRect().top - 4, 'popup flips above Infer');
         button(dialog(), 'Apply').click();
         await wait(() => !dialog() && same(durations(), split), 'chosen suggestion changes chordlets only');
         button(harmony(), 'Infer').click();
@@ -132,6 +148,7 @@ test('phrase harmony previews a MIDI draft and commits equal-length chords throu
         check([...dialog().querySelectorAll('.suggestion')].every(item => suggestionText(item) !== first), 'already staged chords and durations are omitted');
         button(dialog(), 'Cancel').click();
         await wait(() => !dialog(), 'return to staged harmony');
+        infer().removeAttribute('style');
         check(same(read(), opening) && !apply().disabled, 'popup Apply has not committed project');
         apply().click();
         await wait(() => same(saved().customDurations, split), 'section harmony applied');

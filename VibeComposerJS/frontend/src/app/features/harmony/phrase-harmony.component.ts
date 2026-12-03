@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
-import { Dialog, type DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { CdkConnectedOverlay, type ConnectedPosition } from '@angular/cdk/overlay';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
 import { inferPhraseHarmony } from '../../core/music/phrase-harmony-inference';
 import type { PhraseNote } from '../../core/music/phrase-note';
@@ -18,14 +18,13 @@ import { HarmonyInferenceDialogComponent, type HarmonyInferenceDialogData } from
 @Component({
   selector: 'vc-phrase-harmony',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChordletEditorComponent, DecimalPipe],
+  imports: [ChordletEditorComponent, DecimalPipe, CdkConnectedOverlay, HarmonyInferenceDialogComponent],
   templateUrl: './phrase-harmony.component.html',
   styleUrl: './phrase-harmony.component.css',
 })
 export class PhraseHarmonyComponent {
   private readonly projects = inject(ProjectService);
   private readonly playback = inject(AudioPlaybackService);
-  private readonly dialogs = inject(Dialog);
   readonly section = input.required<ArrangementSection>();
   readonly track = input.required<CompositionTrack>();
   readonly notes = input.required<readonly PhraseNote[]>();
@@ -39,7 +38,13 @@ export class PhraseHarmonyComponent {
   readonly draft = linkedSignal(this.committedSlots);
   private openingSlots!: readonly HarmonySlot[];
   private openingHarmony!: SectionHarmonyState;
-  private inferenceDialog?: DialogRef<readonly HarmonySlot[]>;
+  readonly inference = signal<{ data: HarmonyInferenceDialogData; sectionId: string; committed: readonly HarmonySlot[] } | null>(null);
+  readonly inferencePositions: ConnectedPosition[] = [
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
+    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -6 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -6 },
+  ];
   openingBeats = 0;
 
   private readonly multiplier = computed(() => this.section().context?.beatDurationMultiplier ?? 1);
@@ -57,6 +62,16 @@ export class PhraseHarmonyComponent {
     && this.draft().length <= this.maxSlots() && !this.recording());
   readonly hasPitchedNotes = computed(() => this.track().role !== 'drums' && this.notes().some(note => note.velocity > 0));
   readonly error = signal('');
+
+  constructor() {
+    effect(() => {
+      const current = this.inference();
+      if (current && (this.recording() || current.sectionId !== this.section().id
+        || current.data.track.id !== this.track().id || current.committed !== this.committedSlots())) {
+        this.inference.set(null);
+      }
+    });
+  }
 
   ngOnInit(): void {
     const section = this.section();
@@ -84,7 +99,8 @@ export class PhraseHarmonyComponent {
   }
 
   infer(): void {
-    if (!this.hasPitchedNotes() || this.recording() || this.dialogs.openDialogs.length) return;
+    if (this.inference()) { this.inference.set(null); return; }
+    if (!this.hasPitchedNotes() || this.recording()) return;
     this.inferenceOpening.emit();
     this.playback.stop();
     const project = this.project(), section = this.section(), track = this.track();
@@ -97,15 +113,13 @@ export class PhraseHarmonyComponent {
       scale: context.scale, transpose, multiplier: this.multiplier(), maxSlots: this.maxSlots(), bass: track.role === 'bass',
     });
     const data: HarmonyInferenceDialogData = { project, notes, track, tempoBpm: context.tempoBpm, transpose, suggestions };
-    const dialog = this.dialogs.open<readonly HarmonySlot[]>(HarmonyInferenceDialogComponent, {
-      data, ariaLabelledBy: 'harmony-inference-title',
-    });
-    this.inferenceDialog = dialog;
-    dialog.closed.subscribe(slots => {
-      this.inferenceDialog = undefined;
-      if (slots && this.committedSlots() === committed) this.setDraft(slots);
-    });
+    this.inference.set({ data, sectionId: section.id, committed });
   }
 
-  ngOnDestroy(): void { this.inferenceDialog?.close(); }
+  closeInference(trigger: HTMLButtonElement, slots?: readonly HarmonySlot[]): void {
+    const current = this.inference();
+    this.inference.set(null);
+    if (slots && current?.committed === this.committedSlots()) this.setDraft(slots);
+    if (trigger.ownerDocument.activeElement?.closest('vc-harmony-inference-dialog')) trigger.focus();
+  }
 }

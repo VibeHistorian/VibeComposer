@@ -75,6 +75,7 @@ function fixture({ compactHistory = false, dialogData = null, reactivity, contex
       : name === '@angular/aria/combobox' ? { Combobox: class Combobox {}, ComboboxPopup: class {}, ComboboxWidget: class {} }
       : name === '@angular/aria/listbox' ? { Listbox: class {}, Option: class {} }
       : name === '@angular/cdk/overlay' ? { CdkConnectedOverlay: class {} }
+      : name === '@angular/cdk/scrolling' ? { CdkScrollable: class {} }
       : name.startsWith('.') ? load(path.resolve(path.dirname(absolute), name + '.ts')) : require(name), module, module.exports);
     return module.exports;
   }

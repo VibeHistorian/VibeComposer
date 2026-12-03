@@ -1,10 +1,10 @@
-:host { display: block; width: min(660px, 94vw); }
-.inference-dialog { max-height: 85dvh; overflow: auto; padding: 18px; border: 1px solid var(--border-strong); border-radius: var(--radius-panel-large); background: var(--surface-base); color: var(--text-primary); }
+:host { display: block; width: max-content; max-width: calc(100vw - 16px); }
+.inference-dialog { max-height: calc(100dvh - 16px); box-sizing: border-box; overflow: auto; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-panel-large); background: var(--surface-base); color: var(--text-primary); }
 header, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h2 { margin: 0; font: 600 18px var(--font-ui); }
-p { margin: 8px 0 12px; color: var(--text-muted); font: 12px/1.5 var(--font-ui); }
-.suggestions { display: grid; gap: 6px; }
-.suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+h2 { margin: 0; font: 600 15px var(--font-ui); }
+p { margin: 4px 0 8px; color: var(--text-muted); font: 12px/1.5 var(--font-ui); }
+.suggestions { display: grid; gap: 4px; }
+.suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 .suggestion.selected { border-color: var(--border-accent); background: var(--surface-accent); }
 label { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
 input { flex: 0 0 auto; margin: 0 2px; accent-color: var(--accent-primary); }
@@ -12,9 +12,8 @@ input:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2p
 .progression { display: flex; flex-wrap: wrap; gap: 4px; }
 .chord { display: grid; justify-items: center; gap: 2px; padding: 3px 6px; border-radius: var(--radius-control); background: var(--surface-input); font: 11px var(--font-mono); }
 .chord small { color: var(--text-muted); font-size: 10px; white-space: nowrap; }
-.vc-button { min-width: 48px; padding: 6px 10px; font: 12px var(--font-ui); }
-header .vc-button { min-width: auto; }
+.vc-button { padding: 4px 7px; font: 12px var(--font-ui); }
 .apply-harmony:not(:disabled) { --button-border: 1px solid var(--border-accent); --button-background: var(--surface-accent); }
 .vc-button:disabled { opacity: .5; }
 .error { color: var(--color-danger); }
-footer { justify-content: flex-end; margin-top: 14px; }
+footer { justify-content: flex-end; margin-top: 8px; }
