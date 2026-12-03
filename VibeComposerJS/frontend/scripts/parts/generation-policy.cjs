@@ -923,9 +923,9 @@ test('Arp direction covers every selection and Bass randomized variance stays wi
   }
   assert.deepEqual([...directions].sort(), ['down', 'down-up', 'frog-down', 'frog-up', 'random', 'up', 'up-down']);
   assert.ok(variances.has(0) && variances.has(50));
+  const second = service.addTrack('bass'), sectionId = service.project().arrangement[0].id;
   service.updatePartSettings({ kind: 'global-role', role: 'bass' }, { noteVariation: 100 });
   assert.equal(service.project().tracks.find(track => track.role === 'bass').generatorSettings.noteVariation, 100);
-  const second = service.addTrack('bass'), sectionId = service.project().arrangement[0].id;
   service.updatePartSettings({ kind: 'section-track', sectionId, trackId: second }, { noteVariation: 90 });
   service.setTrackRerollLock(second, true);
   const previous = service.exportProjectJson();

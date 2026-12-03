@@ -1,6 +1,6 @@
 import { transferManualParameters } from '../music/manual-phrase-processing';
 import { followHarmonyMode } from '../music/harmony-mode';
-import { MAX_DRUM_SOUNDS } from '../music/drum-instruments';
+import { isDrumPitch, MAX_DRUM_SOUNDS } from '../music/drum-instruments';
 import { projectDrumPitches, reconcileDrumKit } from './project-drum-kit';
 import { ACCOMPANIMENT_ROLES, accompanimentSectionPatch, accompanimentTargets, planAccompanimentReroll } from './project-accompaniment-reroll';
 import { drumKitSectionPatch, rerollDrumKit, type DrumKitRerollScope } from './project-drum-reroll';
@@ -1331,7 +1331,8 @@ export class ProjectService {
       || scorePoint.scope !== undefined && scorePoint.scope !== 'section' && scorePoint.scope !== 'global')) return undefined;
     const count = current.trackRerollCounts?.[role] ?? 0;
     if (scorePoint && count >= 2147483647) return undefined;
-    const source = current.tracks.find((track) => track.role === role) ?? DEFAULT_TRACKS.find(track => track.role === role)!;
+    const defaults = DEFAULT_TRACKS.find(track => track.role === role)!;
+    const source = scorePoint ? current.tracks.find(track => track.role === role) ?? defaults : defaults;
     const nextNumber = current.tracks.reduce((maximum, track) => {
       const match = new RegExp(`^track-${role}-(\\d+)$`).exec(track.id);
       return match ? Math.max(maximum, Number(match[1])) : maximum;
@@ -1339,9 +1340,13 @@ export class ProjectService {
     const id = `track-${role}-${nextNumber}`;
     const channel = assignTrackMidiChannel(role, current.tracks);
     const kit = role === 'drums' && this.behaviorSettings().drumRerollMode === 'kit';
-    const retainedPitches = kit ? projectDrumPitches(current) : [];
-    const drumDefaults = retainedPitches.length === MAX_DRUM_SOUNDS && !retainedPitches.includes(DEFAULT_DRUM_SETTINGS.pitch) && source.role === 'drums'
-      ? { ...DEFAULT_DRUM_SETTINGS, pitch: source.generatorSettings.pitch } : DEFAULT_DRUM_SETTINGS;
+    const retainedPitches = role === 'drums' && (kit || !scorePoint) ? projectDrumPitches(current) : [];
+    let drumDefaults = DEFAULT_DRUM_SETTINGS;
+    if (retainedPitches.length === MAX_DRUM_SOUNDS && !retainedPitches.includes(drumDefaults.pitch)) {
+      // Reuse a supported sound when the kit has no room for the default kick.
+      const pitch = scorePoint && source.role === 'drums' ? source.generatorSettings.pitch : retainedPitches.find(isDrumPitch);
+      if (pitch !== undefined) drumDefaults = { ...drumDefaults, pitch };
+    }
     let track = { ...source, id, name: `${role[0].toUpperCase()}${nextNumber}`, midiChannel: channel,
       mix: { ...source.mix, muted: false, solo: false },
       generatorSettings: copyPartSettings(role === 'drums' ? drumDefaults : source.generatorSettings),
@@ -1349,11 +1354,10 @@ export class ProjectService {
       rerollLocked: false,
       instrumentLocked: false,
       ...(kit ? { drumPan: undefined, parameterLocks: undefined, mix: { ...source.mix, muted: false, solo: false, panPercent: 0 } } : {}),
-      editedPhrase: role === 'drums' ? undefined : source.editedPhrase?.map((note) => ({ ...note })),
+      editedPhrase: undefined,
       phraseGlides: undefined,
-      phraseEdits: role === 'drums' ? undefined : source.phraseEdits?.map(edit => ({ ...edit, notes: edit.notes.map(note => ({ ...note })) })) } as CompositionTrack;
+      phraseEdits: undefined } as CompositionTrack;
     if (scorePoint && !kit) {
-      track = { ...track, editedPhrase: undefined, phraseEdits: undefined } as CompositionTrack;
       const members = [...current.tracks.filter(member => member.role === role), track];
       const seed = this.trackRerollSeed(current, role, count);
       const drumContext = { onlyAdd: true, totalTracks: members.length, reservedPitches: projectDrumPitches(current),

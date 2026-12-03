@@ -2042,7 +2042,7 @@ test('freezing mixed cells preserves each effective track, including omitted def
   service.updatePartSettings(cell, { octaveInterval: true });
   assert.deepEqual([effective(first), effective(second)], values.map(value => ({ ...value, octaveInterval: true })), 'group edits replace the edited snapshot field');
   const third = service.addTrack('bass');
-  assert.equal(effective(third).transpose, -12);
+  assert.equal(effective(third).transpose, 0, 'new members start with the role default');
   assert.equal(effective(third).octaveInterval, true, 'new members keep inheriting the cell');
   const beforeReset = service.exportProjectJson();
   assert.equal(service.resetCellPartSettings(cell), 'changed');

@@ -73,6 +73,52 @@ test('note removal clears track presence in one or all sections with one undo, p
   }
 });
 
+test('role header adds a default track to a populated role using the first free MIDI channel', () => {
+  const { service, workspace, load } = fixture({ contextualMelody: false });
+  const { DEFAULT_TRACKS } = load('core/project/project-defaults.ts');
+  service.updateTrack('track-chords-1', { midiChannel: 6 });
+  for (const defaults of DEFAULT_TRACKS) {
+    const { id, role } = defaults;
+    service.updateTrackGeneratorSettings(id, { velocityMin: 1 });
+    service.updateTrack(id, { mix: { volumePercent: 23, panPercent: 45, ...(role === 'drums' ? {} : { program: 127 }) } });
+    service.setParameterLocks({ kind: 'global-track', trackId: id }, ['velocityMin'], true);
+    assert.equal(service.updateTrackPhrase(id, [{ id: 'manual', midi: role === 'drums' ? 38 : 60,
+      startBeat: 0, durationBeats: 1, velocity: 90 }]), true);
+    const before = service.exportProjectJson();
+    workspace.addTrack(role);
+    const added = service.project().tracks.at(-1);
+    assert.notEqual(added.id, id);
+    assert.equal(added.id, workspace.selectedTrackId());
+    assert.equal(added.role, role);
+    assert.equal(added.midiChannel, role === 'drums' ? 10 : 2);
+    assert.deepEqual(added.generatorSettings, defaults.generatorSettings);
+    assert.deepEqual(added.mix, defaults.mix);
+    assert.equal(added.parameterLocks, undefined);
+    assert.equal(added.editedPhrase, undefined);
+    service.undo();
+    assert.equal(service.exportProjectJson(), before);
+  }
+});
+
+test('adding a default drum track to a full kit reuses a retained sound', () => {
+  const { service, load } = fixture();
+  const { DEFAULT_TRACKS } = load('core/project/project-defaults.ts');
+  const { DRUM_INSTRUMENTS, MAX_DRUM_SOUNDS } = load('core/music/drum-instruments.ts');
+  const defaults = DEFAULT_TRACKS.find(track => track.role === 'drums');
+  const pitches = DRUM_INSTRUMENTS.map(instrument => instrument.midi).filter(pitch => pitch !== defaults.generatorSettings.pitch)
+    .slice(0, MAX_DRUM_SOUNDS);
+  const kit = pitches.map((pitch, index) => ({ ...defaults, id: 'kit-' + index,
+    generatorSettings: { ...defaults.generatorSettings, pitch, velocityMin: 1 } }));
+  assert.equal(service.loadTrackPreset('drums', kit, true), 'changed');
+  const slots = service.project().drumSlots;
+  const id = service.addTrack('drums');
+  const added = service.project().tracks.find(track => track.id === id);
+  assert.ok(added);
+  assert.ok(pitches.includes(added.generatorSettings.pitch));
+  assert.deepEqual(added.generatorSettings, { ...defaults.generatorSettings, pitch: added.generatorSettings.pitch });
+  assert.deepEqual(service.project().drumSlots, slots);
+});
+
 test('score track creation rerolls each role, targets section/global presence and undoes in one step', () => {
   for (const scope of ['section', 'global']) for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) {
     const { service, load } = multiSectionFixture();
