@@ -16,11 +16,17 @@
     <span class="octave-boundary" aria-hidden="true" [style.top.px]="line.y"
       [style.height.px]="line.height" [style.opacity]="line.opacity"></span>
   }
-  @if (glideLane(); as lane) {
-    <div class="glide-scale" aria-hidden="true" [style.height.px]="glideLaneHeight">
-      <span>{{ lane === 'pitch' ? '+2 st' : '100%' }}</span>
-      <span>{{ lane === 'pitch' ? '0' : '50%' }}</span>
-      <span>{{ lane === 'pitch' ? '−2 st' : '0%' }}</span>
+  @let lane = glideLane();
+  @if (lane || velocityVisible()) {
+    <div class="lane-scale" aria-hidden="true" [style.height.px]="laneScaleHeight">
+      @if (lane) {
+        <span>{{ lane === 'pitch' ? '+2 st' : '100%' }}</span>
+        <span>{{ lane === 'pitch' ? '0' : '50%' }}</span>
+        <span>{{ lane === 'pitch' ? '−2 st' : '0%' }}</span>
+      } @else {
+        <span>127</span>
+        <span>0</span>
+      }
     </div>
   }
 </div>

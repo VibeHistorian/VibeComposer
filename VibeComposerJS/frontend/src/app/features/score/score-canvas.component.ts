@@ -153,7 +153,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly glideOrigin = input(0);
   readonly glideDisabled = input(false);
   readonly glideStroke = output<readonly GlideSegment[]>();
-  readonly glideLaneHeight = VELOCITY_HEIGHT;
+  readonly laneScaleHeight = VELOCITY_HEIGHT;
   private readonly viewportTime = signal<ScoreTimeGeometry>({ width: 0, horizontalScale: 1, horizontalOffset: 0, totalBeats: 1 });
   readonly glideTime = computed(() => {
     const time = this.viewportTime();

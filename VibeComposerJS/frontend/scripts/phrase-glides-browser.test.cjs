@@ -47,6 +47,7 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
         const tool = label => buttons('.score-lane-controls button', label);
         const channel = name => document.querySelector('vc-select[aria-label="MIDI channel ' + name + '"]');
         const lane = () => document.querySelector('vc-score-glide-lane canvas');
+        const laneMarkers = () => [...document.querySelectorAll('.lane-scale span')].map(marker => marker.textContent.trim());
         const choose = async value => changeControl(await wait(() => document.querySelector('#phrase-lane')), value);
         const open = async () => {
           (await wait(() => document.querySelector('.track-group.bass .track-select'))).click();
@@ -140,16 +141,19 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
     const geometry = await evaluate(`
       await open();
       const defaultLane = document.querySelector('#phrase-lane').textContent.trim();
+      const velocityMarkers = laneMarkers();
       await choose('pitch');
       await wait(lane);
       await wait(() => ink() > 0);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       lane().scrollIntoView({ block: 'nearest' });
       const rect = lane().getBoundingClientRect();
-      return { defaultLane, initialInk: ink(), x0: rect.left + rect.width * .25, x1: rect.left + rect.width * .6,
+      return { defaultLane, velocityMarkers, pitchMarkers: laneMarkers(), initialInk: ink(), x0: rect.left + rect.width * .25, x1: rect.left + rect.width * .6,
         y0: rect.bottom - 5, y1: rect.top + 5 };
     `);
     assert.match(geometry.defaultLane, /Note velocity/);
+    assert.deepEqual(geometry.velocityMarkers, ['127', '0']);
+    assert.deepEqual(geometry.pitchMarkers, ['+2 st', '0', '−2 st']);
     const { x0, x1, y0, y1, initialInk } = geometry;
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (x0 + x1) / 2, y: (y0 + y1) / 2, buttons: 1 });
