@@ -364,7 +364,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private playhead = 0;
   private hoverX: number | null = null;
   private hoveredNote: { area: NoteHitArea; zone: 'start' | 'move' | 'duration' | 'velocity' } | null = null;
-  private focusedNoteIndex = -1;
   private destroyed = false;
   private width = 0;
   private height = 0;
@@ -402,9 +401,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     canvas?.removeEventListener('dblclick', this.onDoubleClick);
     canvas?.removeEventListener('pointermove', this.onPointerMove);
     canvas?.removeEventListener('pointerleave', this.onPointerLeave);
-    canvas?.removeEventListener('keydown', this.onCanvasKeydown);
-    canvas?.removeEventListener('focus', this.onCanvasFocus);
-    canvas?.removeEventListener('blur', this.onCanvasBlur);
     canvas?.removeEventListener('wheel', this.onCanvasWheel);
     canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.staticSprite?.destroy({ texture: true, textureSource: true });
@@ -470,7 +466,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       canvas.style.outline = 'none';
       canvas.setAttribute('role', 'application');
       canvas.setAttribute('tabindex', '0');
-      canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter');
+      canvas.setAttribute('aria-label', 'Song score');
+      canvas.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
       host.appendChild(canvas);
       canvas.addEventListener('click', this.onCanvasClick);
       canvas.addEventListener('contextmenu', this.onContextMenu);
@@ -482,9 +479,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       canvas.addEventListener('dblclick', this.onDoubleClick);
       canvas.addEventListener('pointermove', this.onPointerMove);
       canvas.addEventListener('pointerleave', this.onPointerLeave);
-      canvas.addEventListener('keydown', this.onCanvasKeydown);
-      canvas.addEventListener('focus', this.onCanvasFocus);
-      canvas.addEventListener('blur', this.onCanvasBlur);
       // A non-passive listener is required to suppress browser Ctrl+wheel zoom.
       canvas.addEventListener('wheel', this.onCanvasWheel, { passive: false });
       canvas.addEventListener('webglcontextrestored', this.onContextRestored);
@@ -603,14 +597,10 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   }
 
   private readonly onCanvasClick = (event: MouseEvent): void => {
-    if (event.detail > 0) this.pointerFocused = true;
     if (this.suppressClick) { this.suppressClick = false; return; }
     if (this.editable()) return;
     if (event.button && event.button !== 0) return;
     const area = this.hitAreaAt(event);
-    this.focusedNoteIndex = area ? this.hitAreas.indexOf(area) : -1;
-    this.describeCanvas(area?.note);
-    this.requestDraw();
     if (area) {
       if (this.preferences.matchesShortcut('editScoreNote', event)) this.noteSelected.emit(area.note);
       else if (this.preferences.matchesShortcut('selectScoreNoteTrack', event)) this.noteTrackSelected.emit(area.note);
@@ -769,45 +759,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.requestDraw(this.editable() ? 'overlay' : 'guides');
   };
 
-  private readonly onCanvasFocus = (): void => {
-    if (this.focusedNoteIndex < 0 && this.hitAreas.length > 0) {
-      this.focusedNoteIndex = 0;
-      this.describeCanvas(this.hitAreas[0].note);
-      this.requestDraw();
-    }
-  };
-
-  private pointerFocused = false;
-  private readonly onCanvasBlur = (): void => { this.pointerFocused = false; };
-
-  private readonly onCanvasKeydown = (event: KeyboardEvent): void => {
-    if (this.hitAreas.length === 0) return;
-    if (!this.pointerFocused && (event.key === 'ArrowRight' || event.key === 'ArrowDown')) {
-      event.preventDefault();
-      this.focusedNoteIndex = (this.focusedNoteIndex + 1 + this.hitAreas.length) % this.hitAreas.length;
-    } else if (!this.pointerFocused && (event.key === 'ArrowLeft' || event.key === 'ArrowUp')) {
-      event.preventDefault();
-      this.focusedNoteIndex = this.focusedNoteIndex <= 0 ? this.hitAreas.length - 1 : this.focusedNoteIndex - 1;
-    } else if (event.key === 'Enter' && this.focusedNoteIndex >= 0 && this.focusedNoteIndex < this.hitAreas.length) {
-      event.preventDefault();
-      this.noteSelected.emit(this.hitAreas[this.focusedNoteIndex].note);
-      return;
-    } else {
-      return;
-    }
-    const note = this.hitAreas[this.focusedNoteIndex].note;
-    this.describeCanvas(note);
-    this.requestDraw();
-  };
-
-  private describeCanvas(note?: ScoreCanvasNote): void {
-    const canvas = this.app?.canvas;
-    if (!canvas) return;
-    canvas.setAttribute('aria-label', note
-      ? `Song score. Selected ${note.color} note, pitch ${note.midi}, velocity ${note.velocity}. Use arrow keys to choose a note and Enter to edit.`
-      : `Song score with ${this.hitAreas.length} notes. Use arrow keys to choose a note and Enter to edit.`);
-  }
-
   private hitAreaAt(event: MouseEvent | PointerEvent): NoteHitArea | undefined {
     const canvas = this.app?.canvas;
     if (!canvas) return undefined;
@@ -906,7 +857,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (!this.editable() || !this.app) return;
     event.preventDefault();
     this.app.canvas.focus?.();
-    this.pointerFocused = true;
     const area = this.hitAreaAt(event);
     if (this.preferences.matchesShortcut('applyPhrase', event)) this.middlePress = { pointerId: event.pointerId, startedEmpty: this.emptyCanvasPoint(event), canApply: false };
     const bounds = this.app.canvas.getBoundingClientRect();
@@ -1190,7 +1140,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const Color = this.colorClass;
     if (!graphics || !Color) return;
     graphics.clear();
-    const focusedNote = this.hitAreas[this.focusedNoteIndex]?.note;
     this.hitAreas = [];
     this.seekOnsets = [];
     this.hoveredNote = null;
@@ -1539,8 +1488,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       addHitArea(hitArea, this.hitColumnCount, this.hitAreaBuckets);
     }
 
-    this.focusedNoteIndex = focusedNote ? this.hitAreas.findIndex((area) => area.note.id === focusedNote.id && area.note.part === focusedNote.part && area.note.startBeat === focusedNote.startBeat) : -1;
-    this.describeCanvas(this.hitAreas[this.focusedNoteIndex]?.note);
     this.requestDraw('static');
   }
 
@@ -1722,11 +1669,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
           }
         }
       }
-    }
-    const focused = this.hitAreas[this.focusedNoteIndex];
-    if (focused) {
-      graphics.roundRect(focused.x - 1, focused.y - 1, focused.width + 2, focused.height + 2, 3)
-        .stroke({ color: accent, alpha: 0.95, width: 1 });
     }
   }
 

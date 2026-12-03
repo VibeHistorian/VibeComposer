@@ -330,13 +330,15 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const position=()=>Number(document.querySelector('[aria-label="Song position"]').getAttribute('aria-valuenow'));
     for(let i=0;i<4;i++) press('ArrowLeft');
     await wait(()=>position()===0);
+    canvas.blur();
+    canvas.focus();
     for(const percent of [25,50,75]){
       press('ArrowRight'); await wait(()=>position()===percent);
     }
     press('ArrowRight'); press('ArrowUp'); press('ArrowDown');
     await new Promise(requestAnimationFrame);
-    return position()===75 && document.querySelector('#part-inspector').dataset.controlRole==='bass';
-  })()`),true,'arrows move by measure after focusing the phrase grid with the pointer');
+    return position()===75 && selectedNoteCount()===1 && document.querySelector('#part-inspector').dataset.controlRole==='bass';
+  })()`),true,'horizontal arrows move by measure with pointer and keyboard focus while preserving the note selection');
   const placementStarts=await evaluate(`(async()=>{${waitCode}
     const canvas=document.querySelector('vc-score-canvas canvas'),bounds=canvas.getBoundingClientRect();
     const row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="60"]').getBoundingClientRect();
