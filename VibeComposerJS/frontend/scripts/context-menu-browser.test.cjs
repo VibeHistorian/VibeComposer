@@ -42,14 +42,11 @@ for (const width of [1440, 780]) test(`track context menu at ${width}px`, { skip
  const sectionPhrase=()=>read().arrangement.find(s=>s.trackPhrases?.[chordId])?.trackPhrases[chordId];
  const button=(selector,label)=>[...document.querySelectorAll(selector)].find(b=>b.textContent.trim()===label);
  const restoreButton=()=>button('.track-actions button','Restore');
- const editVelocity=async applyLabel=>{
+ const editPhrase=async applyLabel=>{
    menuButton('Edit notes').click();
    await wait(()=>document.querySelector('#phrase-grid'),'phrase editor');
    ensure(document.querySelector('#part-inspector').dataset.controlRole==='chords','edited the context track');
-   (await wait(()=>button('#part-inspector button','Select all'),'select notes')).click();
-   const velocity=await wait(()=>document.querySelector('#note-velocity'),'selected note velocity');
-   velocity.value=Number(velocity.value)===90?'91':'90';
-   velocity.dispatchEvent(new Event('change',{bubbles:true}));
+   await changeControl(await wait(()=>document.querySelector('[aria-label="Transpose phrase"]'),'phrase transpose'), '1');
    const apply=await wait(()=>button('[aria-label="Score edit actions"] button:enabled',applyLabel),'apply phrase edit');
    apply.scrollIntoView({block:'nearest',inline:'nearest'});
    const rect=apply.getBoundingClientRect();
@@ -63,13 +60,13 @@ for (const width of [1440, 780]) test(`track context menu at ${width}px`, { skip
  ensure(!restoreButton(),'generated track has no inspector restore action');
  await openMenu(chords);
  ensure(!menuButton('Restore generated'),'generated track has no restore action');
- await editVelocity('✔Section');
+ await editPhrase('✔Section');
  const localNotes=JSON.stringify(await wait(sectionPhrase,'local phrase saved'));
  ensure(!globalEditIndicator(),'local-only edit has no global indicator');
  ensure(!restoreButton(),'local-only edit has no inspector restore action');
  await openMenu(chords);
  ensure(!menuButton('Restore generated'),'local-only edit has no restore action');
- await editVelocity('✔Global');
+ await editPhrase('✔Global');
  await wait(()=>chordTrack()?.phraseEdits?.length,'global phrase edit saved');
  await wait(globalEditIndicator,'global edit indicator shown on the lock button');
  await openMenu(chords);

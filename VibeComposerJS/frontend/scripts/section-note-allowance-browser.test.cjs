@@ -1,4 +1,5 @@
 const { clearWorkspace } = require('./support/workspace-browser.cjs');
+const { withPhraseDraftReader } = require('./support/phrase-draft-browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,8 @@ const test = require('node:test');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 
 test('production score edits pickups and late notes with 00/END space and retains the owning section', { timeout: 60000 }, async () => {
-  const server = createBrowserServer({ root: requireProductionBuild() });
+  const root = requireProductionBuild();
+  const server = createBrowserServer({ root, html: withPhraseDraftReader(fs.readFileSync(path.join(root, 'index.html'), 'utf8')) });
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/section-allowance-'));
   const child = launchBrowser(findBrowser(), ['--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking',
@@ -49,22 +51,22 @@ test('production score edits pickups and late notes with 00/END space and retain
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
     await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
     const bounds = await evaluate(`(async()=>{${helpers}
-      const start=await wait(()=>document.querySelector('#note-start'));
-      const before={start:Number(start.value),minimum:Number(start.min),maximum:Number(start.max)};
-      await changeControl(start,'7');
-      await changeControl(document.querySelector('#note-length'),'2');
+      await wait(()=>selectedNoteCount()===1);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      dragPhraseNote(phraseNotePoint(7.5,52),phraseNotePoint(6.5,52));
+      await new Promise(requestAnimationFrame);
+      dragPhraseNote(phraseNotePoint(6.998,52),phraseNotePoint(7.998,52));
       (await wait(()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Section'&&!b.disabled))).click();
-      await wait(()=>!document.querySelector('#note-start'));
+      await wait(()=>!document.querySelector('#phrase-grid'));
       await wait(()=>read().arrangement[0].trackPhrases?.[read().tracks.find(t=>t.role==='bass').id]?.find(n=>n.id==='late')?.startBeat===6);
       const p=read(),id=p.tracks.find(t=>t.role==='bass').id;
-      return {before,notes:p.arrangement[0].trackPhrases[id]};
+      return p.arrangement[0].trackPhrases[id];
     })()`);
-    assert.deepEqual(bounds.before, { start: 8, minimum: -3, maximum: 8 });
-    assert.equal(bounds.notes.length, 3);
-    assert.equal(bounds.notes.find(note => note.id === 'pickup').startBeat, -4);
-    assert.equal(bounds.notes.find(note => note.id === 'cross').durationBeats, 3);
-    assert.equal(bounds.notes.find(note => note.id === 'late').startBeat, 6);
-    assert.equal(bounds.notes.find(note => note.id === 'late').durationBeats, 2);
+    assert.equal(bounds.length, 3);
+    assert.equal(bounds.find(note => note.id === 'pickup').startBeat, -4);
+    assert.equal(bounds.find(note => note.id === 'cross').durationBeats, 3);
+    assert.equal(bounds.find(note => note.id === 'late').startBeat, 6);
+    assert.equal(bounds.find(note => note.id === 'late').durationBeats, 2);
     const screenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/section-note-allowance.png'), Buffer.from(screenshot.data, 'base64'));
   } finally {

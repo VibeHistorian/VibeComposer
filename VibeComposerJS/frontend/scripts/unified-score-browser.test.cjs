@@ -1,5 +1,6 @@
 const { multiSectionProject, withMultiSectionProject } = require('./support/multi-section-project.cjs');
 const { clearWorkspace, readSetting } = require('./support/workspace-browser.cjs');
+const { withPhraseDraftReader } = require('./support/phrase-draft-browser.cjs');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'); const path=require('node:path'); const test=require('node:test');
@@ -7,7 +8,7 @@ const browser=findBrowser();
 test('unified score keeps the workspace, filters drums and applies contextual harmonic and drum edits', {skip:!browser,timeout:60000},async()=>{
  const root=requireProductionBuild();
  const html=withMultiSectionProject(fs.readFileSync(path.join(root,'index.html'),'utf8'));
- const server=createBrowserServer({ root, html });
+ const server=createBrowserServer({ root, html: withPhraseDraftReader(html) });
  await listen(server);
  const profile=fs.mkdtempSync(path.resolve(__dirname,'../.angular/unified-score-'));
  const child=launchBrowser(browser,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--window-size=1600,1100','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port]);
@@ -266,7 +267,29 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const overviewViewport=await evaluate(`(()=>{const canvas=document.querySelector('vc-score-canvas canvas');const c=canvas.getBoundingClientRect();canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-346.57,ctrlKey:true,clientX:c.left,clientY:c.top+10,bubbles:true,cancelable:true}));const content=document.querySelector('vc-score-canvas .horizontal-scroll > div');return content.style.width;})()`);
   const point=await evaluate(`(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const canvas=document.querySelector('vc-score-canvas canvas');canvas.scrollIntoView({block:'center'});const c=canvas.getBoundingClientRect(),key=document.querySelector('.pitch-key:not(.drum-label)[data-midi="48"]').getBoundingClientRect();return {x:c.left+c.width/32,y:key.top+key.height/2};})()`);
   await command('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
-  const edit=await evaluate(`(async()=>{${waitCode}await wait(()=>document.querySelector('#note-velocity'));return {arrangement:!!document.querySelector('vc-arrangement-overview canvas'),settings:!!document.querySelector('.part-settings-panel'),local:[...document.querySelectorAll('.score-display-header button')].some(b=>b.textContent==='✔Section'),noStepGrid:!document.querySelector('.drum-grid')};})()`);for(const v of Object.values(edit))assert.equal(v,true);
+  const edit = await evaluate(`(async()=>{${waitCode}
+    await wait(()=>selectedNoteCount()===1);
+    const inspector = document.querySelector('#part-inspector');
+    const count = inspector.querySelector('.selected-note-count');
+    const selection = inspector.querySelector('.phrase-selection');
+    const tools = inspector.querySelector('.phrase-tools');
+    const divider = inspector.querySelector('.phrase-timing-controls + hr + vc-live-recording');
+    return {
+      arrangement: !!document.querySelector('vc-arrangement-overview canvas'),
+      settings: !!document.querySelector('.part-settings-panel'),
+      local: [...document.querySelectorAll('.score-display-header button')].some(button=>button.textContent==='✔Section'),
+      noStepGrid: !document.querySelector('.drum-grid'),
+      selectionSummary: count.textContent.trim()==='1 note selected' && count===selection.lastElementChild
+        && selection===inspector.lastElementChild && selection.firstElementChild.matches('.phrase-actions')
+        && getComputedStyle(selection).borderTopWidth==='1px',
+      timeGridFirst: tools.firstElementChild.htmlFor==='phrase-grid' && !!tools.querySelector('#phrase-grid + hr + label[for="phrase-timing-grid"]')
+        && getComputedStyle(tools).borderTopWidth==='1px',
+      recordingDivider: !!divider && getComputedStyle(divider.previousElementSibling).borderTopWidth==='1px',
+      noTopDivider: getComputedStyle(inspector.querySelector('.restore-panel')).borderTopWidth==='0px',
+      noHelpOrNoteFields: !inspector.querySelector('.phrase-help, #note-pitch, #note-start, #note-length, #note-velocity, .remove-note'),
+    };
+  })()`);
+  for (const [check, passed] of Object.entries(edit)) assert.equal(passed, true, check);
   await capture('unified-score-edit');
   assert.equal(await evaluate(`(() => {
     const canvas = document.querySelector('vc-score-canvas canvas').getBoundingClientRect();
@@ -279,8 +302,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const inspector = document.querySelector('#part-inspector');
     const style = getComputedStyle(inspector);
     return inspector.dataset.controlRole === 'bass'
-      && style.getPropertyValue('--accent-primary').trim() === style.getPropertyValue('--role-bass').trim()
-      && getComputedStyle(document.querySelector('#note-velocity')).accentColor === getComputedStyle(inspector.querySelector('.edit-mark')).color;
+      && style.getPropertyValue('--accent-primary').trim() === style.getPropertyValue('--role-bass').trim();
   })()`), true, 'phrase inspector colors follow the edited bass track rather than the remembered arpeggio');
   assert.equal(await evaluate(`(async()=>{${waitCode}
     const canvas=document.querySelector('vc-score-canvas canvas'), bounds=canvas.getBoundingClientRect();
@@ -293,7 +315,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     canvas.dispatchEvent(new PointerEvent('pointerup',point));
     canvas.dispatchEvent(new MouseEvent('click',point));
     await wait(()=>Number(position.getAttribute('aria-valuenow'))!==before);
-    return !!document.querySelector('#note-velocity')
+    return selectedNoteCount()===1
       && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global').disabled
       && sessionStorage.getItem('vibecomposer.project.v12')===saved;
   })()`),true,'Plain left click on empty phrase grid seeks the global transport without changing the draft or selection');
@@ -316,6 +338,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="60"]').getBoundingClientRect();
     const starts=[];
     const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
+    const existing = await readPhraseDraft();
     const point={bubbles:true,cancelable:true,button:0,pointerId:1,clientX:bounds.left+bounds.width*.637,clientY:row.top+row.height/2};
     for(const modifiers of [{ctrlKey:true},{shiftKey:true}]){
       canvas.dispatchEvent(new PointerEvent('pointermove',{...point,...modifiers}));
@@ -324,7 +347,8 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       canvas.dispatchEvent(new PointerEvent('pointerdown',{...point,...modifiers}));
       canvas.dispatchEvent(new PointerEvent('pointerup',{...point,...modifiers}));
       await wait(()=>!apply().disabled);
-      starts.push(Number(document.querySelector('#note-start').value)-1);
+      const placed = await waitForPhraseNote(note=>!existing.some(original=>original.startBeat===note.startBeat && original.midi===note.midi));
+      starts.push(placed.startBeat);
       canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
       await wait(()=>apply().disabled);
     }
@@ -340,14 +364,14 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await wait(()=>document.querySelector('.transport-dock button[aria-label="Pause"]'));
     press(canvas,{repeat:true});
     if(!document.querySelector('.transport-dock button[aria-label="Pause"]'))throw Error('Held Space must not toggle again');
-    if(press(document.querySelector('#note-pitch')))throw Error('Field must keep Space');
+    if(press(document.querySelector('[aria-label="Generation seed"]')))throw Error('Field must keep Space');
     const pauseButton=document.querySelector('.transport-dock button[aria-label="Pause"]');
     if(press(pauseButton))throw Error('Button must keep Space activation: '+pauseButton.outerHTML);
     press(canvas);await wait(()=>document.querySelector('.transport-dock button[aria-label="Resume"]'));
     press(canvas);await wait(()=>document.querySelector('.transport-dock button[aria-label="Pause"]'));
     press(canvas);await wait(()=>document.querySelector('.transport-dock button[aria-label="Resume"]'));
     document.querySelector('[aria-label="Stop"]').click();
-    return !!document.querySelector('#note-velocity');
+    return !!document.querySelector('#phrase-grid');
   })()`),true,'Space starts, pauses and resumes from the phrase grid while fields and buttons retain their Space behavior');
   const shortcuts = await evaluate(`(async()=>{${waitCode}
     if (document.querySelector('#phrase-grid').getAttribute("value") !== '0.25') throw Error('Initial grid does not match snapping');
@@ -365,15 +389,16 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     if (snap.getAttribute('value') !== 'global' || !document.querySelector('.pitch-key.in-scale')) throw Error('Global snapping must start enabled and highlight rows');
     await changeControl(snap,'section');
     await wait(()=>snap.getAttribute('value')==='section');
-    const pitchEdit=()=>document.querySelector('#note-pitch');
-    pitchEdit().value='49';pitchEdit().dispatchEvent(new Event('change',{bubbles:true}));
+    const dragPitch=(from,to)=>dragPhraseNote(phraseNotePoint(.5,from),phraseNotePoint(.5,to));
+    dragPitch(48,49);
     await new Promise(r=>requestAnimationFrame(r));
-    if (pitchEdit().value !== '48' || !apply().disabled) throw Error('Pitch input must snap without creating an edit');
+    if (!(await readPhraseDraft()).some(note=>note.startBeat===0 && note.midi===48) || !apply().disabled) throw Error('Pitch drag must snap without creating an edit');
     await changeControl(snap,'off');await wait(()=>snap.getAttribute('value')==='off');
     if (document.querySelector('.pitch-key.in-scale')) throw Error('Scale highlight must turn off');
-    pitchEdit().value='49';pitchEdit().dispatchEvent(new Event('change',{bubbles:true}));
-    await wait(()=>pitchEdit().value==='49' && !apply().disabled && apply().classList.contains('active'));
-    key('z',{ctrlKey:true});await wait(()=>pitchEdit()?.value==='48' && apply().disabled);
+    dragPitch(48,49);
+    await wait(()=>!apply().disabled && apply().classList.contains('active'));
+    await waitForPhraseNote(note=>note.startBeat===0 && note.midi===49);
+    key('z',{ctrlKey:true});await wait(()=>apply().disabled);await waitForPhraseNote(note=>note.startBeat===0 && note.midi===48);
     await changeControl(snap,'global');await wait(()=>snap.getAttribute('value')==='global');
     const oldShortcut=new KeyboardEvent('keydown',{key:'t',ctrlKey:true,bubbles:true,cancelable:true});
     document.querySelector('vc-score-canvas canvas').dispatchEvent(oldShortcut);
@@ -383,14 +408,14 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const input=await wait(()=>{const field=document.querySelector('#phrase-transpose');return field && document.activeElement===field ? field : null;});
     input.value='12';input.dispatchEvent(new Event('input',{bubbles:true}));
     input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-    await wait(()=>Number(document.querySelector('#note-pitch')?.value)===60);
-    key('z',{ctrlKey:true});await wait(()=>Number(document.querySelector('#note-pitch')?.value)===48);
-    key('y',{ctrlKey:true});await wait(()=>Number(document.querySelector('#note-pitch')?.value)===60);
-    key('z',{ctrlKey:true});await wait(()=>Number(document.querySelector('#note-pitch')?.value)===48);
-    key('Delete');await wait(()=>!document.querySelector('#note-pitch'));
-    key('z',{ctrlKey:true});await wait(()=>Number(document.querySelector('#note-pitch')?.value)===48);
-    const pitch=document.querySelector('#note-pitch');
-    const typing=new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true});pitch.dispatchEvent(typing);
+    await waitForPhraseNote(note=>note.startBeat===0 && note.midi===60);
+    key('z',{ctrlKey:true});await waitForPhraseNote(note=>note.startBeat===0 && note.midi===48);
+    key('y',{ctrlKey:true});await waitForPhraseNote(note=>note.startBeat===0 && note.midi===60);
+    key('z',{ctrlKey:true});await waitForPhraseNote(note=>note.startBeat===0 && note.midi===48);
+    key('Delete');await wait(()=>selectedNoteCount()===0);
+    key('z',{ctrlKey:true});await waitForPhraseNote(note=>note.startBeat===0 && note.midi===48);
+    const field=document.querySelector('[aria-label="Generation seed"]');
+    const typing=new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true});field.dispatchEvent(typing);
     const persisted=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
     return {typingUnaffected:!typing.defaultPrevented,globalUntouched:persisted.tracks.find(t=>t.role==='bass').editedPhrase[0].midi===48,localUntouched:!persisted.arrangement[0].trackPhrases};
   })()`);
@@ -398,17 +423,18 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   assert.equal(await evaluate(`(async()=>{${waitCode}
     const change = changeControl;
     const transpose=document.querySelector('[aria-label="Transpose in semitones"]');
-    const pitch=()=>document.querySelector('#note-pitch');
+    const pitch=value=>waitForPhraseNote(note=>note.startBeat===0 && note.midi===value);
     const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
     const key=key=>document.querySelector('vc-score-canvas canvas').dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true}));
-    await change(transpose,'7');await wait(()=>pitch().value==='55');
-    if(!apply().disabled || !document.querySelector('.pitch-key:not(.drum-label)[data-midi="55"].in-scale')) throw Error('Transpose must update the roll and scale without dirtying the draft');
-    await change(pitch(),'57');await wait(()=>!apply().disabled);
-    await change(transpose,'-5');await wait(()=>pitch().value==='45');
-    key('z');await wait(()=>pitch().value==='43' && apply().disabled);
-    key('y');await wait(()=>pitch().value==='45' && !apply().disabled);
-    await change(transpose,'0');await wait(()=>pitch().value==='50');
-    key('z');await wait(()=>pitch().value==='48' && apply().disabled);
+    await change(transpose,'7');await pitch(55);
+    await wait(()=>document.querySelector('.pitch-key:not(.drum-label)[data-midi="55"].in-scale'));
+    if(!apply().disabled) throw Error('Transpose must update the roll and scale without dirtying the draft');
+    dragPhraseNote(phraseNotePoint(.5,55),phraseNotePoint(.5,57));await wait(()=>!apply().disabled);
+    await change(transpose,'-5');await pitch(45);
+    key('z');await pitch(43);await wait(()=>apply().disabled);
+    key('y');await pitch(45);await wait(()=>!apply().disabled);
+    await change(transpose,'0');await pitch(50);
+    key('z');await pitch(48);await wait(()=>apply().disabled);
     return true;
   })()`),true,'open phrase follows global transpose while preserving draft edits and history');
   const middleStart=await evaluate(`(()=>{const canvas=document.querySelector('vc-score-canvas canvas');const c=canvas.getBoundingClientRect();const row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="48"]').getBoundingClientRect();const section=document.querySelector(".score-ruler-section").getBoundingClientRect();return {x:section.left+section.width/32,y:row.top+row.height/2};})()`);
@@ -423,13 +449,16 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   assert.equal(Number(velocityMatch[1]),90+Number(velocityMatch[2]));
   await capture('velocity-drag-feedback');
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',...middleEnd,button:'left',modifiers:1,clickCount:1});
-  const middleGuard=await evaluate(`(async()=>{await new Promise(r=>requestAnimationFrame(r));const p=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));return {editing:!!document.querySelector('#note-velocity'),global:p.tracks.find(t=>t.role==='bass').editedPhrase[0].velocity,local:!!p.arrangement[0].trackPhrases};})()`);
+  const middleGuard=await evaluate(`(async()=>{await new Promise(r=>requestAnimationFrame(r));const p=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));return {editing:!!document.querySelector('#phrase-grid'),global:p.tracks.find(t=>t.role==='bass').editedPhrase[0].velocity,local:!!p.arrangement[0].trackPhrases};})()`);
   assert.deepEqual(middleGuard,{editing:true,global:90,local:false},'Velocity drag ending empty must not apply');
   const local=await evaluate(`(async()=>{${waitCode}
     const transpose=document.querySelector('[aria-label="Transpose in semitones"]');
     await changeControl(transpose, '7');
-    await wait(()=>document.querySelector('#note-pitch').value==='55');
-    const input=document.querySelector('#note-velocity');await changeControl(input, '115');
+    const note=await waitForPhraseNote(note=>note.startBeat===0 && note.midi===55);
+    await wait(()=>document.querySelector('.pitch-key[data-midi="55"]'));
+    const from=phraseNotePoint(.5,55);
+    dragPhraseNote(from,{...from,y:from.y+note.velocity-115},{altKey:true});
+    await waitForPhraseNote(note=>note.startBeat===0 && note.velocity===115);
     [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Section').click();
     await changeControl(transpose, '0');
     const p=await wait(()=>{const p=JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));return p.arrangement[0].trackPhrases&&p.transposeSemitones===0?p:null;});
@@ -440,13 +469,19 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const smart=await evaluate(`(async()=>{${waitCode}
     const read=()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
     // Let the gutter labels catch up with the restored overview before measuring the click target.
-    const open=async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const canvas=document.querySelector('vc-score-canvas canvas'),c=canvas.getBoundingClientRect(),row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="48"]').getBoundingClientRect();const point={bubbles:true,button:0,clientX:c.left+5,clientY:row.top+row.height/2};canvas.dispatchEvent(new PointerEvent('pointerdown',point));canvas.dispatchEvent(new MouseEvent('click',point));await wait(()=>document.querySelector('#note-velocity'));};
+    const open=async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const canvas=document.querySelector('vc-score-canvas canvas'),c=canvas.getBoundingClientRect(),row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="48"]').getBoundingClientRect();const point={bubbles:true,button:0,clientX:c.left+5,clientY:row.top+row.height/2};canvas.dispatchEvent(new PointerEvent('pointerdown',point));canvas.dispatchEvent(new MouseEvent('click',point));await wait(()=>selectedNoteCount()===1);};
     const exit=()=>{const canvas=document.querySelector('vc-score-canvas canvas'),c=canvas.getBoundingClientRect(),p={bubbles:true,cancelable:true,button:1,pointerId:7,clientX:c.left+c.width*.7,clientY:c.top+20};canvas.dispatchEvent(new PointerEvent('pointerdown',p));canvas.dispatchEvent(new PointerEvent('pointerup',p));canvas.dispatchEvent(new MouseEvent('auxclick',p));};
-    await open();const input=document.querySelector('#note-velocity');await changeControl(input, '119');exit();
-    await wait(()=>!document.querySelector('#note-velocity'));
+    await open();
+    await waitForPhraseNote(note=>note.startBeat===0 && note.velocity===115);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const from=phraseNotePoint(.5,48);
+    dragPhraseNote(from,{...from,y:from.y-4},{altKey:true});
+    await waitForPhraseNote(note=>note.startBeat===0 && note.velocity===119);
+    exit();
+    await wait(()=>!document.querySelector('#phrase-grid'));
     await wait(()=>read().arrangement[0].trackPhrases['track-bass-1'][0].velocity===119);
     const local=read().arrangement[0].trackPhrases['track-bass-1'][0].velocity===119 && read().tracks.find(t=>t.role==='bass').editedPhrase[0].velocity===90;
-    await open();const before=JSON.stringify(read());exit();await wait(()=>!document.querySelector('#note-velocity'));
+    await open();const before=JSON.stringify(read());exit();await wait(()=>!document.querySelector('#phrase-grid'));
     return {local,unchanged:JSON.stringify(read())===before};
   })()`);assert.deepEqual(smart,{local:true,unchanged:true});
   await command('Page.reload');
@@ -454,14 +489,14 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const drumPoint=await evaluate(`(()=>{const canvas=document.querySelector('vc-score-canvas canvas');canvas.scrollIntoView({block:'center'});const c=canvas.getBoundingClientRect(),key=[...document.querySelectorAll('.drum-label')].find(row=>row.textContent.trim().toUpperCase().startsWith('KICK')).getBoundingClientRect();return {x:c.left+c.width/32,y:key.top+key.height/2};})()`);
   await command('Input.dispatchMouseEvent',{type:'mousePressed',...drumPoint,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',...drumPoint,button:'left',clickCount:1});
   await capture('unified-drums-unselected');
-  const editingDrumPoint=await evaluate(`(async()=>{${waitCode}await wait(()=>document.querySelector('#note-velocity'));if(document.querySelectorAll('.drum-label').length!==3)throw Error('All drum rows must be visible');const canvas=document.querySelector('vc-score-canvas canvas');canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));await new Promise(r=>requestAnimationFrame(r));if(!document.querySelector('.inspector-copy').textContent.includes('3 notes'))throw Error('All drum phrases must be selectable');const c=canvas.getBoundingClientRect(),row=[...document.querySelectorAll('.drum-label')].find(row=>row.textContent.trim().toUpperCase().startsWith('KICK')).getBoundingClientRect();const section=document.querySelector(".score-ruler-section").getBoundingClientRect();return {x:section.left+section.width/32,y:row.top+row.height/2};})()`);
+  const editingDrumPoint=await evaluate(`(async()=>{${waitCode}await wait(()=>selectedNoteCount()===1);if(document.querySelectorAll('.drum-label').length!==3)throw Error('All drum rows must be visible');const canvas=document.querySelector('vc-score-canvas canvas');canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));await wait(()=>selectedNoteCount()===3);const c=canvas.getBoundingClientRect(),row=[...document.querySelectorAll('.drum-label')].find(row=>row.textContent.trim().toUpperCase().startsWith('KICK')).getBoundingClientRect();const section=document.querySelector(".score-ruler-section").getBoundingClientRect();return {x:section.left+section.width/32,y:row.top+row.height/2};})()`);
   await capture('unified-drums-edit');
   assert.equal(await evaluate(`(async()=>{${waitCode}
     const transpose=document.querySelector('[aria-label="Transpose in semitones"]');
-    const pitch=document.querySelector('#note-pitch').value;
+    const notes=JSON.stringify(await readPhraseDraft());
     await changeControl(transpose, '7');
     await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).transposeSemitones===7);
-    const unchanged=document.querySelector('#note-pitch').value===pitch
+    const unchanged=JSON.stringify(await readPhraseDraft())===notes
       && [...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global').disabled;
     await changeControl(transpose, '0');
     await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).transposeSemitones===0);
@@ -483,14 +518,14 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   await command('Emulation.setDeviceMetricsOverride',{width:1024,height:768,deviceScaleFactor:2,mobile:false});
   await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
   await evaluate(`(async()=>{${waitCode}[...document.querySelectorAll('#part-inspector button')].find(b=>b.textContent.trim().startsWith('Edit notes')).click();await wait(()=>document.querySelector('#phrase-grid'));})()`);
-  const touchCanvas=await evaluate(`(async()=>{await new Promise(r=>setTimeout(r,400));const canvas=document.querySelector('vc-score-canvas canvas');canvas.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(r));const c=canvas.getBoundingClientRect();return {x:c.left+c.width/2,y:c.top+c.height/2,height:c.height,width:c.width,range:parseFloat(document.querySelector('vc-score-canvas .horizontal-scroll > div').style.width),project:sessionStorage.getItem('vibecomposer.project.v12'),notes:document.querySelector('.inspector-copy').textContent};})()`);
+  const touchCanvas=await evaluate(`(async()=>{await new Promise(r=>setTimeout(r,400));const canvas=document.querySelector('vc-score-canvas canvas');canvas.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(r));const c=canvas.getBoundingClientRect();return {x:c.left+c.width/2,y:c.top+c.height/2,height:c.height,width:c.width,range:parseFloat(document.querySelector('vc-score-canvas .horizontal-scroll > div').style.width),project:sessionStorage.getItem('vibecomposer.project.v12'),notes:selectedNoteCount()};})()`);
   assert.ok(touchCanvas.height>100 && touchCanvas.height<=640,'landscape canvas height is bounded');
   const touch=async(type,distance)=>command('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x:touchCanvas.x-distance/2,y:touchCanvas.y},{id:2,x:touchCanvas.x+distance/2,y:touchCanvas.y}]});
   await touch('touchStart',40);await touch('touchMove',80);await touch('touchMove',120);await touch('touchEnd',0);
   const zoomed=await evaluate(`({range:parseFloat(document.querySelector('vc-score-canvas .horizontal-scroll > div').style.width),height:document.querySelector('vc-score-canvas canvas').getBoundingClientRect().height})`);
   assert.ok(zoomed.range>touchCanvas.range*1.5,'pinch apart zooms into the phrase');
   await touch('touchStart',120);await touch('touchMove',80);await touch('touchMove',40);await touch('touchEnd',0);
-  const zoomOut=await evaluate(`({range:parseFloat(document.querySelector('vc-score-canvas .horizontal-scroll > div').style.width),height:document.querySelector('vc-score-canvas canvas').getBoundingClientRect().height,project:sessionStorage.getItem('vibecomposer.project.v12'),notes:document.querySelector('.inspector-copy').textContent})`);
+  const zoomOut=await evaluate(`({range:parseFloat(document.querySelector('vc-score-canvas .horizontal-scroll > div').style.width),height:document.querySelector('vc-score-canvas canvas').getBoundingClientRect().height,project:sessionStorage.getItem('vibecomposer.project.v12'),notes:selectedNoteCount()})`);
   assert.ok(zoomOut.range<zoomed.range*.75,'pinch together zooms out');
   assert.ok(Math.abs(zoomOut.height-touchCanvas.height)<=1,'canvas does not grow during rendering');
   assert.equal(zoomOut.project,touchCanvas.project,'pinching does not commit note edits');
@@ -677,7 +712,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       const point={bubbles:true,cancelable:true,clientX:c.left+c.width/16,clientY:row.top+row.height/2};
       canvas.dispatchEvent(new PointerEvent('pointerdown',{...point,button:1}));
       await new Promise(r=>requestAnimationFrame(r));
-      if(document.querySelector('#note-velocity'))throw Error('MMB must select parameters for manual notes');
+      if(document.querySelector('#phrase-grid'))throw Error('MMB must select parameters for manual notes');
       if(!document.querySelector('#part-inspector').textContent.includes('Bass'))throw Error('Expected Bass parameters');
       const read=()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
       const before=read(),trackId=before.tracks.find(t=>t.role==='bass').id;
@@ -792,41 +827,43 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const defaults = [swing.value, quantize.value, grid.textContent.trim()];
     const disabled = [swing, quantize, applySwing, applyQuantize].every(control => control.disabled);
     const inspectorButtons = [...document.querySelectorAll('#part-inspector button')];
+    const start = beat => waitForPhraseNote(note => note.midi === 48 && note.startBeat === beat);
+    // Swing operates on the offbeat, so move the first note there on the score.
+    dragPhraseNote(phraseNotePoint(.25,48),phraseNotePoint(.75,48));
+    await start(.5);
     inspectorButtons.find(button => button.textContent.trim() === 'Select all').click();
     await wait(() => [swing, quantize, applySwing, applyQuantize].every(control => !control.disabled));
-    const start = () => document.querySelector('#note-start');
-    await changeControl(start(), '1.5');
     await changeControl(swing, '75');
     await wait(() => swing.getAttribute('aria-valuetext') === '75%');
-    const beforeApply = Number(start().value);
+    const beforeApply = (await start(.5)).startBeat;
     applySwing.click();
-    await wait(() => Number(start()?.value) === 1.75);
+    await start(.75);
     await changeControl(quantize, '25');
     await wait(() => quantize.getAttribute('aria-valuetext') === '25%');
     applyQuantize.click();
-    await wait(() => Number(start()?.value) === 1.8125);
+    await start(.8125);
     await changeControl(grid, '0.25');
     await changeControl(quantize, '100');
     await wait(() => quantize.getAttribute('aria-valuetext') === '100%');
     applyQuantize.click();
-    await wait(() => Number(start()?.value) === 1.75);
+    await start(.75);
     const undo = [...document.querySelectorAll('.score-display-header button')]
       .find(button => button.textContent.trim() === 'Undo');
-    for (const beat of [1.8125, 1.75, 1.5]) {
+    for (const beat of [.8125, .75, .5]) {
       undo.click();
-      await wait(() => Number(start()?.value) === beat);
+      await start(beat);
     }
     undo.click();
     await wait(() => undo.disabled);
     return { defaults, disabled, beforeApply, drawingGrid: document.querySelector('#phrase-grid').textContent.trim() };
   })()`);
-  assert.deepEqual(timingControls, { defaults: ['50', '100', '1/8 note'], disabled: true, beforeApply: 1.5, drawingGrid: '0.25' });
+  assert.deepEqual(timingControls, { defaults: ['50', '100', '1/8 note'], disabled: true, beforeApply: .5, drawingGrid: '0.25' });
 
   const scalePoints = await evaluate(`(async () => { ${waitCode}
     const canvas = document.querySelector('vc-score-canvas canvas');
     canvas.focus();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
-    await wait(() => Number(document.querySelector('#note-start')?.value) === 1);
+    await wait(()=>selectedNoteCount()===4);
     const section = document.querySelector('.score-ruler-section');
     const bounds = section.getBoundingClientRect();
     const lastSlot = [...section.querySelectorAll('.score-chord-slot')].at(-1);
@@ -845,7 +882,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     const text = ${readScaleTooltip};
     return text?.startsWith('Start 03:1.') ? text : null;
   }); })()`);
-  assert.equal(await evaluate(`Number(document.querySelector('#note-start').value)`), 1, 'the draft stays unchanged during the preview');
+  assert.equal(await evaluate(`(async()=> (await readPhraseDraft()).find(note=>note.midi===48).startBeat)()`), 0, 'the draft stays unchanged during the preview');
   await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', modifiers: 2 });
   await evaluate(`(async () => { ${waitCode} return wait(() => {
     const text = ${readScaleTooltip};
@@ -853,11 +890,11 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   }); })()`);
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...scalePoints.to, button: 'left', modifiers: 2, clickCount: 1 });
   const scaled = await evaluate(`(async () => { ${waitCode}
-    await wait(() => Number(document.querySelector('#note-start')?.value) !== 1);
-    return { start: Number(document.querySelector('#note-start').value) - 1, length: Number(document.querySelector('#note-length').value) };
+    const note = await waitForPhraseNote(note=>note.midi===48 && note.startBeat!==0);
+    return { start: note.startBeat, length: note.durationBeats };
   })()`);
   assert.equal(scaled.start, 8.125, 'the selection edge latches to the visible ghost onset');
-  assert.ok(Math.abs(scaled.length - 0.5 * (13.5 - 8.125) / 13.5) < 1e-10);
+  assert.ok(Math.abs(scaled.length - 0.5 * (13.5 - 8.125) / 13.5) <= 1 / 960, 'exported MIDI rounds to the nearest tick');
   await evaluate(`(async () => { ${waitCode}
     document.querySelector('vc-score-canvas canvas').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
     await wait(() => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === '✔Global').disabled);
@@ -866,7 +903,7 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   const velocityPoint = await evaluate(`(async () => { ${waitCode}
     const canvas = document.querySelector('vc-score-canvas canvas');
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
-    await wait(() => document.querySelector('.inspector-copy')?.textContent.includes('4 notes selected'));
+    await wait(() => selectedNoteCount()===4);
     return { x: document.querySelector('.score-ruler-section').getBoundingClientRect().left + 2, y: canvas.getBoundingClientRect().bottom - 10 };
   })()`);
   const velocityTarget = { ...velocityPoint, y: velocityPoint.y - 20 };
@@ -875,17 +912,18 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
   await evaluate(`(async () => { ${waitCode}
     await wait(() => document.querySelector('.time-tooltip')?.textContent.trim() === 'Velocity 110 [+20]');
   })()`);
-  assert.equal(await evaluate(`Number(document.querySelector('#note-velocity').value)`), 90, 'velocity scaling previews the change before release');
+  assert.equal(await evaluate(`(async()=> (await readPhraseDraft()).find(note=>note.startBeat===0).velocity)()`), 90, 'velocity scaling previews the change before release');
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...velocityTarget, button: 'left', modifiers: 8, clickCount: 1 });
   const scaledVelocities = await evaluate(`(async () => { ${waitCode}
     const canvas = document.querySelector('vc-score-canvas canvas');
     const apply = () => [...document.querySelectorAll('.score-display-header button')].find(button => button.textContent === '✔Global');
     const shortcut = key => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
-    await wait(() => Number(document.querySelector('#note-velocity')?.value) === 110);
+    await waitForPhraseNote(note=>note.startBeat===0 && note.velocity===110);
     shortcut('z');
     await wait(() => apply().disabled);
     shortcut('y');
-    await wait(() => Number(document.querySelector('#note-velocity')?.value) === 110 && !apply().disabled);
+    await waitForPhraseNote(note=>note.startBeat===0 && note.velocity===110);
+    await wait(()=>!apply().disabled);
     apply().click();
     const notes = await wait(() => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks[0].phraseEdits?.at(-1).notes);
     return notes.map(note => [note.startBeat, note.velocity]);
@@ -907,7 +945,7 @@ test('the piano roll fits a saved note beyond the shortened section margin and b
     ] } }];
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('</head>',
     `<script>if (!sessionStorage.getItem('vibecomposer.project.v12')) sessionStorage.setItem('vibecomposer.project.v12', ${JSON.stringify(JSON.stringify(project))});</script></head>`);
-  const server = createBrowserServer({ root, html });
+  const server = createBrowserServer({ root, html: withPhraseDraftReader(html) });
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/score-overflow-'));
   const child = launchBrowser(browser, ['--headless', '--disable-gpu', '--window-size=1600,1100',
@@ -948,16 +986,15 @@ test('the piano roll fits a saved note beyond the shortened section margin and b
       return point(11);
     `));
     const points = await evaluate(`
-      await wait(() => Number(document.querySelector('#note-start')?.value) === 11.5);
+      await wait(() => selectedNoteCount() === 1);
       await wait(() => point(11.75).x < document.querySelector('vc-score-canvas canvas').getBoundingClientRect().right);
       return { empty: point(9.75), tail: point(11.75) };
     `);
     await click(points.empty, 2);
     assert.equal(await evaluate('return apply().disabled;'), true);
-    await click(points.tail);
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...points.tail, button: 'right', buttons: 2, clickCount: 1 });
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...points.tail, button: 'right', clickCount: 1 });
     const savedIds = await evaluate(`
-      await wait(() => Number(document.querySelector('#note-start')?.value) === 11.5);
-      document.querySelector('.remove-note').click();
       (await wait(() => !apply().disabled && apply())).click();
       const saved = await wait(() => {
         const notes = JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).arrangement[0].trackPhrases[${JSON.stringify(trackId)}];

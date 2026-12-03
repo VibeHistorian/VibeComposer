@@ -1,4 +1,5 @@
 const { clearWorkspace } = require('./support/workspace-browser.cjs');
+const { withPhraseDraftReader } = require('./support/phrase-draft-browser.cjs');
 const { findBrowser, createBrowserServer, listen, launchBrowser, closeBrowser, watchBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -81,7 +82,7 @@ test('recording backing advances transport and arrangement while x/X release and
   const before=sessionStorage.getItem('vibecomposer.project.v12');
   button('Record live').click();await wait(()=>document.querySelector('[aria-label="Recording count-in"]'),'count-in');
   press('keydown','Digit1','!',true);press('keyup','Digit1','!',true);await pause(150);
-  check(!document.querySelector('#note-pitch'),'count-in ignores early input');
+  check(selectedNoteCount()===0,'count-in ignores early input');
   await wait(()=>document.querySelector('[aria-label="Recording beat"]'),'capture after count-in',1000);
   press('keydown','Digit1','!',true);
   await wait(()=>document.querySelector('.pitch-key:not(.drum-label)[data-midi="37"]'),'live pitch fits before release');
@@ -93,15 +94,14 @@ test('recording backing advances transport and arrangement while x/X release and
   await wait(()=>document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="37"]'),'recorded input highlights piano key');
   await pause(220);press('keyup','Digit1','!',true);
   await wait(()=>!document.querySelector('.pitch-key.sounding:not(.drum-label)[data-midi="37"]'),'recorded key clears on release');
-  await wait(()=>document.querySelector('#note-pitch')?.value==='37','C sharp keyboard');
-  check(document.querySelector('#note-length').value>0,'held keyboard duration');
+  await waitForPhraseNote(note=>note.midi===37 && note.durationBeats>0);
   check(!!document.querySelector('vc-live-recording output'),'visible moving beat');
   port.onmidimessage({data:[0x90,63,111]});await pause(170);port.onmidimessage({data:[0x80,63,0]});
-  await wait(()=>document.querySelector('#note-pitch')?.value==='63','MIDI pitch');
-  check(document.querySelector('#note-velocity').value==='111','MIDI velocity');
-  const input=document.querySelector('#note-start');input.focus();
+  await waitForPhraseNote(note=>note.midi===63 && note.velocity===111);
+  const noteCount=(await readPhraseDraft()).length;
+  const input=document.querySelector('[aria-label="Generation seed"]');input.focus();
   press('keydown','KeyQ','q');press('keyup','KeyQ','q');await pause(30);
-  check(document.querySelector('#note-pitch').value==='63','text field does not record');
+  check((await readPhraseDraft()).length===noteCount,'text field does not record');
   input.blur();press('keydown','Digit2','2');await pause(120);
   check(sessionStorage.getItem('vibecomposer.project.v12')===before,'recording remains a draft');
   button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'),'applied');
@@ -126,11 +126,11 @@ test('recording backing advances transport and arrangement while x/X release and
   await wait(()=>document.querySelector('[aria-label="Recording beat"]'),'minor capture');
   await wait(()=>document.querySelector('[data-keyboard-midi="51"]')?.textContent.includes('3'),'mapped scale-degree label');
   press('keydown','Digit3','3');await pause(150);press('keyup','Digit3','3');
-  await wait(()=>document.querySelector('#note-pitch')?.value==='51','scale-matched pitch');
+  await waitForPhraseNote(note=>note.midi===51);
   document.querySelector('vc-live-recording button[aria-label="Match scale/key"]').click();
   button('Stop recording').focus();
   press('keydown','Digit3','3');await pause(150);press('keyup','Digit3','3');
-  await wait(()=>document.querySelector('#note-pitch')?.value==='40','optional matching off');
+  await waitForPhraseNote(note=>note.midi===40);
   await wait(()=>document.querySelector('[data-keyboard-midi="40"]')?.textContent.includes('3'),'unmatched C-major label');
   button('Stop recording').click();button('Cancel').click();
   await wait(()=>!document.querySelector('#phrase-grid'),'cancelled minor phrase');
@@ -151,8 +151,7 @@ test('recording backing advances transport and arrangement while x/X release and
   port.onmidimessage({data:[0x90,65,107]});
   await wait(()=>document.querySelector('[aria-label="Recording beat"]'),'armed backing started');
   await pause(180);port.onmidimessage({data:[0x80,65,0]});
-  await wait(()=>document.querySelector('#note-pitch')?.value==='65','armed backing retains triggering MIDI note');
-  check(document.querySelector('#note-velocity').value==='107','armed backing retains MIDI velocity');
+  await waitForPhraseNote(note=>note.midi===65 && note.velocity===107);
   button('Stop recording').click();
   (await wait(()=>button('Arm recording'),'armed backing stopped')).focus();press('keydown','Backquote','~',true);press('keyup','Backquote','~',true);
   await wait(()=>button('✔Global').disabled,'armed backing batch cancelled');
@@ -163,7 +162,7 @@ test('recording backing advances transport and arrangement while x/X release and
   let resolve, reject;
   const result = new Promise((done, fail) => { resolve = done; reject = fail; });
   result.catch(() => {}); // CDP setup can fail before the result is awaited.
-  const server = createBrowserServer({ root, html: index.replace('</body>', script + '</body>'), resolve, reject });
+  const server = createBrowserServer({ root, html: withPhraseDraftReader(index.replace('</body>', script + '</body>')), resolve, reject });
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/recording-backing-browser-'));
   const child = launchBrowser(browser, ['--headless', '--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--no-first-run', '--disable-background-networking',

@@ -607,10 +607,6 @@ export class EditWorkspaceComponent {
   })).sort((left, right) => left.startBeat - right.startBeat || left.midi - right.midi));
   readonly displayNotes = this.notes;
   readonly selectedNote = computed(() => this.displayNotes().find((note) => note.id === this.selectedNoteId()) ?? null);
-  readonly selectedNoteBounds = computed(() => {
-    const note = this.selectedNote();
-    return note ? includeNoteBounds(this.editBounds(), [note]) : this.editBounds();
-  });
   readonly isEdited = computed(() => hasManualPhrase(this.selectedTrack())
     || this.project().arrangement.find(section => section.id === this.sectionId())?.trackPhrases?.[this.selectedTrack().id] !== undefined);
   readonly noteCount = computed(() => this.notes().length);
@@ -758,28 +754,6 @@ export class EditWorkspaceComponent {
     }
     const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
     return `${names[midi % 12]}${Math.floor(midi / 12) - 1}`;
-  }
-
-  updateSelected(field: 'midi' | 'startBeat' | 'durationBeats' | 'velocity', event: Event): void {
-    const selected = this.selectedNote();
-    const inputValue = Number((event.target as HTMLInputElement).value);
-    const value = field === 'startBeat' ? inputValue - 1 : field === 'midi' && Number.isInteger(inputValue) && inputValue >= 0 && inputValue <= 127 ? this.snapPitch(inputValue) : inputValue;
-    if (!selected || !Number.isFinite(value)) return;
-
-    const bounds = this.selectedNoteBounds();
-    const valid = field === 'midi' ? Number.isInteger(value) && value >= 0 && value <= 127
-      : field === 'velocity' ? Number.isInteger(value) && value >= 1 && value <= 127
-        : field === 'startBeat' ? value >= bounds.startBeat && value + selected.durationBeats <= bounds.endBeat
-          : value > 0 && selected.startBeat + value <= bounds.endBeat;
-    if (!valid) {
-      (event.target as HTMLInputElement).value = String(field === 'startBeat' ? selected.startBeat + 1 : selected[field]);
-      return;
-    }
-    if (field === 'midi') (event.target as HTMLInputElement).value = String(value);
-    const next = this.notes().map((note) => note.id === selected.id ? { ...note, [field]: value } : note);
-    this.setDisplayNotes(next);
-    this.markManual([selected.trackId]);
-    this.record();
   }
 
   deleteSelected(): void {

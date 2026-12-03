@@ -1,11 +1,12 @@
 const { clearWorkspace } = require('./support/workspace-browser.cjs');
+const { withPhraseDraftReader } = require('./support/phrase-draft-browser.cjs');
 const { findBrowser, connectToPage, createBrowserServer, listen, launchBrowser, closeBrowser, requireProductionBuild } = require('./support/browser-harness.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'); const path=require('node:path'); const test=require('node:test');
 const browser=findBrowser();
 test('phrase MIDI drop, clipboard, transpose and separate draft and project history work in the production browser', {skip:!browser,timeout:60000},async()=>{
  const root=requireProductionBuild();
- const server=createBrowserServer({ root });
+ const server=createBrowserServer({ root, html: withPhraseDraftReader(fs.readFileSync(path.join(root, 'index.html'), 'utf8')) });
  await listen(server);
  const profile=fs.mkdtempSync(path.resolve(__dirname,'../.angular/phrase-import-'));
  const child=launchBrowser(browser,['--headless','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--window-size=1600,1100','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port]);
@@ -60,7 +61,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const closeSettings=()=>document.querySelector('[aria-label="Close settings"]').click();
     const open=async role=>{const row=await wait(()=>document.querySelector('.track-group.'+role+' .track-line'));row.querySelector('.track-select').click();(await wait(()=>[...document.querySelectorAll('#part-inspector button')].find(b=>b.textContent.trim().startsWith('Edit notes')))).click();await wait(()=>document.querySelector('#phrase-grid'));};
     const startDrop=()=>{const panel=document.querySelector('.score-panel'),data=new DataTransfer();data.items.add(new File([new Uint8Array(${bytes})],'phrase.mid',{type:'audio/midi'}));panel.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};
-    const drop=async()=>{startDrop();const popup=await wait(()=>document.querySelector('vc-midi-import-dialog button[type="submit"]'));popup.click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));await wait(()=>document.querySelector('#note-pitch')?.value==='61');};
+    const drop=async()=>{startDrop();const popup=await wait(()=>document.querySelector('vc-midi-import-dialog button[type="submit"]'));popup.click();await wait(()=>!document.querySelector('vc-midi-import-dialog') && selectedNoteCount()>0 && !button('✔Global').disabled);};
   `;
   const result=await evaluate(`(async()=>{${waitCode}${setup}
     const preference=await settings(), defaultOff=!preference.checked;closeSettings();
@@ -75,8 +76,8 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     panel.dispatchEvent(new DragEvent('dragleave',{bubbles:true}));await wait(()=>!panel.classList.contains('midi-drag-over'));
     await drop();
     const noGlow=!panel.classList.contains('midi-drag-over');
-    const freePitch=document.querySelector('#note-pitch').value==='61';
-    await change(knob(),'5');await wait(()=>document.querySelector('#note-pitch').value==='66');
+    const freePitch=(await readPhraseDraft()).some(note=>note.midi===61);
+    await change(knob(),'5');await waitForPhraseNote(note=>note.midi===66);
     const savedBeforeExport=sessionStorage.getItem('vibecomposer.project.v12');
     const exportButton=button('Export Phrase');
     const toolbar=document.querySelector('.score-display-header');
@@ -95,8 +96,8 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
       singleRow:!document.querySelector('.score-lane-controls')
         && [...toolbar.children].every(control=>Math.abs(rowCenter(control)-rowCenter(exportButton))<1),
       hint:exportButton.getAttribute('aria-description')};
-    button('Undo').click();await wait(()=>knob().value==='0'&&document.querySelector('#note-pitch').value==='61');
-    button('Redo').click();await wait(()=>knob().value==='5'&&document.querySelector('#note-pitch').value==='66');
+    button('Undo').click();await wait(()=>knob().value==='0');await waitForPhraseNote(note=>note.midi===61);
+    button('Redo').click();await wait(()=>knob().value==='5');await waitForPhraseNote(note=>note.midi===66);
     button('Undo').click();await wait(()=>knob().value==='0');
     {const beforeApply=sessionStorage.getItem('vibecomposer.project.v12');button('✔Global').click();await wait(()=>!document.querySelector('#phrase-grid'));await wait(()=>sessionStorage.getItem('vibecomposer.project.v12')!==beforeApply);}
     const notes=read().tracks.find(t=>t.role==='bass').phraseEdits.at(-1).notes;
@@ -151,21 +152,21 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const scaled=notes.length===3&&Math.abs(Math.max(...notes.map(n=>n.startBeat+n.durationBeats))-12)<1e-8;
     const translated=notes.every(n=>[0,2,4,5,7,9,11].includes(n.midi%12));
     await open('bass');startDrop();await wait(()=>document.querySelector('vc-midi-import-dialog button[type="submit"]'));
-    document.querySelector('[aria-label="Cancel MIDI import"]').click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
+    (await wait(()=>document.querySelector('[aria-label="Cancel MIDI import"]'))).click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
     const cancelClean=button('Undo').disabled;
     button('Cancel').click();await wait(()=>!document.querySelector('#phrase-grid'));
     await open('bass');const snap=document.querySelector('vc-select[aria-label="Harmony snapping"]');await change(snap,'off');
     await wait(()=>snap.getAttribute('value')==='off');
     startDrop();await wait(()=>document.querySelector('vc-midi-import-dialog button[type="submit"]'));
     const snapOffNoTranslation=!document.querySelector('#midi-import-scale')&&!!document.querySelector('#midi-import-duration');
-    document.querySelector('[aria-label="Cancel MIDI import"]').click();
+    (await wait(()=>document.querySelector('[aria-label="Cancel MIDI import"]'))).click();
     await wait(()=>!document.querySelector('vc-midi-import-dialog'));await change(snap,'global');
     await wait(()=>snap.getAttribute('value')==='global');
     const dropBytes=bytes=>{const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'short.mid'));document.querySelector('.score-panel').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};
     dropBytes(${shortBytes});await wait(()=>document.querySelector('#midi-import-scale'));
     const translationOnly=!document.querySelector('#midi-import-duration');
-    document.querySelector('[aria-label="Cancel MIDI import"]').click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
-    dropBytes(${inKeyBytes});await wait(()=>document.querySelector('#note-pitch')?.value==='67');
+    (await wait(()=>document.querySelector('[aria-label="Cancel MIDI import"]'))).click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
+    dropBytes(${inKeyBytes});await wait(()=>selectedNoteCount()>0 && !button('✔Global').disabled);await waitForPhraseNote(note=>note.midi===67);
     const noPopupForFittingMidi=!document.querySelector('vc-midi-import-dialog');
     return {combined,emptyDefault,rejectsEqual,rejectsZero,singleUndo,scaled,translated,cancelClean,snapOffNoTranslation,translationOnly,noPopupForFittingMidi};
   })()`);
@@ -194,29 +195,30 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
   const clipboard = await evaluate(`(async()=>{ ${waitCode} ${setup}
     const key = (target, key, modifiers = {}) => target.dispatchEvent(new KeyboardEvent('keydown',
       { key, bubbles: true, cancelable: true, ...modifiers }));
-    const selected = count => [...document.querySelectorAll('.inspector-copy')].some(p => p.textContent.trim() === count + ' notes selected');
-    const field = id => document.querySelector('#note-' + id)?.value;
+    const selected = count => selectedNoteCount() === count;
     const position = await wait(() => document.querySelector('[aria-label="Song position"]'));
     const seekForward = count => { for (let i = 0; i < count; i++) key(position, 'ArrowRight'); };
     await open('bass');
     const initiallyEmpty = button('Paste notes').disabled;
     key(document.body, 'a', { ctrlKey: true }); await wait(() => selected(2));
-    const inputCopyIsNative = key(document.querySelector('#note-pitch'), 'c', { ctrlKey: true });
+    const inputCopyIsNative = key(document.querySelector('[aria-label="Generation seed"]'), 'c', { ctrlKey: true });
     key(document.body, 'c', { ctrlKey: true });
     await wait(() => !button('Paste notes').disabled);
     const copyLeavesUndoEmpty = button('Undo').disabled;
-    button('Remove selected notes').click();
-    await wait(() => !field('pitch'));
+    key(document.body, 'Delete');
+    await wait(() => selected(0));
     seekForward(2);
     const inputPasteIsNative = key(document.querySelector('[aria-label="Generation seed"]'), 'v', { ctrlKey: true });
     key(document.body, 'v', { ctrlKey: true });
-    await wait(() => selected(2) && field('start') === '3');
-    const detachedSnapshot = field('pitch') === '64' && field('length') === '0.5' && field('velocity') === '79';
+    await wait(() => selected(2));
+    const copied = await waitForPhraseNote(note => note.startBeat === 2);
+    const detachedSnapshot = copied.midi === 64 && copied.durationBeats === 0.5 && copied.velocity === 79;
     seekForward(2);
     button('Paste notes').click();
-    await wait(() => selected(2) && field('start') === '5');
-    button('Undo').click(); await wait(() => selected(2) && field('start') === '3');
-    button('Redo').click(); await wait(() => selected(2) && field('start') === '5');
+    await waitForPhraseNote(note => note.midi === 64 && note.startBeat === 4);
+    button('Undo').click(); await waitForPhraseNote(note => note.midi === 64 && note.startBeat === 2);
+    if ((await readPhraseDraft()).some(note => note.midi === 64 && note.startBeat === 4)) throw Error('Undo must remove the second paste');
+    button('Redo').click(); await waitForPhraseNote(note => note.midi === 64 && note.startBeat === 4);
     const originalClick = HTMLAnchorElement.prototype.click;
     let exportBytes;
     HTMLAnchorElement.prototype.click = function() { exportBytes = fetch(this.href).then(r => r.arrayBuffer()); };
@@ -238,19 +240,20 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const cancelLeavesUndoEmpty = button('Undo').disabled;
     button('Paste notes').click();
     (await wait(pasteDialog)).querySelector('button[type="submit"]').click();
-    await wait(() => selected(2) && field('start') === '3');
-    const keepCopiedPitch = field('pitch') === '64';
+    await wait(() => selected(2));
+    const keepCopiedPitch = (await waitForPhraseNote(note => note.startBeat === 2)).midi === 64;
     button('Paste notes').click();
     const translation = (await wait(pasteDialog)).querySelector('#midi-import-scale');
     await change(translation, (await selectOptions(translation))[1].value);
     pasteDialog().querySelector('button[type="submit"]').click();
-    await wait(() => selected(2) && field('pitch') === '65');
+    await waitForPhraseNote(note => note.midi === 65 && note.startBeat === 2);
     button('Copy notes').click();
-    button('Remove selected notes').click();
-    await wait(() => !field('pitch'));
+    key(document.body, 'Delete');
+    await wait(() => selected(0));
     button('Paste notes').click();
-    await wait(() => selected(2) && field('pitch') === '65');
-    const newCopyReplacesClipboard = !pasteDialog() && field('start') === '3';
+    await wait(() => selected(2));
+    await waitForPhraseNote(note => note.midi === 65 && note.startBeat === 2);
+    const newCopyReplacesClipboard = !pasteDialog();
     return { bytes, initiallyEmpty, inputCopyIsNative, inputPasteIsNative, copyLeavesUndoEmpty,
       detachedSnapshot, outsidePhrase, clipboardHarmony, cancelLeavesUndoEmpty, keepCopiedPitch, newCopyReplacesClipboard };
   })()`);

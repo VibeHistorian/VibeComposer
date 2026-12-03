@@ -78,7 +78,7 @@ test('workspace publishes sounding draft notes at song positions and clears them
   assert.deepEqual(previews.at(-1).notes, editor.notes().map(note => ({ ...note, startBeat: note.startBeat + 16 })));
   assert.deepEqual(previews.at(-1).trackIds, [bassId]);
   const first = editor.notes()[0]; editor.selectNote(first.id);
-  editor.updateSelected('velocity', { target: { value: '117' } }); flushEffects();
+  editor.replaceNotes([{ ...editor.selectedNote(), velocity: 117 }]); flushEffects();
   assert.equal(previews.at(-1).notes.find(n => n.id === first.id).velocity, 117);
   editor.undo(); flushEffects();
   assert.equal(previews.at(-1).notes.find(n => n.id === first.id).velocity, first.velocity);
@@ -157,7 +157,7 @@ test('global range Apply from a short section preserves each longer section cont
   const Editor = load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent;
   const editor = new Editor(); editor.sectionId.set(sectionId); editor.phraseLength.set(4); editor.ngOnInit();
   const first = editor.notes().find(note => note.startBeat >= 0);
-  editor.selectNote(first.id); editor.updateSelected('velocity', { target: { value: '117' } });
+  editor.selectNote(first.id); editor.replaceNotes([{ ...editor.selectedNote(), velocity: 117 }]);
   editor.applyChanges();
   assert.equal(editor.applyError(), null);
   assert.equal(layout(0).find(note => note.id === first.id).velocity, 117);
@@ -190,7 +190,7 @@ test('global range Apply from a long section excludes later body notes from shor
   ui.selectedTrackId.set(id);
   const Editor = load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent;
   const editor = new Editor(); editor.sectionId.set(service.project().arrangement[0].id); editor.phraseLength.set(16); editor.ngOnInit();
-  editor.selectNote('first'); editor.updateSelected('velocity', { target: { value: '111' } });
+  editor.selectNote('first'); editor.replaceNotes([{ ...editor.selectedNote(), velocity: 111 }]);
   editor.addNoteAt({ midi: 55, startBeat: 17, durationBeats: 1 });
   editor.applyChanges(); assert.equal(editor.applyError(), null);
   const track = service.project().tracks.find(track => track.id === id);
@@ -339,9 +339,7 @@ test('section pickups and late notes survive editing, local apply, history, relo
   assert.deepEqual(editor.editBounds(), { startBeat: -4, endBeat: 8 });
   assert.deepEqual(editor.draftNotes().map(({ trackId, ...note }) => note), original);
   editor.selectNote('pickup');
-  editor.updateSelected('startBeat', { target: { value: '-4' } });
-  assert.equal(editor.selectedNote().startBeat, -4, 'reject a start earlier than the extra measure');
-  editor.updateSelected('velocity', { target: { value: '111' } });
+  editor.replaceNotes([{ ...editor.selectedNote(), velocity: 111 }]);
   const before = service.exportProjectJson();
   editor.applyLocalChanges();
   assert.equal(editor.applyError(), null);
@@ -406,7 +404,7 @@ test('shortening a section keeps its existing pickups, sustains and late onsets 
   assert.deepEqual(draft(), notes);
   editor.redo();
   editor.selectNote('sustain');
-  editor.updateSelected('durationBeats', { target: { value: '1.75' } });
+  editor.replaceNotes([{ ...editor.selectedNote(), durationBeats: 1.75 }]);
   editor.applyLocalChanges();
   assert.equal(editor.applyError(), null);
   assert.deepEqual(service.project().arrangement[0].trackPhrases[trackId],
@@ -439,7 +437,7 @@ test('global Apply can change and remove an existing overflow note from its trac
   };
   const editor = open();
   assert.equal(editor.selectedNote().startBeat, 7);
-  editor.updateSelected('velocity', { target: { value: '110' } });
+  editor.replaceNotes([{ ...editor.selectedNote(), velocity: 110 }]);
   editor.applyChanges();
   assert.equal(editor.applyError(), null);
   assert.equal(layout()[0].velocity, 110);
@@ -528,7 +526,7 @@ test('opening a later repeat selects that occurrence of a legacy track-owned not
   editor.ngOnInit();
   assert.deepEqual(editor.draftNotes().map(note => note.startBeat), [1, 33]);
   assert.equal(editor.selectedNote().startBeat, 33);
-  editor.updateSelected('velocity', { target: { value: '105' } });
+  editor.replaceNotes([{ ...editor.selectedNote(), velocity: 105 }]);
   editor.applyChanges();
   assert.equal(editor.applyError(), null);
   const track = service.project().tracks.find(track => track.id === trackId);
@@ -831,7 +829,7 @@ test('section Mode and transpose reach local and shared manual phrases, editor a
   assert.equal(editor.snapToScale(), false);
   assert.equal(editor.hasChanges(), false);
   editor.selectNote(editor.notes()[0].id);
-  editor.updateSelected('velocity', { target: { value: '97' } });
+  editor.replaceNotes([{ ...editor.selectedNote(), velocity: 97 }]);
   editor.applyChanges();
   assert.equal(track(bass).phraseEdits.at(-1).notes[0].midi, 64);
   assert.equal(sectionNotes(bass)[0].midi, 68);
@@ -839,7 +837,7 @@ test('section Mode and transpose reach local and shared manual phrases, editor a
 
   const reopened = new Editor(); reopened.sectionId.set(section.id); reopened.phraseLength.set(4); reopened.ngOnInit();
   reopened.selectNote(reopened.notes()[0].id);
-  reopened.updateSelected('velocity', { target: { value: '98' } });
+  reopened.replaceNotes([{ ...reopened.selectedNote(), velocity: 98 }]);
   reopened.applyLocalChanges();
   assert.equal(service.project().arrangement[0].trackPhrases[bass][0].midi, 63);
   assert.equal(sectionNotes(bass)[0].midi, 68);
@@ -992,7 +990,7 @@ test('contextual Local Apply preserves other phrase cycles and leaves the global
   editor.phraseLength.set(4);
   editor.ngOnInit();
   const history = service.exportProjectJson();
-  editor.selectNote('kick'); editor.updateSelected('velocity', { target: { value: '117' } });
+  editor.selectNote('kick'); editor.replaceNotes([{ ...editor.selectedNote(), velocity: 117 }]);
   assert.equal(service.exportProjectJson(), history);
   editor.applyLocalChanges();
   assert.deepEqual(service.project().tracks.find(track => track.id === id).editedPhrase, track.editedPhrase);

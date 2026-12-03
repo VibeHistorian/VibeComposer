@@ -11,28 +11,6 @@
         <p class="eyebrow">{{ isEdited() ? 'CUSTOM PHRASE' : 'SEEDED PHRASE' }}</p>
       </div>
 
-      @if (selectedNote(); as note) {
-        <p class="inspector-copy">{{ selectedNoteIds().length }} {{ selectedNoteIds().length === 1 ? 'note' : 'notes' }} selected</p>
-        <p class="selected-note-name">{{ noteName(note.midi) }} <span>NOTE SELECTED</span></p>
-        <label class="field-label" for="note-pitch">Pitch</label>
-        <div class="field-with-value">
-          <input id="note-pitch" type="number" min="0" max="127" step="1" [value]="note.midi" (change)="updateSelected('midi', $event)" />
-          <output>{{ noteName(note.midi) }}</output>
-        </div>
-        <label class="field-label" for="note-start">Start beat</label>
-        <input id="note-start" class="number-input" type="number" [min]="selectedNoteBounds().startBeat + 1" [max]="selectedNoteBounds().endBeat - note.durationBeats + 1" step="0.25" [value]="note.startBeat + 1" (change)="updateSelected('startBeat', $event)" />
-        <label class="field-label" for="note-length">Length in beats</label>
-        <input id="note-length" class="number-input" type="number" min="0.05" [max]="selectedNoteBounds().endBeat - note.startBeat" step="0.25" [value]="note.durationBeats" (change)="updateSelected('durationBeats', $event)" />
-        <label class="field-label" for="note-velocity">Velocity</label>
-        <div class="velocity-control">
-          <input id="note-velocity" type="range" min="1" max="127" step="1" [value]="note.velocity" (change)="updateSelected('velocity', $event)" />
-          <output>{{ note.velocity }}</output>
-        </div>
-        <button type="button" class="vc-button remove-note" (click)="deleteSelected()">Remove selected notes</button>
-      } @else {
-        <p class="inspector-copy">Select a note in the piano roll to edit its properties. Applying saves this phrase as one undo step.</p>
-      }
-
       @if (isEdited()) {
         <div class="restore-panel">
           <p>{{ generationAvailable() ? 'This part includes your saved note edits.' : 'This track uses your saved melody notes.' }}</p>
@@ -43,6 +21,9 @@
       }
 
   <div class="phrase-tools">
+    <label class="field-label" for="phrase-grid">Time grid (beats)</label>
+    <vc-select [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
+    <hr class="phrase-divider" />
     <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
     <vc-select [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
     <div class="phrase-timing-controls">
@@ -59,13 +40,13 @@
         <button type="button" class="vc-button" aria-label="Apply quantize" [disabled]="!canApplyTiming()" (click)="applyTiming('quantize')">Apply</button>
       </div>
     </div>
+    <hr class="phrase-divider" />
     <vc-live-recording [notes]="true" [measureBeats]="recordingMeasureBeats()" [startBeat]="phrasePlayheadBeat()" (began)="beginRecording()" (cancelled)="cancelRecording()" [drumTracks]="drumInputTracks()" [preferActionShortcut]="preferActionShortcut" [backingContext]="recordingBackingContext()" [keyboardScale]="keyboardScale()" [keyboardTonic]="keyboardTonic()" [beats]="phraseBeats()" (span)="recordSpan($event)" (cursor)="recordCursor($event)" (noteInput)="previewInput($event)" (heldNotes)="updateHeldNotes($event)" (ended)="finishRecording()" />
     @if (drumInputTracks(); as tracks) {
       <p class="inspector-copy">Play drum tracks in order with 1–0 (top row or numpad), Q–P, A–L, Z–M, or MIDI notes starting at 36.@if (tracks.length > 36) { Hold Shift for tracks 37 and up. }</p>
     }
-    <p class="inspector-copy">Loop recording adds notes on the time grid. Hold keys or MIDI notes for longer notes. Stop recording before saving. Cancel discards the draft.</p>
-    <label class="field-label" for="phrase-grid">Time grid (beats)</label>
-    <vc-select [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
+  </div>
+  <div class="phrase-selection">
     <div class="phrase-actions">
       <button type="button" class="vc-button" vcTooltip="Shortcuts: Settings > Shortcuts" (click)="selectAll()">Select all</button>
       <button type="button" class="vc-button" vcTooltip="Shortcuts: Settings > Shortcuts" (click)="copyNotes()" [disabled]="!selectedNoteIds().length">Copy notes</button>
@@ -77,12 +58,8 @@
       <input id="phrase-transpose" type="number" step="1" [value]="transposeAmount()" (input)="setTranspose($event)" (keydown.enter)="transposeSelected()" (keydown.escape)="transposeOpen.set(false)" />
       <button type="button" class="vc-button" (click)="transposeSelected()" [disabled]="!selectedNoteIds().length">Transpose</button>
     }
+    @if (selectedNoteIds().length) {
+      <p class="inspector-copy selected-note-count">{{ selectedNoteIds().length }} {{ selectedNoteIds().length === 1 ? 'note' : 'notes' }} selected</p>
+    }
   </div>
-  <details class="phrase-help">
-    <summary>Editing gestures and shortcuts</summary>
-    <p>✔Global replaces this beat range across sections. Each section keeps its notes outside the range. Shorter sections use only the overlap. ✔Section saves to the current section only.</p>
-    <p>View and customize editing gestures, playback and keyboard actions in Settings > Shortcuts. Drag note edges to trim; use the time-grid modifier to bypass snapping and keep move drags at the same pitch. Arrow keys focus notes; Enter selects.</p>
-    <p>Harmony snapping uses the global or section scale and transpose for pitch edits and pitch-row highlights. Choose Harmony snapping off for chromatic editing.</p>
-    <p>Choose Pitch glide or Volume glide in the lane menu, then drag across beats to draw. Glides affect every note on the MIDI channel, including held notes. Pitch returns to center and volume returns to 100% outside the drawn curve.</p>
-  </details>
 </ng-template>
