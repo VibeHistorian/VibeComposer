@@ -13,7 +13,7 @@ import { decodeHarmonySettings } from '../music/harmony-voicing';
 import { DEFAULT_TRACK_POLICIES, decodeTrackGenerationPolicy, validTrackGenerationMetadata } from '../music/track-generation';
 import { DEFAULT_INSTRUMENT_POLICIES, decodeInstrumentPolicy, validInstrumentPolicies } from '../music/instrument-generation';
 import { decodeTracks, decodeEditedPhrases, isPhrase } from './project-track-decoder';
-import { decodePhraseGlideEdits } from './project-glide-decoder';
+import { decodeStoredPhraseGlideEdits } from './project-glide-decoder';
 import { decodeArrangement, MAX_ARRANGEMENT_SECTIONS, MAX_ARRANGEMENT_MEASURES } from './project-arrangement-decoder';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { decodeStoredArrangement, decodeStoredTrackPresence } from './project-storage';
@@ -103,9 +103,9 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
       check(`${path}.name`, typeof track['name'] === 'string' && !!track['name'].trim() && track['name'].length <= 48, 'expected a nonempty name of at most 48 characters');
       check(`${path}.midiChannel`, Number.isInteger(track['midiChannel']) && (track['midiChannel'] as number) >= 1 && (track['midiChannel'] as number) <= 16 && (role !== 'drums' || track['midiChannel'] === 10), 'expected channel 1–16 (10 for drums)');
       if (ARRANGED_PARTS.includes(role)) settings(role, track['generatorSettings'], `${path}.generatorSettings`);
-      if (track['phraseGlides'] !== undefined) check(`${path}.phraseGlides`, !!decodePhraseGlideEdits(track['phraseGlides']),
+      if (track['phraseGlides'] !== undefined) check(`${path}.phraseGlides`, !!decodeStoredPhraseGlideEdits(track['phraseGlides']),
         'invalid controller lane, beat range, or glide segments');
-      check(path, !!decodeTracks([raw]), 'invalid track identity, name, channel, locks, instrument pool, settings, or phrase');
+      check(path, !!decodeTracks([raw], decodeStoredPhraseGlideEdits), 'invalid track identity, name, channel, locks, instrument pool, settings, or phrase');
       check(`${path}.id`, !tracks.slice(0, index).some(previous => previous?.id === track['id']), 'duplicate track ID');
     });
     const phrases = object(project['editedPhrases'], 'project.editedPhrases', [], ARRANGED_PARTS);
@@ -146,12 +146,12 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
       check(`${path}.type`, SECTION_TYPES.includes(section['type'] as SectionType), `expected one of ${SECTION_TYPES.join(', ')}`);
       check(`${path}.measures`, Number.isInteger(section['measures']) && (section['measures'] as number) >= 1 && (section['measures'] as number) <= 32, 'expected an integer from 1 to 32');
       for (const [role, patch] of Object.entries(section['rolePartOverrides'] ?? {})) if (ARRANGED_PARTS.includes(role as ArrangedPart)) settings(role as ArrangedPart, patch, `${path}.rolePartOverrides.${role}`, true);
-      const decodedTracks = decodeTracks(tracks);
+      const decodedTracks = decodeTracks(tracks, decodeStoredPhraseGlideEdits);
       if (decodedTracks) {
         if (section['trackGlides'] !== undefined) {
           const ids = decodedTracks.map(track => track.id);
           const glides = object(section['trackGlides'], `${path}.trackGlides`, [], ids);
-          for (const [id, edits] of Object.entries(glides ?? {})) check(`${path}.trackGlides.${id}`, !!decodePhraseGlideEdits(edits),
+          for (const [id, edits] of Object.entries(glides ?? {})) check(`${path}.trackGlides.${id}`, !!decodeStoredPhraseGlideEdits(edits),
             'invalid controller lane, beat range, or glide segments');
         }
         if (section['variations'] !== undefined) check(`${path}.variations`, validSectionVariations(section['variations'], decodedTracks),
@@ -163,13 +163,15 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
           const track = decodedTracks.find(track => track.id === id);
           if (track) settings(track.role, patch, `${path}.trackPartOverrides.${id}`, true);
         }
-        check(path, !!decodeArrangement(decodeStoredArrangement([raw], decodedTracks), decodedTracks, 0n, sectionChances, random), 'invalid section identity, type, measures, harmony, track references, overrides, or phrases');
+        check(path, !!decodeArrangement(decodeStoredArrangement([raw], decodedTracks), decodedTracks, 0n, sectionChances, random,
+          decodeStoredPhraseGlideEdits), 'invalid section identity, type, measures, harmony, track references, overrides, or phrases');
       }
       check(`${path}.id`, !arrangement.slice(0, index).some(previous => previous?.id === section['id']), 'duplicate section ID');
     });
     if (Array.isArray(arrangement)) check('project.arrangement', arrangement.reduce((total, section) => total + (section?.measures ?? 0), 0) <= MAX_ARRANGEMENT_MEASURES, `total length must not exceed ${MAX_ARRANGEMENT_MEASURES} measures`);
-    const decodedTracks = decodeTracks(tracks), editedPhrases = decodeEditedPhrases(project['editedPhrases']);
-    const decodedArrangement = decodedTracks ? decodeArrangement(decodeStoredArrangement(arrangement, decodedTracks), decodedTracks, 0n, sectionChances, random) : undefined;
+    const decodedTracks = decodeTracks(tracks, decodeStoredPhraseGlideEdits), editedPhrases = decodeEditedPhrases(project['editedPhrases']);
+    const decodedArrangement = decodedTracks ? decodeArrangement(decodeStoredArrangement(arrangement, decodedTracks), decodedTracks,
+      0n, sectionChances, random, decodeStoredPhraseGlideEdits) : undefined;
     if (decodedTracks && decodedArrangement) {
       try { validateMelodyGrids({ tracks: decodedTracks, arrangement: decodedArrangement }); }
       catch (error) { issues.push(`project: ${(error as Error).message}`); }

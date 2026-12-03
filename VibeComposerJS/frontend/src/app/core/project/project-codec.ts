@@ -11,6 +11,7 @@ import { decodeInstrumentPolicy, validInstrumentPolicies } from '../music/instru
 import { decodeTracks, decodeEditedPhrases } from './project-track-decoder';
 import { decodeArrangement } from './project-arrangement-decoder';
 import { decodeStoredArrangement } from './project-storage';
+import { decodeStoredPhraseGlideEdits } from './project-glide-decoder';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { melodyGrid } from '../music/melody-grid';
 import { decodeProjectBehavior, decodeProjectSoundSettings } from './project-settings';
@@ -65,9 +66,9 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
   }
 
   const editedPhrases = decodeEditedPhrases(project.editedPhrases);
-  const tracks = decodeTracks(project.tracks);
+  const tracks = decodeTracks(project.tracks, decodeStoredPhraseGlideEdits);
   const arrangement = tracks ? decodeArrangement(decodeStoredArrangement(project.arrangement, tracks), tracks,
-    BigInt(project.seed!), behaviorSettings?.sectionTypeChances ?? chances, random) : undefined;
+    BigInt(project.seed!), behaviorSettings?.sectionTypeChances ?? chances, random, decodeStoredPhraseGlideEdits) : undefined;
   if (!arrangement || !editedPhrases || !tracks) {
     return undefined;
   }

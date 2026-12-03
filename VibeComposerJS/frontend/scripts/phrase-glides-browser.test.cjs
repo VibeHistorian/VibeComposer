@@ -189,8 +189,9 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
         ?.some(edit => edit.lane === 'pitch')));
       const glides = section.trackGlides['track-bass-1'];
       if (section.trackPhrases?.['track-bass-1'] || glides.length !== 2) throw Error('Unexpected saved edits ' + JSON.stringify(glides));
-      const stroke = glides.find(edit => edit.lane === 'pitch').segments;
-      if (!(stroke[0].startValue < 0 && stroke.at(-1).endValue > 0)) throw Error('Unexpected stroke ' + JSON.stringify(stroke));
+      const stroke = glides.find(edit => edit.lane === 'pitch').runs;
+      const firstRun = stroke?.[0];
+      if (!(firstRun?.[1 + firstRun.length % 2] < 0 && stroke.at(-1).at(-1) > 0)) throw Error('Unexpected stroke ' + JSON.stringify(stroke));
       await open();
       await choose('volume');
       await wait(() => !tool('Clear lane').disabled);

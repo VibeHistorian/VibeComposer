@@ -1,19 +1,32 @@
 import { PITCH_GLIDE_SEMITONES, type GlideSegment, type PhraseGlideEdit } from '../music/phrase-glides';
+import { decodeGlideRuns } from './project-glide-storage';
 
 const MAX_GLIDE_SEGMENTS = 4096;
 
 export function decodePhraseGlideEdits(value: unknown): PhraseGlideEdit[] | undefined {
+  return decodeGlideEdits(value, false);
+}
+
+export function decodeStoredPhraseGlideEdits(value: unknown): PhraseGlideEdit[] | undefined {
+  return decodeGlideEdits(value, true);
+}
+
+function decodeGlideEdits(value: unknown, stored: boolean): PhraseGlideEdit[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_GLIDE_SEGMENTS) return undefined;
   let count = 0;
   const edits: PhraseGlideEdit[] = [];
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') return undefined;
-    const { lane, startBeat, endBeat, pickupBeats, tailBeats, segments } = raw as PhraseGlideEdit;
+    const { lane, startBeat, endBeat, pickupBeats, tailBeats, runs, segments: legacySegments } =
+      raw as PhraseGlideEdit & { runs?: unknown };
     if ((lane !== 'pitch' && lane !== 'volume') || !Number.isFinite(startBeat) || !Number.isFinite(endBeat)
       || startBeat < 0 || endBeat <= startBeat || endBeat > 2048
       || pickupBeats !== undefined && (startBeat !== 0 || !validMargin(pickupBeats))
-      || tailBeats !== undefined && !validMargin(tailBeats)
-      || !Array.isArray(segments)) return undefined;
+      || tailBeats !== undefined && !validMargin(tailBeats)) return undefined;
+    if (runs !== undefined && (!stored || legacySegments !== undefined)) return undefined;
+    // TODO: Remove the legacy segment fallback for stored project files and workspace snapshots.
+    const segments = runs === undefined ? legacySegments : decodeGlideRuns(runs, MAX_GLIDE_SEGMENTS - count);
+    if (!Array.isArray(segments)) return undefined;
     count += segments.length;
     if (count > MAX_GLIDE_SEGMENTS) return undefined;
     const min = lane === 'pitch' ? -PITCH_GLIDE_SEMITONES : 0, max = lane === 'pitch' ? PITCH_GLIDE_SEMITONES : 1;

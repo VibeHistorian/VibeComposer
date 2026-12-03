@@ -1,14 +1,24 @@
 import { type ArrangedPart, ARRANGED_PARTS } from '../music/part-role';
 import type { CompositionProject } from './project.model';
 import type { CompositionTrack } from './track.model';
+import { encodePhraseGlideEdits } from './project-glide-storage';
 
 /** Included one-based track numbers follow each role's order in the file. */
 export function encodeProjectStorage(project: CompositionProject) {
   const groups = ARRANGED_PARTS.map(role => [role, project.tracks.filter(track => track.role === role)] as const);
-  return { ...project, arrangement: project.arrangement.map(section => ({ ...section,
-    trackPresence: Object.fromEntries(groups.map(([role, tracks]) =>
-      [role, tracks.flatMap((track, index) => section.trackPresence[track.id] ? [index + 1] : [])])) as Record<ArrangedPart, number[]>,
-  })) };
+  return {
+    ...project,
+    tracks: project.tracks.map(({ phraseGlides, ...track }) => ({
+      ...track, ...(phraseGlides !== undefined ? { phraseGlides: encodePhraseGlideEdits(phraseGlides) } : {}),
+    })),
+    arrangement: project.arrangement.map(({ trackGlides, ...section }) => ({
+      ...section,
+      trackPresence: Object.fromEntries(groups.map(([role, tracks]) =>
+        [role, tracks.flatMap((track, index) => section.trackPresence[track.id] ? [index + 1] : [])])) as Record<ArrangedPart, number[]>,
+      ...(trackGlides !== undefined ? { trackGlides: Object.fromEntries(Object.entries(trackGlides)
+        .map(([id, edits]) => [id, encodePhraseGlideEdits(edits)])) } : {}),
+    })),
+  };
 }
 
 /** Expand included track numbers; also accept existing ID maps and boolean arrays. */

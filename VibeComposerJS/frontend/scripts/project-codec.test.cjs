@@ -52,6 +52,67 @@ test('compact project exports preserve JSON data and keep numeric arrays and man
   assert.deepEqual(decoded.tracks.find(item => item.id === track.id).editedPhrase, notes);
 });
 
+test('project storage packs exact glide runs in both scopes and reads legacy segment objects', () => {
+  const input = copyDefaultProject();
+  const track = input.tracks.find(track => track.role === 'bass');
+  const section = input.arrangement[0];
+  const step = 0.012397416616618988;
+  track.phraseGlides = [{ lane: 'pitch', startBeat: 0, endBeat: 4, pickupBeats: 1, tailBeats: 1, segments: [
+    { startBeat: -2 * step, startValue: 0, endBeat: -step, endValue: 0.2 },
+    { startBeat: -step, startValue: 0.2, endBeat: 0, endValue: 0.3 },
+    { startBeat: 0, startValue: 0.3, endBeat: step, endValue: 1 },
+    { startBeat: step, startValue: -1, endBeat: 0.375, endValue: 0 },
+    { startBeat: 4, startValue: 0, endBeat: 4.5, endValue: 0.3 },
+  ] }];
+  const offGrid = 2 * step + Number.EPSILON;
+  section.trackGlides = { [track.id]: [
+    { lane: 'pitch', startBeat: 0, endBeat: 4, segments: [] },
+    { lane: 'volume', startBeat: 0, endBeat: 4, segments: [
+      { startBeat: 0, startValue: 1, endBeat: step, endValue: 0.5 },
+      { startBeat: step, startValue: 0.5, endBeat: offGrid, endValue: 0.4 },
+    ] },
+  ] };
+  const decode = value => decodeProject(value, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5);
+  const legacy = decode(JSON.parse(JSON.stringify(input)));
+  assert.ok(legacy);
+  const stored = JSON.parse(formatProjectJson(freeze(input)));
+  const [storedGlobal] = stored.tracks.find(item => item.id === track.id).phraseGlides;
+  assert.equal(Object.hasOwn(storedGlobal, 'segments'), false);
+  assert.deepEqual(storedGlobal.runs, [[step, -2, 0, -1, 0.2, 0, 0.3, 1, 1], [step, -1, 0.375, 0], [4, 0, 4.5, 0.3]]);
+  const [clear, volume] = stored.arrangement[0].trackGlides[track.id];
+  assert.deepEqual(clear.runs, []);
+  assert.deepEqual(volume.runs, [[0, 1, step, 0.5, offGrid, 0.4]]);
+  assert.deepEqual(decode(stored), legacy);
+});
+
+test('stored glide runs retain the existing validation and report malformed project data', () => {
+  const input = copyDefaultProject();
+  const trackId = 'track-bass-1';
+  const section = input.arrangement[0];
+  const invalidRuns = [
+    [[0, 0]], // Too few points.
+    [[0, 0, 0, 1, 0]], // Zero grid step.
+    [[0.25, 0, 0, 1.5, 1]], // Fractional grid index.
+    [[1, 0, 1, 0]], // Backwards time.
+    [[0, 0, 5, 1]], // Beyond the edit window.
+    [[0, 0, 1, 2]], // Outside the volume lane.
+    [[0, 0, 1, 1], [0.5, 0, 1.5, 1]], // Overlapping runs.
+    [Array.from({ length: 4098 }, (_, index) => [index / 2048, 0]).flat()], // Too many segments.
+  ];
+  for (const runs of invalidRuns) {
+    section.trackGlides = { [trackId]: [{ lane: 'volume', startBeat: 0, endBeat: 4, runs }] };
+    assert.equal(decodeProject(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5), undefined);
+  }
+  const [edit] = section.trackGlides[trackId];
+  edit.runs = [[0, 0, 1, 1]];
+  assert.ok(decodeProject(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5));
+  assert.equal(isProject(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5), false);
+  edit.segments = [];
+  assert.equal(decodeProject(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5), undefined);
+  assert.ok(projectLoadIssues(input, DEFAULT_SECTION_TYPE_CHANCES, () => 0.5)
+    .some(issue => issue.includes(`trackGlides.${trackId}`)));
+});
+
 test('project decoding works without Angular or storage and preserves import defaults and exact seeds', () => {
   const input = copyDefaultProject();
   input.seed = '9223372036854775807';

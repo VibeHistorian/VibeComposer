@@ -16,7 +16,8 @@ import { MAX_ARRANGEMENT_MEASURES, MAX_ARRANGEMENT_SECTIONS, MAX_LOCAL_PHRASE_EN
 
 export { MAX_ARRANGEMENT_MEASURES, MAX_ARRANGEMENT_SECTIONS } from './project-limits';
 
-export function decodeArrangement(value: unknown, tracks: readonly CompositionTrack[], projectSeed: bigint, sectionTypeChances: SectionTypeChanceSettings, random: () => number): ArrangementSection[] | undefined {
+export function decodeArrangement(value: unknown, tracks: readonly CompositionTrack[], projectSeed: bigint,
+  sectionTypeChances: SectionTypeChanceSettings, random: () => number, decodeGlides = decodePhraseGlideEdits): ArrangementSection[] | undefined {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ARRANGEMENT_SECTIONS) {
     return undefined;
   }
@@ -96,7 +97,7 @@ export function decodeArrangement(value: unknown, tracks: readonly CompositionTr
       if (!section.trackGlides || typeof section.trackGlides !== 'object' || Array.isArray(section.trackGlides)) return undefined;
       const entries: [string, PhraseGlideEdit[]][] = [];
       for (const [id, raw] of Object.entries(section.trackGlides)) {
-        const edits = decodePhraseGlideEdits(raw);
+        const edits = decodeGlides(raw);
         if (!trackIds.has(id) || !edits) return undefined;
         entries.push([id, edits]);
       }
