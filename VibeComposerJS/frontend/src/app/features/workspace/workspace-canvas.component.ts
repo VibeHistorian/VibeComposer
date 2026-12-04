@@ -502,7 +502,7 @@ export class WorkspaceCanvasComponent {
       roles.size === 1 && roles.has(role) ? ARRANGED_PARTS : [role]));
   }
   readonly editing = signal(false);
-  private selectionBeforeEditing: SettingsSelection | null = null;
+  private workspaceBeforeEditing: { selection: SettingsSelection; partPanelExpanded: boolean } | null = null;
   readonly hiddenTracks = signal(new Set<string>());
   readonly editingHiddenTracks = new Set<string>();
   readonly collapsedGroups = signal(new Set<ArrangedPart>(ARRANGED_PARTS));
@@ -980,7 +980,10 @@ export class WorkspaceCanvasComponent {
   private openPhraseEditor(trackId: string, note?: ScoreNote): void {
     const project = this.project();
     if (this.editing() || !project.tracks.some(track => track.id === trackId)) return;
-    this.selectionBeforeEditing = this.workspaceUi.captureSettingsSelection();
+    this.workspaceBeforeEditing = {
+      selection: this.workspaceUi.captureSettingsSelection(),
+      partPanelExpanded: this.partPanelExpanded(),
+    };
     const target = this.settingsTarget();
     const sectionId = 'sectionId' in target ? target.sectionId : this.selectedSectionId() ?? project.arrangement[0]?.id ?? null;
     const sections = this.timeline().sections;
@@ -996,13 +999,15 @@ export class WorkspaceCanvasComponent {
     this.editingNoteId.set(note?.id ?? null);
     this.editNoteBeat.set(note ? note.startBeat - startBeat : null);
     this.projects.beginPhraseHistory();
+    this.partPanelExpanded.set(false);
     this.editing.set(true);
   }
 
   closeEditor(): void {
-    if (this.selectionBeforeEditing) {
-      this.workspaceUi.restoreSettingsSelection(this.selectionBeforeEditing);
-      this.selectionBeforeEditing = null;
+    if (this.workspaceBeforeEditing) {
+      this.workspaceUi.restoreSettingsSelection(this.workspaceBeforeEditing.selection);
+      this.partPanelExpanded.set(this.workspaceBeforeEditing.partPanelExpanded);
+      this.workspaceBeforeEditing = null;
     }
     this.editing.set(false);
     this.editingNoteId.set(null);

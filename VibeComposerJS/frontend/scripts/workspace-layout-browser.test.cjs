@@ -47,6 +47,23 @@ for (const [width, height] of [[1440, 900], [1920, 1200], [2560, 1600], [780, 21
         }
         ensure(gaps.between>0,'category boundaries exercised');
         if(innerWidth>=1920)ensure(gaps.within>0,'controls within a category exercised');
+
+        document.querySelector('.track-group.bass .track-select').click();
+        await wait(()=>document.querySelector('.part-settings-content vc-part-settings-editor')?.getAttribute('data-control-role')==='bass','Bass quick settings');
+        await settle();
+        const scoreHeight = () => document.querySelector('.score-scroll').getBoundingClientRect().height;
+        const beforeEditing = scoreHeight();
+        [...document.querySelectorAll('#part-inspector button')].find(button=>button.textContent.trim().startsWith('Edit notes')).click();
+        await wait(()=>document.querySelector('#phrase-grid'),'phrase editor');
+        await settle();
+        const partPanelToggle = () => document.querySelector('.part-panel-toggle');
+        ensure(partPanelToggle()?.getAttribute('aria-expanded')==='false' && !document.querySelector('#part-settings-content'),
+          'opening the phrase editor collapses quick settings');
+        if(innerWidth>=1440)ensure(scoreHeight()>beforeEditing,'collapsing quick settings makes more room for the phrase score');
+        [...document.querySelectorAll('.score-display-header button')].find(button=>button.textContent.trim()==='Cancel').click();
+        await wait(()=>partPanelToggle()?.getAttribute('aria-expanded')==='true' && document.querySelector('#part-settings-content'),
+          'closing the phrase editor restores quick settings');
+
         await fetch('/result',{method:'POST',body:JSON.stringify({ok:true,gaps})});
       } catch(error) { await fetch('/result',{method:'POST',body:JSON.stringify({error:error.stack})}); }
     })();</script>`;

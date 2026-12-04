@@ -301,17 +301,23 @@ for (const kind of ['global-track', 'global-role', 'section-track', 'section-rol
     assert.equal(ui.selectedTrackId(), 'melody');
     assert.equal(workspace.editing(), true);
     assert.equal(workspace.editingNoteId(), 'melody-note');
+    assert.equal(workspace.partPanelExpanded(), false);
     workspace.closeEditor();
     assert.deepEqual(ui.captureSettingsSelection(), before);
     assert.equal(workspace.partRole(), 'bass');
     assert.deepEqual(workspace.scoreSectionFocus(), range);
     assert.equal(workspace.editing(), false);
     assert.equal(workspace.editingNoteId(), null);
+    assert.equal(workspace.partPanelExpanded(), true);
     // Track changes inside an editor must also restore the original settings target.
+    workspace.partPanelExpanded.set(false);
     workspace.openTrackEditor('kick');
+    assert.equal(workspace.partPanelExpanded(), false);
+    workspace.partPanelExpanded.set(true);
     ui.selectTrack('melody');
     workspace.closeEditor();
     assert.deepEqual(ui.captureSettingsSelection(), before);
+    assert.equal(workspace.partPanelExpanded(), false);
     ui.selectTrack('melody');
     workspace.closeEditor();
     assert.equal(ui.selectedTrackId(), 'melody', 'closing twice cannot restore a stale selection');
