@@ -3,7 +3,7 @@ import type { TrackGlides } from './phrase-glides';
 
 export type PhraseDragMode = 'move' | 'start' | 'duration' | 'pitch' | 'velocity';
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
-const MIN_DRAG_DURATION = 0.05;
+export const MIN_DRAG_DURATION = 0.05;
 
 export function snapMidiToScale(midi: number, pitchClasses: readonly number[]): number {
   const pitch = clamp(Math.round(midi), 0, 127);

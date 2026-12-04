@@ -1,4 +1,4 @@
-import { dragPhraseNotes, scalePhraseNotes, scalePhraseVelocities, snapMidiToScale, type PhraseDragMode } from '../../core/music/phrase-edit';
+import { dragPhraseNotes, MIN_DRAG_DURATION, scalePhraseNotes, scalePhraseVelocities, snapMidiToScale, type PhraseDragMode } from '../../core/music/phrase-edit';
 import type { PhraseNote } from '../../core/music/phrase-note';
 import type { ScorePoint, ScoreTimeGeometry } from './score-geometry';
 import { includeNoteBounds } from '../../core/music/phrase-bounds';
@@ -38,6 +38,14 @@ export interface ScoreDragContext {
   readonly startBeat: number;
   readonly endBeat: number;
   readonly snapSelectionEdge?: (beat: number) => number;
+}
+
+export function placementDragDuration(duration: number, maxDuration: number, grid: number): number {
+  if (grid > 0) {
+    const maxSteps = Math.floor(maxDuration / grid);
+    return maxSteps > 0 ? Math.max(1, Math.min(maxSteps, Math.round(duration / grid))) * grid : maxDuration;
+  }
+  return Math.min(maxDuration, Math.max(MIN_DRAG_DURATION, duration));
 }
 
 export function previewScoreDrag(drag: ScoreDrag, delta: ScorePoint, context: ScoreDragContext): readonly PhraseNote[] {

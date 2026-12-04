@@ -32,7 +32,22 @@ import {
 import {
   addHitArea, boxNoteIds, HIT_BUCKET_WIDTH, hitAreaAt, noteDragZone, type NoteHitArea as HitArea,
 } from './score-hit-testing';
-import { previewScoreDrag, scoreDragChanged, type ScoreDrag, type ScoreInteractionPreview } from './score-interaction';
+import { placementDragDuration, previewScoreDrag, scoreDragChanged, type ScoreDrag, type ScoreInteractionPreview } from './score-interaction';
+
+interface ScorePlacement {
+  readonly trackId?: string;
+  readonly midi: number;
+  readonly startBeat: number;
+}
+
+interface ScorePlacementDrag {
+  readonly position: ScorePlacement;
+  readonly pointerId: number;
+  readonly clientX: number;
+  readonly initialDuration: number;
+  currentX?: number;
+  durationBeats: number;
+}
 
 export interface ScoreCanvasTrack {
   readonly id: string;
@@ -172,8 +187,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly selectedNoteIds = input<readonly string[]>([]);
   readonly snapBeats = input(0.25);
   readonly placementDuration = input(0.5);
-  private placementPreview: { trackId?: string; midi: number; startBeat: number } | null = null;
+  private placementPreview: ScorePlacement | null = null;
   private placementPointer: { clientX: number; clientY: number } | null = null;
+  private placementDrag: ScorePlacementDrag | null = null;
   readonly snapToScale = input(true);
   readonly scalePitchClasses = input<readonly number[]>([]);
   private middlePress: { pointerId: number; startedEmpty: boolean; canApply: boolean } | null = null;
@@ -185,7 +201,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private lastAudition = 0;
   readonly noteChanged = output<PhraseNote>();
   readonly applyRequested = output<void>();
-  readonly noteAdded = output<{ trackId?: string; midi: number; startBeat: number }>();
+  readonly noteAdded = output<ScorePlacement & { durationBeats: number }>();
   readonly keyboardLabelRows = computed(() => keyboardLabelLayout(this.gutterRows(), this.keyboardLabelsByPitch()));
   readonly gutterRows = signal<readonly { midi: number; label: string; tooltip?: string; y: number; height: number; drum: boolean; black: boolean; inScale: boolean }[]>([]);
   readonly octaveLines = signal<readonly { midi: number; y: number; height: number; opacity: number }[]>([]);
@@ -307,6 +323,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.midi.drumMapping();
     this.drumSlots();
     const editable = this.editable();
+    if (!editable && this.placementDrag) this.onPointerCancel();
     if (editable && !this.wasEditable) {
       this.overviewViewport = { horizontalScale: this.horizontalScale, horizontalOffset: this.horizontalOffset,
         verticalScale: this.verticalScale, verticalOffset: this.verticalOffset };
@@ -408,7 +425,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     canvas?.removeEventListener('pointercancel', this.onPointerCancel);
     canvas?.removeEventListener('lostpointercapture', this.onLostPointerCapture);
     canvas?.removeEventListener('auxclick', this.onAuxClick);
-    canvas?.removeEventListener('dblclick', this.onDoubleClick);
     canvas?.removeEventListener('pointermove', this.onPointerMove);
     canvas?.removeEventListener('pointerleave', this.onPointerLeave);
     canvas?.removeEventListener('wheel', this.onCanvasWheel);
@@ -486,7 +502,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       canvas.addEventListener('pointercancel', this.onPointerCancel);
       canvas.addEventListener('lostpointercapture', this.onLostPointerCapture);
       canvas.addEventListener('auxclick', this.onAuxClick);
-      canvas.addEventListener('dblclick', this.onDoubleClick);
       canvas.addEventListener('pointermove', this.onPointerMove);
       canvas.addEventListener('pointerleave', this.onPointerLeave);
       // A non-passive listener is required to suppress browser Ctrl+wheel zoom.
@@ -651,6 +666,13 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     }
     const canvas = this.app?.canvas;
     if (!canvas) return;
+    if (this.placementDrag) {
+      if (this.placementDrag.pointerId === event.pointerId) {
+        this.updatePlacementDrag(this.placementDrag, event.clientX, event);
+        this.requestDraw('overlay');
+      }
+      return;
+    }
     const bounds = canvas.getBoundingClientRect();
     if (this.seekDrag && this.seekDrag.pointerId === event.pointerId) {
       this.updateSeekDrag(event, bounds);
@@ -839,6 +861,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         this.touchGesture = true;
         this.suppressClick = true;
         this.touchTap = null;
+        if (this.placementDrag) this.app.canvas.style.cursor = 'default';
+        this.placementDrag = null;
         this.drag = null;
         this.box = null;
         this.shape = null;
@@ -848,12 +872,13 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         return;
       }
       if (this.touchGesture) return;
-      // Defer empty-space note creation until release so a pinch cannot add a note.
-      if (this.editable() && !this.hitAreaAt(event)) {
+      // Defer empty-space touch seeking so a pinch cannot move the playhead.
+      if (!this.placementDrag && this.editable() && !this.hitAreaAt(event)) {
         this.touchTap = { x: event.clientX, y: event.clientY };
         return;
       }
     }
+    if (this.placementDrag) return;
     if (event.button === 0) this.suppressClick = false;
     if (event.button === 1) {
       event.preventDefault();
@@ -919,8 +944,12 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (matches('boxSelect') || matches('boxExtend') || (area && (matches('splitNote') || matches('deleteNote')))) {
       this.box = { x, y, endX: x, endY: y, pointerId: event.pointerId, previous: matches('boxExtend') ? this.selectedNoteIds() : [], split: matches('splitNote'), delete: matches('deleteNote'), select: matches('boxSelect') || matches('boxExtend') };
     } else if (!area && (matches('addNote') || matches('addNoteFree')) && !matches('shapePitch')) {
-      this.selectionChanged.emit([]);
-      this.onDoubleClick(event);
+      const position = this.placementAt(event);
+      if (!position) return;
+      const duration = Math.min(this.placementDuration(), this.placementRoom(position));
+      this.placementDrag = { position, pointerId: event.pointerId, clientX: event.clientX,
+        initialDuration: duration, durationBeats: duration };
+      this.app.canvas.style.cursor = 'ew-resize';
     } else if (matches('shapePitch') || matches('shapeVelocity')) {
       this.shape = { mode: matches('shapeVelocity') ? 'velocity' : 'pitch', pointerId: event.pointerId, notes: new Map() };
       this.onPointerMove(event);
@@ -940,17 +969,28 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         duplicate: !timeScale && matches('duplicateNotes'), lockPitch: area.note.color === 'drums' };
       this.auditionRequested.emit(originals);
       this.lastAudition = performance.now();
-    } else if (matches('addNote') || matches('addNoteFree')) {
-      this.selectionChanged.emit([]);
-      this.onDoubleClick(event);
     }
     this.placementPreview = null;
-    this.app.canvas.setPointerCapture(event.pointerId);
+    if (event.isTrusted) this.app.canvas.setPointerCapture(event.pointerId);
     this.hoveredNote = null;
     this.requestDraw();
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
+    const placement = this.placementDrag;
+    if (placement?.pointerId === event.pointerId && event.button === 0) {
+      this.updatePlacementDrag(placement, event.clientX, event);
+      this.placementDrag = null;
+      this.placementPointer = null;
+      const canvas = this.app?.canvas;
+      if (canvas) {
+        canvas.style.cursor = 'default';
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      }
+      if (this.editable()) this.noteAdded.emit({ ...placement.position, durationBeats: placement.durationBeats });
+      this.requestDraw('overlay');
+      return;
+    }
     if (this.seekDrag && this.seekDrag.pointerId === event.pointerId && this.app) {
       const canvas = this.app.canvas;
       this.updateSeekDrag(event, canvas.getBoundingClientRect());
@@ -1022,6 +1062,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (event) this.touches.delete(event.pointerId);
     else this.touches.clear();
     this.placementPreview = null;
+    if (this.placementDrag && this.app) this.app.canvas.style.cursor = 'default';
+    this.placementDrag = null;
     if (!event || this.seekDrag?.pointerId === event.pointerId) this.seekDrag = null;
     this.pinch = null;
     this.touchTap = null;
@@ -1032,7 +1074,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   };
   private readonly onLostPointerCapture = (event: PointerEvent): void => {
     if (this.seekDrag?.pointerId === event.pointerId) this.seekDrag = null;
-    if (this.drag?.pointerId === event.pointerId && (this.drag.timeScale || this.drag.velocityAnchor !== undefined)) this.onPointerCancel(event);
+    if (this.placementDrag?.pointerId === event.pointerId
+      || (this.drag?.pointerId === event.pointerId && (this.drag.timeScale || this.drag.velocityAnchor !== undefined))) this.onPointerCancel(event);
   };
   private readonly onAuxClick = (event: MouseEvent): void => {
     if (!this.preferences.matchesShortcut('applyPhrase', event)) return;
@@ -1053,7 +1096,19 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       ? this.placementAt({ ...gesture, clientX: event.clientX, clientY: event.clientY } as MouseEvent) : null;
   }
   private readonly onModifiersChanged = (state: ModifierState): void => {
-    if (!state.active) { if (this.placementPointer) this.onPointerLeave(); return; }
+    if (!state.active) {
+      if (this.placementDrag) this.onPointerCancel();
+      if (this.placementPointer) this.onPointerLeave();
+      return;
+    }
+    const placement = this.placementDrag;
+    if (placement) {
+      if (placement.currentX !== undefined) {
+        this.updatePlacementDrag(placement, placement.currentX, state);
+        this.requestDraw('overlay');
+      }
+      return;
+    }
     if (this.drag?.duplicate || (this.drag?.timeScale && this.drag.currentPointer)) {
       const { x, y } = this.drag.currentPointer ?? this.drag;
       this.onPointerMove({ clientX: x, clientY: y, pointerId: this.drag.pointerId,
@@ -1075,13 +1130,22 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (previous?.midi !== next?.midi || previous?.startBeat !== next?.startBeat || previous?.trackId !== next?.trackId
       || !!previous !== !!next || previousZone !== this.hoveredNote?.zone) this.requestDraw();
   };
-  private readonly onDoubleClick = (event: MouseEvent): void => {
-    if (event.detail > 1 || !(this.preferences.matchesShortcut('addNote', event) || this.preferences.matchesShortcut('addNoteFree', event))
-      || this.preferences.matchesGesture('shapePitch', event)) return;
-    const position = this.placementAt(event);
-    if (position) this.noteAdded.emit(position);
-  };
-  private placementAt(event: MouseEvent): { trackId?: string; midi: number; startBeat: number } | null {
+  private placementRoom(position: ScorePlacement): number {
+    const timelineEnd = (this.model?.timelineStartBeat ?? 0) + (this.model?.totalBeats ?? 1);
+    return (this.editBounds()?.endBeat ?? timelineEnd) - position.startBeat;
+  }
+  private updatePlacementDrag(drag: ScorePlacementDrag, clientX: number, modifiers: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>): void {
+    const dx = clientX - drag.clientX;
+    if (drag.currentX === undefined && Math.abs(dx) < 3) return;
+    const bounds = this.app?.canvas.getBoundingClientRect();
+    if (!bounds) return;
+    drag.currentX = clientX;
+    const { totalBeats, horizontalScale } = this.timeGeometry;
+    const delta = dx * totalBeats / (Math.max(1, bounds.width) * horizontalScale);
+    const grid = this.preferences.matchesModifiers('freeGrid', modifiers) ? 0 : this.snapBeats();
+    drag.durationBeats = placementDragDuration(drag.initialDuration + delta, this.placementRoom(drag.position), grid);
+  }
+  private placementAt(event: MouseEvent): ScorePlacement | null {
     if (!this.editable() || this.hitAreaAt(event) || !this.app || !this.model) return null;
     const bounds = this.app.canvas.getBoundingClientRect();
     const { x, y } = canvasPoint(event.clientX, event.clientY, bounds, { width: this.width, height: this.height });
@@ -1653,16 +1717,16 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.noteShape(graphics, bounds.x, bounds.y + bounds.height / 4, bounds.width, bounds.height / 2, 2, area.note, tipOffset, noteShapeMode, area.pitchShifted)
         ?.fill({ color: glow, alpha: 0.4 * glowStrength });
     }
-    const placement = this.placementPreview;
+    const placement = this.placementDrag?.position ?? this.placementPreview;
     if (placement && this.editable()) {
       const drumIndex = placement.trackId ? this.drumRows.findIndex(row => row.trackId === placement.trackId) : -1;
       const rowHeight = drumIndex >= 0 ? this.drumHeight / this.drumRows.length : this.laneHeight;
       const centerY = drumIndex >= 0 ? this.harmonicHeight + (drumIndex + 0.5) * rowHeight
         : (this.pitchMax - placement.midi + 0.5) * rowHeight - this.verticalOffset;
-      const duration = Math.min(this.placementDuration(), (this.editBounds()?.endBeat ?? this.model?.totalBeats ?? 1) - placement.startBeat);
+      const duration = this.placementDrag?.durationBeats ?? Math.min(this.placementDuration(), this.placementRoom(placement));
       graphics.roundRect(this.scoreX(placement.startBeat), centerY - rowHeight * 0.375,
         Math.max(3, this.scoreX(placement.startBeat + duration) - this.scoreX(placement.startBeat)), rowHeight * 0.75, Math.min(3, rowHeight / 2))
-        .fill({ color: accent, alpha: 0.3 }).stroke({ color: accent, alpha: 0.7, width: 1 });
+        .fill({ color: accent, alpha: this.placementDrag ? 0.9 : 0.3 }).stroke({ color: accent, alpha: 0.7, width: 1 });
     }
     const interaction = this.interactionPreview;
     for (const note of interaction.notes) {

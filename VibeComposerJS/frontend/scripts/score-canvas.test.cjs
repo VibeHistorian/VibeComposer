@@ -485,7 +485,9 @@ test('Plain left click on empty phrase grid seeks globally without editing or cl
   c.onPointerDown({ ...event, clientY: 159 });
   assert.equal(c.seekRequested.values.length, 1, 'velocity lane is outside the grid');
   c.onPointerDown({ ...event, ctrlKey: true });
-  assert.equal(c.noteAdded.values.length, 1, 'Ctrl click creates on press');
+  assert.equal(c.noteAdded.values.length, 0, 'Ctrl press previews the new note');
+  c.onPointerUp({ ...event, ctrlKey: true });
+  assert.equal(c.noteAdded.values.length, 1, 'Ctrl click creates on release');
 });
 
 test('clicking a note emits only note selection even in a zoomed viewport', () => {
@@ -1345,8 +1347,10 @@ test('Alt-wheel reveals pitches outside the fitted phrase and allows adding note
   const higher = c.gutterRows().find(row => !row.drum && row.midi > 50);
   const lower = c.gutterRows().find(row => !row.drum && row.midi < 46);
   assert.ok(higher && lower, 'zooming out exposes pitches on both sides of the phrase');
-  c.onDoubleClick(pointer(300, 10 + (higher.y + higher.height / 2) / 2, { ctrlKey: true }));
-  assert.deepEqual(c.noteAdded.values, [{ midi: higher.midi, startBeat: 24 }]);
+  const placement = pointer(300, 10 + (higher.y + higher.height / 2) / 2, { ctrlKey: true });
+  c.onPointerDown(placement);
+  c.onPointerUp(placement);
+  assert.deepEqual(c.noteAdded.values, [{ midi: higher.midi, startBeat: 24, durationBeats: 0.5 }]);
   c.drawStatic();
   assert.ok(c.gutterRows().some(row => row.midi === higher.midi), 'redrawing keeps the expanded pitch viewport');
   c.onCanvasWheel({ ...wheel, deltaY: 10000 });
@@ -1483,12 +1487,16 @@ test('placement hover and click share snapped or free coordinates and never edit
   assert.deepEqual(c.noteAdded.values, []);
   const snapped = c.placementPreview;
   c.onPointerDown(event);
-  assert.deepEqual(c.noteAdded.values, [snapped]);
+  c.onPointerUp(event);
+  assert.deepEqual(c.noteAdded.values, [{ ...snapped, durationBeats: 0.5 }]);
   c.onPointerMove(pointer(303, 20, { shiftKey: true }));
   assert.ok(Math.abs(c.placementPreview.startBeat - 20.12) < 1e-10);
   const free = c.placementPreview;
-  c.onPointerDown(pointer(303, 20, { shiftKey: true }));
-  assert.deepEqual(c.noteAdded.values, [snapped, free]);
+  const freeClick = pointer(303, 20, { shiftKey: true });
+  c.onPointerDown(freeClick);
+  c.onPointerUp(freeClick);
+  assert.deepEqual(c.noteAdded.values, [snapped, free].map(position => ({ ...position, durationBeats: 0.5 })));
+  c.onPointerMove(freeClick);
   c.onModifiersChanged({ active: true, ctrlKey: false, shiftKey: false });
   assert.equal(c.placementPreview, null);
   c.onModifiersChanged({ active: true, ctrlKey: true });
@@ -1502,6 +1510,51 @@ test('placement hover and click share snapped or free coordinates and never edit
   c.onPointerDown(pointer(303, 20, { button: 1, ctrlKey:true, shiftKey:true }));
   assert.equal(c.shape.mode, 'pitch');
   assert.equal(c.noteAdded.values.length, 2);
+});
+
+test('placement drag previews a new length, follows the configured grid bypass and adds once', () => {
+  const { component: c, canvas } = fixture();
+  c.editable = () => true;
+  c.editBounds = () => ({ startBeat: 16, endBeat: 25.1 });
+  c.preferences.setShortcut('freeGrid', { kind: 'modifier', input: 'held', ctrl: false, shift: false, alt: true });
+  const press = pointer(300, 20, { ctrlKey: true, isTrusted: true });
+  const captured = [];
+  canvas.setPointerCapture = id => captured.push(id);
+  c.onPointerDown(press);
+  assert.deepEqual(captured, [press.pointerId]);
+  assert.equal(c.placementDrag.durationBeats, 0.5);
+  const left = pointer(294, 80);
+  c.onPointerMove(left);
+  assert.equal(c.placementDrag.durationBeats, 0.25, 'dragging left shortens the note');
+  const right = pointer(311, 100, { shiftKey: true });
+  c.onPointerMove(right);
+  assert.equal(c.placementDrag.durationBeats, 1, 'dragging right lengthens the note and snaps to the grid');
+  c.onModifiersChanged({ active: true, altKey: true });
+  assert.equal(c.placementDrag.durationBeats, 0.94, 'remapped bypass updates the preview with the pointer held still');
+  const finish = pointer(500, 140);
+  c.onPointerMove(finish);
+  assert.equal(c.placementDrag.durationBeats, 1, 'snapped length stays within the edit bounds');
+  assert.deepEqual(c.noteAdded.values, []);
+  const position = c.placementDrag.position;
+  c.onPointerUp({ ...finish, altKey: true });
+  c.onPointerUp(finish);
+  assert.deepEqual(c.noteAdded.values, [{ ...position, startBeat: 24, durationBeats: 25.1 - 24 }]);
+  assert.deepEqual(c.noteChanged.values, []);
+});
+
+test('cancelled placement drags leave the draft and selection untouched', () => {
+  const { component: c } = fixture();
+  c.editable = () => true;
+  const press = pointer(300, 20, { ctrlKey: true });
+  for (const cancel of [c.onPointerCancel, c.onLostPointerCapture]) {
+    c.onPointerDown(press);
+    c.onPointerMove(pointer(320, 20));
+    cancel(press);
+    c.onPointerUp(press);
+    assert.equal(c.placementDrag, null);
+    assert.deepEqual(c.noteAdded.values, []);
+    assert.deepEqual(c.selectionChanged.values, []);
+  }
 });
 
 test('duplication keeps pitch and time locks independent throughout the drag', () => {
@@ -1649,8 +1702,10 @@ test('snapped and free placement customize modifiers on fixed left mouse', () =>
   c.onPointerMove(pointer(303, 20));
   assert.ok(Math.abs(c.placementPreview.startBeat - 20.12) < 1e-10);
   c.onPointerDown(pointer(303, 20, { button: 0 }));
+  c.onPointerUp(pointer(303, 20, { button: 0 }));
   assert.ok(Math.abs(c.noteAdded.values[0].startBeat - 20.12) < 1e-10);
   c.onPointerDown(pointer(303, 20, { button: 0, shiftKey: true }));
+  c.onPointerUp(pointer(303, 20, { button: 0, shiftKey: true }));
   assert.equal(c.noteAdded.values[1].startBeat, 20);
   c.preferences.setShortcut('addNoteFree', null);
   c.onPointerDown(pointer(303, 20, { button: 3 })); assert.equal(c.noteAdded.values.length, 2);

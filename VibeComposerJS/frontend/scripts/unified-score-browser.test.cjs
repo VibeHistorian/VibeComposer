@@ -341,30 +341,43 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
     await new Promise(requestAnimationFrame);
     return position()===75 && selectedNoteCount()===1 && document.querySelector('#part-inspector').dataset.controlRole==='bass';
   })()`),true,'horizontal arrows move by measure with pointer and keyboard focus while preserving the note selection');
-  const placementStarts=await evaluate(`(async()=>{${waitCode}
+  const placements=await evaluate(`(async()=>{${waitCode}
     const canvas=document.querySelector('vc-score-canvas canvas'),bounds=canvas.getBoundingClientRect();
     const row=document.querySelector('.pitch-key:not(.drum-label)[data-midi="60"]').getBoundingClientRect();
-    const starts=[];
+    const notes=[];
     const apply=()=>[...document.querySelectorAll('.score-display-header button')].find(b=>b.textContent==='✔Global');
     const existing = await readPhraseDraft();
     const point={bubbles:true,cancelable:true,button:0,pointerId:1,clientX:bounds.left+bounds.width*.637,clientY:row.top+row.height/2};
-    for(const modifiers of [{ctrlKey:true},{shiftKey:true}]){
+    for(const {modifiers,drag} of [
+      {modifiers:{ctrlKey:true}}, {modifiers:{shiftKey:true}}, {modifiers:{ctrlKey:true},drag:true},
+    ]){
       canvas.dispatchEvent(new PointerEvent('pointermove',{...point,...modifiers}));
       await new Promise(r=>requestAnimationFrame(r));
       if(!apply().disabled)throw Error('Hover must not edit the draft');
-      canvas.dispatchEvent(new PointerEvent('pointerdown',{...point,...modifiers}));
-      canvas.dispatchEvent(new PointerEvent('pointerup',{...point,...modifiers}));
+      canvas.dispatchEvent(new PointerEvent('pointerdown',{...point,...modifiers,buttons:1}));
+      const release=drag ? {...point,clientX:point.clientX+bounds.width*.0413,shiftKey:true} : {...point,...modifiers};
+      if(drag){
+        canvas.dispatchEvent(new PointerEvent('pointermove',{...release,buttons:1}));
+        await new Promise(requestAnimationFrame);
+        if(!apply().disabled)throw Error('Dragging a new note must preview without editing the draft');
+      }
+      canvas.dispatchEvent(new PointerEvent('pointerup',release));
       await wait(()=>!apply().disabled);
       const placed = await waitForPhraseNote(note=>!existing.some(original=>original.startBeat===note.startBeat && original.midi===note.midi));
-      starts.push(placed.startBeat);
+      notes.push({start:placed.startBeat,duration:placed.durationBeats,midi:placed.midi});
       canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
       await wait(()=>apply().disabled);
     }
     canvas.dispatchEvent(new PointerEvent('pointerleave'));
-    return starts;
+    return notes;
   })()`);
-  assert.ok(Math.abs(placementStarts[0]*4-Math.round(placementStarts[0]*4))<1e-8,'Ctrl placement snaps to the grid');
-  assert.ok(Math.abs(placementStarts[1]*4-Math.round(placementStarts[1]*4))>1e-3,'Shift placement bypasses the grid');
+  const [snappedClick, freeClick, freeDrag]=placements;
+  assert.ok(Math.abs(snappedClick.start*4-Math.round(snappedClick.start*4))<1e-8,'Ctrl placement snaps to the grid');
+  assert.ok(Math.abs(freeClick.start*4-Math.round(freeClick.start*4))>1e-3,'Shift placement bypasses the grid');
+  assert.equal(freeDrag.start,snappedClick.start,'Shift during the drag preserves the snapped placement start');
+  assert.equal(freeDrag.midi,snappedClick.midi);
+  assert.ok(freeDrag.duration>snappedClick.duration,'Dragging right lengthens the placed note');
+  assert.ok(Math.abs(freeDrag.duration*4-Math.round(freeDrag.duration*4))>1e-3,'Shift during the drag bypasses duration snapping');
   assert.equal(await evaluate(`(async()=>{${waitCode}
     const canvas=document.querySelector('vc-score-canvas canvas');
     const press=(target,extra={})=>{const e=new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,cancelable:true,...extra});target.dispatchEvent(e);return e.defaultPrevented;};
