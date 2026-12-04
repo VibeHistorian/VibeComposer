@@ -4,6 +4,34 @@ const { Midi } = require('@tonejs/midi');
 const { fixture, multiSectionFixture, projectData } = require('../support/project-fixture.cjs');
 const { assertRejectedProjectImport } = require('../support/project-import-assertions.cjs');
 
+test('placement audition uses the draft destination and release adds the note without replaying it', () => {
+  const { workspace, ui, load } = fixture();
+  ui.selectedTrackId.set('track-bass-1');
+  const { EditWorkspaceComponent } = load('features/edit/edit-workspace.component.ts');
+  const editor = new EditWorkspaceComponent();
+  editor.ngOnInit();
+  workspace.editor = () => editor;
+  workspace.editStartBeat = () => 16;
+  const events = [];
+  workspace.playback = {
+    holdAudition(track, [note]) {
+      events.push(['start', track.id, note.midi, note.startBeat]);
+      return { release: () => events.push(['release']) };
+    },
+  };
+  const placement = { midi: 60, startBeat: 17 };
+  const count = editor.notes().length;
+  workspace.auditionCanvasNotes({ placement });
+  assert.equal(editor.notes().length, count);
+  assert.equal(events.length, 1);
+  workspace.auditionCanvasNotes('release');
+  workspace.canvasNoteAdded({ ...placement, durationBeats: 1 });
+  const note = editor.selectedNote();
+  assert.equal(editor.notes().length, count + 1);
+  assert.equal(note.durationBeats, 1);
+  assert.deepEqual(events, [['start', 'track-bass-1', note.midi, 1], ['release']]);
+});
+
 test('phrase timing moves only selected onsets and records one draft entry per Apply', () => {
   const { service, ui, load } = fixture();
   const trackId = 'track-bass-1';

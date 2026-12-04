@@ -749,8 +749,6 @@ export class WorkspaceCanvasComponent {
   }
   canvasNoteAdded(position: { trackId?: string; midi: number; startBeat: number; durationBeats?: number; velocity?: number }): void {
     this.editor()?.addNoteAt({ ...position, startBeat: position.startBeat - this.editStartBeat() });
-    const note = this.editor()?.selectedNote();
-    if (note) void this.playback.audition(this.selectedTrack(), [note], this.project());
   }
   canvasNotesChanged(change: { notes: readonly import('../../core/music/phrase-note').PhraseNote[]; duplicate: boolean }): void {
     this.editor()?.replaceNotes(change.notes.map(note => ({ ...note, startBeat: note.startBeat - this.editStartBeat() })), change.duplicate);
@@ -769,6 +767,13 @@ export class WorkspaceCanvasComponent {
     if (request === 'cancel') return;
     const editor = this.editor();
     if (!editor) return;
+    if ('placement' in request) {
+      const position = request.placement;
+      const note = editor.noteForPlacement({ ...position, startBeat: position.startBeat - this.editStartBeat() });
+      const track = note && editor.editedTracks().find(track => track.id === note.trackId);
+      if (note && track) this.canvasAuditions.push(this.playback.holdAudition(track, [note], this.project()));
+      return;
+    }
     for (const track of editor.editedTracks()) {
       const owned = request.notes.filter(note => editor.notes().some(draft => draft.id === note.id && draft.trackId === track.id));
       if (!owned.length) continue;

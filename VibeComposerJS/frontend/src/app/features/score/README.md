@@ -10,7 +10,7 @@
 
 Pointer movement updates previews and auditions without emitting project edits. Release emits at most one note-change output; cancellation or a second touch discards previews. The enclosing [phrase editor](../edit/edit-workspace.component.ts) owns draft history and Apply/Local Apply/Cancel. Opening and closing it preserves the overview viewport; resizing preserves the top pitch.
 
-Left-click note auditions play for at least 300 ms and sustain while held. Moving to a different pitch during a drag ends the previous audition and starts the new pitches.
+Left-click note auditions play for at least 300 ms and sustain while held, including during a placement length drag. Moving to a different pitch during a drag ends the previous audition and starts the new pitches.
 
 Note hover tooltips keep pitch/velocity, time, phrase source and track identity on separate rows. Global generated tracks can carry both `[Section harmony]` and `[Section rhythm]` on the source row. Harmony covers effective chord changes (including inversions/cadences), scale and section transpose; rhythm covers effective chord durations/beat scaling, tempo and swing. Compare effective values and respect role exceptions: Drums ignore harmony and Bass ignores section swing. Velocity-only context is dynamics and adds neither qualifier. Manual phrases and section part-settings overrides retain their existing ownership labels. Track name/order and its role-color dot occupy the bottom row.
 

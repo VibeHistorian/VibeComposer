@@ -42,6 +42,7 @@ import { sectionChordDurations, sectionDurationBeats, sectionProject, sectionTra
 
 
 export interface PhraseDraftNote extends PhraseNote { readonly trackId: string; }
+type NotePlacement = Pick<PhraseDraftNote, 'midi' | 'startBeat'> & Partial<Pick<PhraseDraftNote, 'trackId' | 'durationBeats' | 'velocity'>>;
 
 @Component({
   selector: 'vc-edit-workspace',
@@ -788,15 +789,22 @@ export class EditWorkspaceComponent {
     this.replaceNotes([note]);
   }
 
-  addNoteAt(position: { trackId?: string; midi: number; startBeat: number; durationBeats?: number; velocity?: number }): void {
+  noteForPlacement(position: NotePlacement): Omit<PhraseDraftNote, 'id'> | undefined {
     const track = this.editedTracks().find(track => track.id === position.trackId)
       ?? this.drawnDrumTrackForPitch(position.midi) ?? this.selectedTrack();
-    if (this.notes().filter(note => note.trackId === track.id).length >= 2048 || position.startBeat < this.editBounds().startBeat || position.startBeat >= this.editBounds().endBeat) return;
-    const note = { id: this.makeNoteId(), trackId: track.id, midi: this.snapPitch(position.midi), startBeat: position.startBeat,
-      durationBeats: Math.min(position.durationBeats ?? this.lastDuration, this.editBounds().endBeat - position.startBeat), velocity: position.velocity ?? 90 };
+    const bounds = this.editBounds();
+    if (this.notes().filter(note => note.trackId === track.id).length >= 2048 || position.startBeat < bounds.startBeat || position.startBeat >= bounds.endBeat) return;
+    return { trackId: track.id, midi: this.snapPitch(position.midi), startBeat: position.startBeat,
+      durationBeats: Math.min(position.durationBeats ?? this.lastDuration, bounds.endBeat - position.startBeat), velocity: position.velocity ?? 90 };
+  }
+
+  addNoteAt(position: NotePlacement): void {
+    const placement = this.noteForPlacement(position);
+    if (!placement) return;
+    const note = { id: this.makeNoteId(), ...placement };
     this.setDisplayNotes([...this.notes(), note]);
     this.selectNote(note.id);
-    this.markManual([track.id]);
+    this.markManual([note.trackId]);
     this.record();
   }
 

@@ -1539,6 +1539,8 @@ test('placement drag previews a new length, follows the configured grid bypass a
   c.onPointerDown(press);
   assert.deepEqual(captured, [press.pointerId]);
   assert.equal(c.placementDrag.durationBeats, 0.5);
+  const position = c.placementDrag.position;
+  assert.deepEqual(c.auditionRequested.values, [{ placement: position }]);
   const left = pointer(294, 80);
   c.onPointerMove(left);
   assert.equal(c.placementDrag.durationBeats, 0.25, 'dragging left shortens the note');
@@ -1551,11 +1553,12 @@ test('placement drag previews a new length, follows the configured grid bypass a
   c.onPointerMove(finish);
   assert.equal(c.placementDrag.durationBeats, 1, 'snapped length stays within the edit bounds');
   assert.deepEqual(c.noteAdded.values, []);
-  const position = c.placementDrag.position;
+  assert.deepEqual(c.auditionRequested.values, [{ placement: position }], 'resizing sustains the initial audition');
   c.onPointerUp({ ...finish, altKey: true });
   c.onPointerUp(finish);
   assert.deepEqual(c.noteAdded.values, [{ ...position, startBeat: 24, durationBeats: 25.1 - 24 }]);
   assert.deepEqual(c.noteChanged.values, []);
+  assert.deepEqual(c.auditionRequested.values, [{ placement: position }, 'release']);
 });
 
 test('cancelled placement drags leave the draft and selection untouched', () => {
@@ -1564,12 +1567,14 @@ test('cancelled placement drags leave the draft and selection untouched', () => 
   const press = pointer(300, 20, { ctrlKey: true });
   for (const cancel of [c.onPointerCancel, c.onLostPointerCapture]) {
     c.onPointerDown(press);
+    const position = c.placementDrag.position;
     c.onPointerMove(pointer(320, 20));
     cancel(press);
     c.onPointerUp(press);
     assert.equal(c.placementDrag, null);
     assert.deepEqual(c.noteAdded.values, []);
     assert.deepEqual(c.selectionChanged.values, []);
+    assert.deepEqual(c.auditionRequested.values.slice(-2), [{ placement: position }, 'cancel']);
   }
 });
 

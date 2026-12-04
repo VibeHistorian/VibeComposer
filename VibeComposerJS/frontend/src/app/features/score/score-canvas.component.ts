@@ -49,7 +49,8 @@ interface ScorePlacementDrag {
   durationBeats: number;
 }
 
-export type ScoreAudition = { readonly notes: readonly PhraseNote[]; readonly held: boolean } | 'release' | 'cancel';
+export type ScoreAudition = { readonly notes: readonly PhraseNote[]; readonly held: boolean }
+  | { readonly placement: ScorePlacement } | 'release' | 'cancel';
 
 export interface ScoreCanvasTrack {
   readonly id: string;
@@ -417,7 +418,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopModifiers?.();
-    if (this.drag?.heldAudition) this.auditionRequested.emit('cancel');
+    if (this.placementDrag || this.drag?.heldAudition) this.auditionRequested.emit('cancel');
     this.destroyed = true;
     this.resizeObserver?.disconnect();
     const canvas = this.app?.canvas;
@@ -866,9 +867,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         this.touchGesture = true;
         this.suppressClick = true;
         this.touchTap = null;
+        if (this.placementDrag || this.drag?.heldAudition) this.auditionRequested.emit('cancel');
         if (this.placementDrag) this.app.canvas.style.cursor = 'default';
         this.placementDrag = null;
-        if (this.drag?.heldAudition) this.auditionRequested.emit('cancel');
         this.drag = null;
         this.box = null;
         this.shape = null;
@@ -956,6 +957,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.placementDrag = { position, pointerId: event.pointerId, clientX: event.clientX,
         initialDuration: duration, durationBeats: duration };
       this.app.canvas.style.cursor = 'ew-resize';
+      this.auditionRequested.emit({ placement: position });
     } else if (matches('shapePitch') || matches('shapeVelocity')) {
       this.shape = { mode: matches('shapeVelocity') ? 'velocity' : 'pitch', pointerId: event.pointerId, notes: new Map() };
       this.onPointerMove(event);
@@ -989,6 +991,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.updatePlacementDrag(placement, event.clientX, event);
       this.placementDrag = null;
       this.placementPointer = null;
+      this.auditionRequested.emit('release');
       const canvas = this.app?.canvas;
       if (canvas) {
         canvas.style.cursor = 'default';
@@ -1070,13 +1073,13 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     if (event) this.touches.delete(event.pointerId);
     else this.touches.clear();
     this.placementPreview = null;
+    if (this.placementDrag || this.drag?.heldAudition) this.auditionRequested.emit('cancel');
     if (this.placementDrag && this.app) this.app.canvas.style.cursor = 'default';
     this.placementDrag = null;
     if (!event || this.seekDrag?.pointerId === event.pointerId) this.seekDrag = null;
     this.pinch = null;
     this.touchTap = null;
     this.touchGesture = this.touches.size > 0;
-    if (this.drag?.heldAudition) this.auditionRequested.emit('cancel');
     this.drag = null; this.box = null; this.shape = null; this.middlePress = null;
     this.timeTooltip.set(null);
     this.requestDraw();

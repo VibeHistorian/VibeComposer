@@ -234,7 +234,7 @@ export class AudioPlaybackService {
     return this.playAudition(track, notes, project);
   }
 
-  holdAudition(track: CompositionTrack, notes: readonly PhraseNote[], project: CompositionProject): HeldAudition {
+  holdAudition(track: CompositionTrack, notes: readonly Pick<PhraseNote, 'midi' | 'velocity'>[], project: CompositionProject): HeldAudition {
     let released = false;
     let cancelled = false;
     let earliestRelease = 0;
@@ -283,7 +283,7 @@ export class AudioPlaybackService {
     }
   }
 
-  private async playAudition(track: CompositionTrack, notes: readonly PhraseNote[], project?: CompositionProject, held?: {
+  private async playAudition(track: CompositionTrack, notes: readonly Pick<PhraseNote, 'midi' | 'velocity'>[], project?: CompositionProject, held?: {
     cancelled(): boolean;
     started(release: (immediate: boolean) => void, startDelay: number): void;
   }): Promise<void> {
