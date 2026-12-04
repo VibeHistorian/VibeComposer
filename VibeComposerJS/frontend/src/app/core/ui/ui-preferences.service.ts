@@ -38,7 +38,7 @@ export class UiPreferencesService {
     if (projectDefaults) this.commit({ ...state, projectDefaults });
   }
 
-  setRecordingOption(key: 'recordingDiscardOnLoop' | 'recordingLockGrid' | 'recordingOtherTracks' | 'recordingCountIn' | 'recordingTick' | 'keyboardNoteInput' | 'keyboardMatchScale', value: boolean): void { this.commit({ ...this.state(), [key]: value }); }
+  setRecordingOption(key: 'recordingDiscardOnLoop' | 'recordingOtherTracks' | 'recordingCountIn' | 'recordingTick' | 'keyboardNoteInput' | 'keyboardMatchScale', value: boolean): void { this.commit({ ...this.state(), [key]: value }); }
   setRecordingMode(value: string): void { if (value === 'count-in' || value === 'armed') this.commit({ ...this.state(), recordingMode: value }); }
   readonly midiPpq = computed(() => this.state().midiPpq ?? DEFAULT_MIDI_PPQ);
   setMidiPpq(value: number): void {

@@ -70,9 +70,7 @@ test('live recording captures phrase notes, MIDI velocity, held patterns and dur
   const discardLoop=await wait(()=>button('Discard on Loop'),'discard on loop');check(discardLoop.getAttribute('aria-pressed')==='true','discard on loop defaults on');
   discardLoop.click();await wait(()=>discardLoop.getAttribute('aria-pressed')==='false','keep loop passes');
   discardLoop.click();await wait(()=>discardLoop.getAttribute('aria-pressed')==='true','discard loop passes');
-  const gridLock=await wait(()=>button('Lock Grid'),'grid lock');check(gridLock.getAttribute('aria-pressed')==='false','free timing defaults on');
-  gridLock.click();await wait(()=>gridLock.getAttribute('aria-pressed')==='true','grid lock enabled');gridLock.click();
-  await wait(()=>gridLock.getAttribute('aria-pressed')==='false','grid lock disabled');
+  check(!button('Lock Grid'),'recording controls omit Lock Grid');
   const before=sessionStorage.getItem('vibecomposer.project.v12');
   button('Record live').click();await wait(()=>document.querySelector('[aria-label="Recording count-in"]'),'count-in');
   const playheadFrames=new Set();

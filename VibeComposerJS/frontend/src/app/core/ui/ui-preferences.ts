@@ -38,7 +38,6 @@ export interface UiPreferences extends ProjectBehaviorSettings {
   readonly compactHistory: boolean;
   readonly recordingOtherTracks: boolean;
   readonly recordingCountIn: boolean;
-  readonly recordingLockGrid: boolean;
   readonly recordingDiscardOnLoop: boolean;
   readonly recordingMode: 'count-in' | 'armed';
   readonly recordingTick: boolean;
@@ -108,7 +107,7 @@ export function defaultUiPreferences(): UiPreferences {
     projectDefaults: { harmonySettings: { ...harmonySettings } },
     compactHistory: true,
     recordingOtherTracks: true, recordingMode: 'armed', recordingDiscardOnLoop: true,
-    recordingLockGrid: false, recordingCountIn: true, recordingTick: true,
+    recordingCountIn: true, recordingTick: true,
     keyboardNoteInput: true, keyboardMatchScale: true, midiPpq: DEFAULT_MIDI_PPQ,
     settingsExplainersAsTooltips: true, syncScoreMix: true, scoreChordGrid: false,
     scoreNoteShape: 'instrument-log', shrinkPianoRollToVisibleNotes: false, scoreGhostNotes: true, scoreOutlineOtherTracks: true,
@@ -131,7 +130,6 @@ export function decodeUiPreferences(value: unknown): UiPreferences | null {
   if (data['settingsExplainersAsTooltips'] !== undefined && typeof data['settingsExplainersAsTooltips'] !== 'boolean') return null;
   if (data['recordingOtherTracks'] !== undefined && typeof data['recordingOtherTracks'] !== 'boolean') return null;
   if (data['recordingDiscardOnLoop'] !== undefined && typeof data['recordingDiscardOnLoop'] !== 'boolean') return null;
-  if (data['recordingLockGrid'] !== undefined && typeof data['recordingLockGrid'] !== 'boolean') return null;
   if (data['recordingMode'] !== undefined && !['count-in', 'armed'].includes(data['recordingMode'] as string)) return null;
   if (data['recordingCountIn'] !== undefined && typeof data['recordingCountIn'] !== 'boolean') return null;
   if (data['recordingTick'] !== undefined && typeof data['recordingTick'] !== 'boolean') return null;
@@ -165,5 +163,5 @@ export function decodeUiPreferences(value: unknown): UiPreferences | null {
     if (!Array.isArray(keys) || keys.some(key => typeof key !== 'string' || !PART_CONTROLS[role].some(control => control.key === key))) return null;
     quickSettings[role] = PART_CONTROLS[role].filter(control => combinedControlKeys(control.key, role).some(key => keys.includes(key))).map(control => control.key);
   }
-  return { kind: 'vibecomposer-ui-preferences', schemaVersion: 1, ...DEFAULT_PROJECT_BEHAVIOR, ...behavior, projectDefaults, compactHistory: data['compactHistory'], recordingOtherTracks: data['recordingOtherTracks'] === true, recordingMode: data['recordingMode'] === 'armed' ? 'armed' : 'count-in', recordingDiscardOnLoop: data['recordingDiscardOnLoop'] !== false, recordingLockGrid: data['recordingLockGrid'] === true, recordingCountIn: data['recordingCountIn'] === true, recordingTick: data['recordingTick'] === true, keyboardNoteInput: data['keyboardNoteInput'] !== false, keyboardMatchScale: data['keyboardMatchScale'] !== false, midiPpq: data['midiPpq'] as number ?? DEFAULT_MIDI_PPQ, settingsExplainersAsTooltips: data['settingsExplainersAsTooltips'] !== false, syncScoreMix: data['syncScoreMix'] === true, scoreChordGrid: data['scoreChordGrid'] === true, scoreNoteShape: data['scoreNoteShape'] as ScoreNoteShape ?? 'classic', shrinkPianoRollToVisibleNotes: data['shrinkPianoRollToVisibleNotes'] === true, scoreGhostNotes: data['scoreGhostNotes'] !== false, scoreOutlineOtherTracks: data['scoreOutlineOtherTracks'] === true, patternSequencerRowsPerBar: data['patternSequencerRowsPerBar'] === true, restartPlaybackOnCompose: data['restartPlaybackOnCompose'] !== false, replaceCurrentProjectTab: data['replaceCurrentProjectTab'] === true, replacePresetTracks: data['replacePresetTracks'] !== false, limitInstrumentsToPool: data['limitInstrumentsToPool'] === true, discardPhraseNotesOnMidiDrop: data['discardPhraseNotesOnMidiDrop'] === true, exportNameFields, quickSettings, appearance, shortcuts };
+  return { kind: 'vibecomposer-ui-preferences', schemaVersion: 1, ...DEFAULT_PROJECT_BEHAVIOR, ...behavior, projectDefaults, compactHistory: data['compactHistory'], recordingOtherTracks: data['recordingOtherTracks'] === true, recordingMode: data['recordingMode'] === 'armed' ? 'armed' : 'count-in', recordingDiscardOnLoop: data['recordingDiscardOnLoop'] !== false, recordingCountIn: data['recordingCountIn'] === true, recordingTick: data['recordingTick'] === true, keyboardNoteInput: data['keyboardNoteInput'] !== false, keyboardMatchScale: data['keyboardMatchScale'] !== false, midiPpq: data['midiPpq'] as number ?? DEFAULT_MIDI_PPQ, settingsExplainersAsTooltips: data['settingsExplainersAsTooltips'] !== false, syncScoreMix: data['syncScoreMix'] === true, scoreChordGrid: data['scoreChordGrid'] === true, scoreNoteShape: data['scoreNoteShape'] as ScoreNoteShape ?? 'classic', shrinkPianoRollToVisibleNotes: data['shrinkPianoRollToVisibleNotes'] === true, scoreGhostNotes: data['scoreGhostNotes'] !== false, scoreOutlineOtherTracks: data['scoreOutlineOtherTracks'] === true, patternSequencerRowsPerBar: data['patternSequencerRowsPerBar'] === true, restartPlaybackOnCompose: data['restartPlaybackOnCompose'] !== false, replaceCurrentProjectTab: data['replaceCurrentProjectTab'] === true, replacePresetTracks: data['replacePresetTracks'] !== false, limitInstrumentsToPool: data['limitInstrumentsToPool'] === true, discardPhraseNotesOnMidiDrop: data['discardPhraseNotesOnMidiDrop'] === true, exportNameFields, quickSettings, appearance, shortcuts };
 }

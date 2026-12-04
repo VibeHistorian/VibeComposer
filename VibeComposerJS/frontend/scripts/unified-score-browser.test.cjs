@@ -410,13 +410,13 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       }
     }
     const originalMode=recordingMode.getAttribute('value');
-    const [otherTracks, click, beatColumn, lockGrid]=['♫ Other Tracks','♪ Click','Beat Column','Lock Grid'].map(label=>
+    const [otherTracks, click, beatColumn, discardOnLoop]=['♫ Other Tracks','♪ Click','Beat Column','Discard on Loop'].map(label=>
       recordingControls.querySelector('button[aria-label="'+label+'"]'));
     for (const mode of ['count-in', 'armed']) {
       await changeControl(recordingMode,mode);
       await wait(()=>recordingMode.getAttribute('value')===mode);
       const bottom=Math.max(recordButton.getBoundingClientRect().bottom, recordingMode.getBoundingClientRect().bottom);
-      const [first, second, third, nextRow]=[otherTracks, click, beatColumn, lockGrid].map(button=>button.getBoundingClientRect());
+      const [first, second, third, nextRow]=[otherTracks, click, beatColumn, discardOnLoop].map(button=>button.getBoundingClientRect());
       if (first.top<=bottom || second.top!==first.top || third.top!==first.top || second.left<=first.right || third.left<=second.right) {
         throw Error('Other Tracks, Click and Beat Column must share a row in that order below recording mode in '+mode);
       }

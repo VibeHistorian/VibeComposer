@@ -82,7 +82,7 @@ export class EditWorkspaceComponent {
       const trackId = span.trackId ?? this.selectedTrack().id;
       const retained = this.retainedRecordingSpan(span);
       if (!retained) return [];
-      const segments = recordedSegments(retained, this.phraseBeats(), this.recordingGrid(), true)
+      const segments = recordedSegments(retained, this.phraseBeats(), null, true)
         .map((segment, index) => ({ id: 'recording-' + span.id + '-' + index, trackId,
           midi: segment.midi, startBeat: segment.start, durationBeats: segment.end - segment.start, velocity: segment.velocity }));
       // A held note crossing a loop highlights its current segment, not earlier passes.
@@ -149,10 +149,8 @@ export class EditWorkspaceComponent {
     const trackId = span.trackId ?? this.selectedTrack().id;
     const retained = this.retainedRecordingSpan(span);
     if (!retained) return;
-    const grid = this.recordingGrid();
-    const snappedStart = grid === null ? retained.start : Math.floor(retained.start / grid + 1e-7) * grid;
-    let cycle = this.recordingCycle + Math.floor(snappedStart / this.phraseBeats());
-    for (const segment of recordedSegments(retained, this.phraseBeats(), grid)) {
+    let cycle = this.recordingCycle + Math.floor(retained.start / this.phraseBeats());
+    for (const segment of recordedSegments(retained, this.phraseBeats(), null)) {
       if (this.draftNotes().filter(note => note.trackId === trackId).length >= 2048) break;
       const note = { id: this.makeNoteId(), trackId, midi: Math.max(0, Math.min(127, segment.midi - this.displayTranspose())),
         startBeat: segment.start, durationBeats: segment.end - segment.start, velocity: segment.velocity };
@@ -180,7 +178,6 @@ export class EditWorkspaceComponent {
   readonly recordingRunning = computed(() => this.recorder()?.running() ?? false);
   readonly recordingBeatColumn = computed(() => this.recorder()?.beatColumn() ?? false);
   stopLiveInput(): void { this.recorder()?.stop(); }
-  readonly recordingGrid = computed(() => this.preferences.preferences().recordingLockGrid ? this.snapBeats() : null);
   readonly recordingMeasureBeats = computed(() => {
     const section = this.project().arrangement.find(section => section.id === this.sectionId());
     return section ? sectionChordDurations(this.project(), section)[0] : 4;

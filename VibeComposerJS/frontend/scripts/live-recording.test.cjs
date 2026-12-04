@@ -30,7 +30,7 @@ test('numpad digits match top-row digits in drum and pitched phrases', () => {
   }
   assert.equal(helpers.drumKeyboardMidi('NumpadAdd', false), null);
 });
-test('recording quantizes taps and splits held notes across loops without dropping duration', () => {
+test('rhythm recording quantizes taps and splits held spans across loops without dropping duration', () => {
   const record=(start,end)=>helpers.recordedSegments({start,end,midi:61,velocity:104},4,.25);
   assert.deepEqual(record(.31,.32),[{start:.25,end:.5,midi:61,velocity:104}]);
   assert.deepEqual(record(3.8,4.6),[{start:3.75,end:4,midi:61,velocity:104},{start:0,end:.5,midi:61,velocity:104}]);
@@ -122,12 +122,12 @@ test('duration recording captures silence and short taps', () => {
   editor.recordCursor({beat:5,held:false});
   assert.ok(editor.rows()[0][0]<0,'silence in a later loop replaces the prior pass');
 });
-test('provisional held-note segments grow continuously before quantized release', () => {
+test('provisional held-note segments grow continuously from their recorded onset', () => {
  const span={start:.31,end:.34,midi:90,velocity:99};
- const short=helpers.recordedSegments(span,4,.25,true);
- const long=helpers.recordedSegments({...span,end:.83},4,.25,true);
- assert.equal(short[0].start,.25); assert.equal(short[0].end,.34); assert.equal(long[0].end,.83);
- assert.equal(helpers.recordedSegments({...span,start:3.8,end:4.3},4,.25,true).length,2);
+ const short=helpers.recordedSegments(span,4,null,true);
+ const long=helpers.recordedSegments({...span,end:.83},4,null,true);
+ assert.equal(short[0].start,.31); assert.equal(short[0].end,.34); assert.equal(long[0].end,.83);
+ assert.equal(helpers.recordedSegments({...span,start:3.8,end:4.3},4,null,true).length,2);
 });
 function recordingFixture(countIn = true) {
  let now=0;const listeners=new Map();const session={phraseBeat:signal(null),countInFlash:signal(false)};
@@ -481,15 +481,24 @@ test('count-in flashes follow scheduled audio time for 100ms and recording accen
  assert.deepEqual(beeps.filter(beep=>beep.frequency===1200).map(beep=>beep.at),[0,2,4]);
  assert.equal(f.session.countInFlash(),false,'recording ticks do not flash');c.stop();assert.equal(f.session.countInFlash(),false);
 });
-test('free recording preserves onset and release, splits loops, and Lock Grid opts into quantization',()=>{
+test('recording preserves note timing with a legacy grid lock until quantize is applied',()=>{
  const f=fixture(),e=new (f.load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent)();e.ngOnInit();
- assert.equal(f.uiPreferences.preferences().recordingLockGrid,false);e.phraseLength.set(4);
+ e.phraseLength.set(4);
+ e.setGrid('1');
+ const saved=JSON.parse(f.uiPreferences.exportJson());
+ assert.equal(f.uiPreferences.importJson(JSON.stringify({...saved,recordingLockGrid:true})),true);
+ assert.equal(Object.hasOwn(JSON.parse(f.uiPreferences.exportJson()),'recordingLockGrid'),false);
  e.updateHeldNotes([{id:'free',start:.31,end:.83,midi:60,velocity:90}]);assert.ok(Math.abs(e.heldRecordingNotes()[0].startBeat-.31)<1e-9);
- e.recordSpan({start:.31,end:.83,midi:60,velocity:90});let last=e.draftNotes().at(-1);assert.ok(Math.abs(last.startBeat-.31)<1e-9);assert.ok(Math.abs(last.durationBeats-.52)<1e-9);
- const segments=helpers.recordedSegments({start:3.93,end:4.27,midi:60,velocity:90},4,null);
- assert.ok(Math.abs(segments.reduce((sum,n)=>sum+n.end-n.start,0)-.34)<1e-9);assert.equal(segments.length,2);
- f.uiPreferences.setRecordingOption('recordingLockGrid',true);e.recordSpan({start:.31,end:.83,midi:64,velocity:90});last=e.draftNotes().at(-1);assert.equal(last.startBeat,.25);assert.equal(last.durationBeats,.5);
- assert.equal(JSON.parse(f.uiPreferences.exportJson()).recordingLockGrid,true);
+ e.beginRecording();
+ e.recordSpan({start:.31,end:.83,midi:60,velocity:90});
+ e.finishRecording();
+ const recorded=e.draftNotes().at(-1);
+ assert.equal(recorded.startBeat,.31);
+ assert.ok(Math.abs(recorded.durationBeats-.52)<1e-9);
+ e.applyTiming('quantize');
+ assert.deepEqual(e.draftNotes().at(-1),{...recorded,startBeat:.5});
+ e.undo();
+ assert.deepEqual(e.draftNotes().at(-1),recorded);
 });
 
 test('very short measure count-in accents stay aligned through the minimum two-beat boundary',()=>{
@@ -536,9 +545,9 @@ test('turning Discard on Loop off layers every pass, including held notes across
  assert.equal(e.draftNotes().length,before+3);e.undo();assert.equal(e.draftNotes().length,before);
 });
 
-test('grid-locked held notes start at zero after a fractional loop discards the earlier pass',()=>{
+test('held notes start at zero after a fractional loop discards the earlier pass',()=>{
  const f=fixture(),e=new (f.load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent)();e.ngOnInit();e.phraseLength.set(3.5);e.recordingMeasureBeats=()=>.25;e.setGrid('1');
- f.uiPreferences.setRecordingOption('recordingLockGrid',true);const before=e.draftNotes().length;e.beginRecording();
+ const before=e.draftNotes().length;e.beginRecording();
  const held={id:'held',start:3.4,end:3.8,midi:67,velocity:90};e.updateHeldNotes([held]);
  assert.equal(e.heldRecordingNotes().length,1);assert.equal(e.heldRecordingNotes()[0].startBeat,0);
  e.recordSpan(held);assert.equal(e.draftNotes().length,before+1);assert.equal(e.draftNotes().at(-1).startBeat,0);
