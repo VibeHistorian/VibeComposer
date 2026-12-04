@@ -17,7 +17,8 @@ export const SHORTCUTS = [
   { id: 'recordRhythm', group: 'Recording', label: 'Tap recording rhythm', description: 'Tap or hold while recording durations or hit patterns.', defaults: [key('`')] },
   { id: 'extendSections', group: 'Section selection', label: 'Extend / trim sections', description: 'Hold while selecting a section. Extends a contiguous selection or trims it at the chosen section.', defaults: [modifier(true)] },
   { id: 'rangeSections', group: 'Section selection', label: 'Select section range', description: 'Hold while selecting a section to select from the selection anchor.', defaults: [modifier(false, true)] },
-  { id: 'freeGrid', group: 'Editing modifiers', label: 'Bypass time grid', description: 'Hold while moving, resizing or splitting notes to bypass time snapping.', defaults: [modifier(false, true)] },
+  { id: 'freeGrid', group: 'Editing modifiers', label: 'Bypass time grid', description: 'Hold while moving, resizing or splitting notes, or while drawing glides, to bypass time snapping.', defaults: [modifier(false, true)] },
+  { id: 'fineGlide', group: 'Editing modifiers', label: 'Draw glides with fine adjustment', description: 'Hold when starting a pitch or volume glide stroke to make smaller changes to the existing glide values.', defaults: [modifier(true)] },
   { id: 'retainPitch', group: 'Editing modifiers', label: 'Retain pitch while moving', description: 'Hold while moving notes to retain their pitch.', defaults: [modifier(false, true)] },
   { id: 'scaleNoteVelocity', group: 'Editing modifiers', label: 'Scale selected velocities', description: 'Hold when starting a drag on the first or last selected note’s velocity bar. The change tapers to zero at the opposite note.', defaults: [modifier(false, true)] },
   { id: 'addNote', group: 'Placement', label: 'Place note on grid', description: 'Place a note with time snapping. Hold to preview placement.', defaults: [mouse(0, true)] },
@@ -89,7 +90,7 @@ export interface ShortcutContext {
   readonly surface?: readonly ('knob' | 'dropdown' | 'overview' | 'score')[];
   readonly mode?: readonly ('arrangement' | 'phrase-editor' | 'rhythm-editor')[];
   readonly scope?: readonly ('global' | 'section')[];
-  readonly target?: readonly ('section-header' | 'role-cell' | 'track-cell' | 'empty-grid' | 'note-body' | 'note-start' | 'note-end' | 'velocity-bar')[];
+  readonly target?: readonly ('section-header' | 'role-cell' | 'track-cell' | 'empty-grid' | 'note-body' | 'note-start' | 'note-end' | 'velocity-bar' | 'glide-lane')[];
   readonly selection?: readonly ('selected' | 'unselected')[];
   /** An exact selection-edge gesture can take precedence over a note drag with the same binding. */
   readonly dragPriority?: readonly ('selection-edge' | 'fallback')[];
@@ -114,6 +115,7 @@ export const SHORTCUT_CONTEXTS = {
   extendSections: [{ ...overviewContext, target: ['section-header'], effect: ['section-selection'] }],
   rangeSections: [{ ...overviewContext, target: ['section-header'], effect: ['section-selection'] }],
   freeGrid: [{ ...phraseContext, effect: ['time-snap'] }],
+  fineGlide: [{ ...phraseContext, target: ['glide-lane'], phase: ['drag'], effect: ['precision'] }],
   retainPitch: [{ ...phraseNotes, effect: ['pitch-retention'] }],
   scaleNoteVelocity: [{ ...phraseContext, target: ['velocity-bar'], selection: ['selected'], effect: ['velocity-scale'] }],
   addNote: [emptyPhrase],

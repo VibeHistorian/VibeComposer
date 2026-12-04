@@ -166,11 +166,47 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
     assert.equal(await evaluate(`return channel('B1').classList.contains('has-pitch-glide');`), false, 'drafts leave the committed indicator unchanged');
     const screenshot = await command('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.resolve(__dirname, '../.angular/phrase-glides.png'), Buffer.from(screenshot.data, 'base64'));
-    assert.equal(await evaluate(`
+    const ctrl = 2, shift = 8; // Chrome DevTools Protocol modifier flags.
+    const startX = x0 + (x1 - x0) * .22, sampleX = x0 + (x1 - x0) * .57, endX = x0 + (x1 - x0) * .8;
+    const startY = (y0 + y1) / 2;
+    const mouse = (type, x, y, modifiers) => command('Input.dispatchMouseEvent', {
+      type, x, y, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+    });
+    const cursor = () => evaluate(`
+      const text = (await wait(() => document.querySelector('.glide-cursor')?.textContent)).trim();
+      const [, beat, value] = text.match(/^Beat ([\\d.]+) · ([+-]?[\\d.]+) st$/);
+      return { beat: Number(beat), value: Number(value) };
+    `);
+    await mouse('mousePressed', startX, startY, ctrl);
+    const start = await cursor();
+    await mouse('mouseMoved', sampleX, startY, ctrl);
+    assert.ok((await cursor()).value > start.value, 'horizontal motion follows the existing ramp');
+    await mouse('mouseReleased', endX, startY, ctrl);
+    await evaluate(`
       edit('Undo').click();
-      await wait(() => edit('✔Global').disabled && tool('Clear lane').disabled);
+      await wait(() => edit('✔Global').disabled && tool('Clear lane').disabled); // The horizontal drag added no undo step.
       edit('Redo').click();
       await wait(() => !edit('✔Global').disabled);
+    `);
+    for (const modifiers of [ctrl, ctrl | shift]) {
+      await mouse('mousePressed', startX, startY, modifiers);
+      await mouse('mouseMoved', sampleX, startY, modifiers);
+      const baseline = await cursor();
+      assert.equal(Number.isInteger(baseline.beat * 4), modifiers === ctrl, 'Shift independently bypasses the quarter-beat grid');
+      await mouse('mouseMoved', sampleX, startY - 5, modifiers);
+      const adjusted = await cursor();
+      assert.equal(adjusted.beat, baseline.beat);
+      assert.ok(Math.abs(adjusted.value - baseline.value - .077) < .011, 'the change is a fine offset from the curve');
+      await mouse('mouseReleased', endX, startY - 5, modifiers);
+      await mouse('mousePressed', sampleX, startY, modifiers);
+      assert.deepEqual(await cursor(), adjusted, 'release stores the previewed relative value in the draft');
+      await mouse('mouseReleased', sampleX, startY, modifiers);
+      await evaluate(`
+        edit('Undo').click();
+        await wait(() => !edit('Redo').disabled && !tool('Clear lane').disabled);
+      `);
+    }
+    assert.equal(await evaluate(`
       await choose('volume');
       await wait(() => tool('Fade in') && tool('Clear lane').disabled);
       tool('Fade in').click();

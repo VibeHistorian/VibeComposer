@@ -382,7 +382,10 @@
                 vcTooltip="Add a falling glide across selected notes or the phrase">{{ lane === 'pitch' ? 'Bend down' : 'Fade out' }}</button>
               <button type="button" class="vc-button" [disabled]="!edit.canDrawGlides() || !edit.laneSegments().length"
                 (click)="edit.clearGlideLane()">Clear lane</button>
-              <span class="score-lane-hint">MIDI ch. {{ edit.glideTrack()?.midiChannel }} · Drag to draw</span>
+              <span class="score-lane-hint">
+                MIDI ch. {{ edit.glideTrack()?.midiChannel }} · Drag to draw
+                @if (fineGlideShortcut(); as shortcut) { · {{ shortcut }} drag for fine adjustment }
+              </span>
               @if (glideReference()) {
                 <span class="score-lane-hint glide-legend">
                   <span class="glide-legend-ghost">Other phrases</span><span class="glide-legend-output">Channel output</span>

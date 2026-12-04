@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { clipGlideSegments, glideNeutral, glideValue, PITCH_GLIDE_SEMITONES, type GlideLane, type GlideSegment } from '../../core/music/phrase-glides';
+import { clipGlideSegments, glideNeutral, glideSpans, glideValue, glideValueAt, PITCH_GLIDE_SEMITONES, type GlideLane, type GlideSegment } from '../../core/music/phrase-glides';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
 import { glideLaneY, GLIDE_HEIGHT, GLIDE_PADDING, scoreBeat, scoreX, VELOCITY_HEIGHT, type ScoreTimeGeometry } from './score-geometry';
 interface GlidePoint { readonly beat: number; readonly value: number; }
 interface GlideSource { readonly label: string; readonly segments: readonly GlideSegment[]; }
+const FINE_GLIDE_SENSITIVITY = 1 / 10;
 export interface ScoreGlideReference {
   readonly ghosts: readonly GlideSource[];
   readonly sources: readonly GlideSource[];
@@ -51,7 +52,7 @@ export class ScoreGlideLaneComponent {
   private readonly surface = viewChild<ElementRef<HTMLCanvasElement>>('surface');
   private readonly preferences = inject(UiPreferencesService);
   private readonly drawing = signal<readonly GlideSegment[]>([]);
-  private drag: { id: number; first: GlidePoint; points: Map<number, number> } | null = null;
+  private drag: { id: number; firstBeat: number; relativeStart: number | null; points: Map<number, number> } | null = null;
 
   constructor() {
     effect(() => {
@@ -75,24 +76,34 @@ export class ScoreGlideLaneComponent {
     if (this.drag) { this.cancel(); return; }
     if (event.button !== 0 || this.disabled()) return;
     const canvas = event.currentTarget as HTMLCanvasElement;
-    const point = this.point(event, canvas, false);
-    if (!point) return;
+    const position = this.position(event, canvas, false);
+    if (!position) return;
+    const { beat, fraction } = position;
+    const relative = this.preferences.matchesModifiers('fineGlide', event);
+    const value = relative ? this.existingValue(beat) : this.absoluteValue(fraction);
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
-    this.drag = { id: event.pointerId, first: point, points: new Map([[point.beat, point.value]]) };
-    this.showCursor(point);
+    this.drag = { id: event.pointerId, firstBeat: beat, relativeStart: relative ? fraction : null,
+      points: new Map([[beat, relative ? 0 : value]]) };
+    this.showCursor({ beat, value });
   }
 
   move(event: PointerEvent): void {
     if (this.drag && this.drag.id !== event.pointerId) return;
     const canvas = event.currentTarget as HTMLCanvasElement;
     if (!this.drag && this.showChannelCursor(event, canvas)) return;
-    const point = this.point(event, canvas, !!this.drag);
-    if (!point) { this.cursor.set(null); return; }
-    this.showCursor(point);
-    if (!this.drag || point.beat === this.drag.first.beat) return;
-    this.drag.points.set(point.beat, point.value);
-    const points = [...this.drag.points].sort(([left], [right]) => left - right);
+    const drag = this.drag;
+    const position = this.position(event, canvas, !!drag);
+    if (!position) { this.cursor.set(null); return; }
+    const { beat, fraction } = position;
+    const relativeStart = drag?.relativeStart ?? null;
+    const relative = relativeStart !== null;
+    const range = this.lane() === 'pitch' ? 2 * PITCH_GLIDE_SEMITONES : 1;
+    const value = relative ? (fraction - relativeStart) * range * FINE_GLIDE_SENSITIVITY : this.absoluteValue(fraction);
+    this.showCursor({ beat, value: relative ? this.clampValue(this.existingValue(beat) + (beat === drag?.firstBeat ? 0 : value)) : value });
+    if (!drag || beat === drag.firstBeat) return;
+    drag.points.set(beat, value);
+    const points = [...drag.points].sort(([left], [right]) => left - right);
     const segments: GlideSegment[] = [];
     for (let index = 1; index < points.length; index++) {
       const [startBeat, startValue] = points[index - 1], [endBeat, endValue] = points[index];
@@ -102,7 +113,7 @@ export class ScoreGlideLaneComponent {
         segments[segments.length - 1] = { ...previous, endBeat, endValue };
       } else segments.push({ startBeat, endBeat, startValue, endValue });
     }
-    this.drawing.set(segments);
+    this.drawing.set(relative ? this.adjustSegments(segments) : segments);
   }
 
   finish(event: PointerEvent): void {
@@ -121,7 +132,7 @@ export class ScoreGlideLaneComponent {
 
   leave(): void { if (!this.drag) this.cursor.set(null); }
 
-  private point(event: PointerEvent, canvas: HTMLCanvasElement, captured: boolean): GlidePoint | null {
+  private position(event: PointerEvent, canvas: HTMLCanvasElement, captured: boolean): { beat: number; fraction: number } | null {
     const rect = canvas.getBoundingClientRect(), geometry = this.geometry(), bounds = this.bounds();
     if (!geometry.width || !rect.width) return null;
     const beat = scoreBeat((event.clientX - rect.left) * geometry.width / rect.width, geometry);
@@ -130,17 +141,46 @@ export class ScoreGlideLaneComponent {
     const step = free || !this.snapBeats() ? Math.max(0.001, geometry.totalBeats / geometry.horizontalScale / 320) : this.snapBeats();
     const targetBeat = Math.max(bounds.startBeat, Math.min(bounds.endBeat, Math.round(beat / step) * step));
     const y = (event.clientY - rect.top) * VELOCITY_HEIGHT / Math.max(1, rect.height);
-    const fraction = Math.max(0, Math.min(1, (VELOCITY_HEIGHT - GLIDE_PADDING - y) / GLIDE_HEIGHT));
-    // Round near the center to make the pitch neutral line easy to hit.
-    const value = this.lane() === 'pitch'
+    return { beat: targetBeat, fraction: (VELOCITY_HEIGHT - GLIDE_PADDING - y) / GLIDE_HEIGHT };
+  }
+
+  private absoluteValue(rawFraction: number): number {
+    const fraction = Math.max(0, Math.min(1, rawFraction));
+    return this.lane() === 'pitch'
       ? Math.round((2 * fraction - 1) * PITCH_GLIDE_SEMITONES * 10) / 10 : Math.round(fraction * 100) / 100;
-    return { beat: targetBeat, value };
+  }
+
+  private existingValue(beat: number): number {
+    return glideValueAt(this.segments(), beat, this.lane(), beat === this.bounds().endBeat ? 'before' : 'at');
+  }
+
+  private clampValue(value: number): number {
+    return this.lane() === 'pitch' ? Math.max(-PITCH_GLIDE_SEMITONES, Math.min(PITCH_GLIDE_SEMITONES, value))
+      : Math.max(0, Math.min(1, value));
+  }
+
+  private adjustSegments(offsets: readonly GlideSegment[]): readonly GlideSegment[] {
+    const existing = this.segments();
+    const neutral = glideNeutral(this.lane());
+    const adjusted: GlideSegment[] = [];
+    let changed = false;
+    // Keep curves and neutral gaps aligned with their original boundaries between pointer samples.
+    for (const offset of offsets) {
+      for (const span of glideSpans(existing, offset.startBeat, offset.endBeat, neutral)) {
+        const startValue = this.clampValue(span.startValue + glideValue(offset, span.startBeat));
+        const endValue = this.clampValue(span.endValue + glideValue(offset, span.endBeat));
+        changed ||= startValue !== span.startValue || endValue !== span.endValue;
+        adjusted.push({ ...span, startValue, endValue });
+      }
+    }
+    return changed ? adjusted : [];
   }
 
   private showCursor(point: GlidePoint): void {
     const geometry = this.geometry();
     const x = Math.max(61, Math.min(geometry.width - 61, scoreX(point.beat, geometry)));
-    const value = this.lane() === 'pitch' ? `${point.value > 0 ? '+' : ''}${point.value} st` : `${Math.round(point.value * 100)}%`;
+    const value = this.lane() === 'pitch' ? `${point.value > 0 ? '+' : ''}${Number(point.value.toFixed(2))} st`
+      : `${Number((point.value * 100).toFixed(1))}%`;
     this.cursor.set({ x, text: `Beat ${Number((point.beat + 1).toFixed(2))} · ${value}` });
   }
 

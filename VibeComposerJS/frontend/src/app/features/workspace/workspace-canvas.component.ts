@@ -5,6 +5,7 @@ import { drumSelectionSlot, projectDrumPitches, resolvedDrumSlots } from '../../
 import { MenuSelectComponent } from '../../shared/menu-select.component';
 import { INSTRUMENT_MENU_GROUPS, DRUM_MENU_GROUPS } from './instrument-menu-groups';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
+import { shortcutLabel } from '../../core/ui/shortcuts';
 import { ContextMenuComponent, type ContextMenuItem, type ContextMenuAction } from '../../shared/context-menu.component';
 import { DuplicateTrackDialogComponent } from '../tracks/duplicate-track-dialog.component';
 import { Dialog } from '@angular/cdk/dialog';
@@ -248,6 +249,7 @@ export class WorkspaceCanvasComponent {
   readonly maximumGlide = MAX_GLIDE_MS;
   readonly voiceModeOptions = VOICE_MODES.map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
   readonly preferences = inject(UiPreferencesService);
+  readonly fineGlideShortcut = computed(() => this.preferences.shortcuts().fineGlide.map(shortcutLabel).join(' or '));
   readonly drumPanIsAutomatic = drumPanIsAutomatic;
   readonly projects = inject(ProjectService);
   readonly playback = inject(AudioPlaybackService);
