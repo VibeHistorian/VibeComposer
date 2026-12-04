@@ -25,6 +25,13 @@ export class ArrangementVariationsDialogComponent {
   readonly initialProject = this.projects.project();
   readonly behavior = this.projects.behaviorSettings();
   readonly wholeArrangement = !this.scope.sectionId && !this.scope.role && !this.scope.trackId;
+  readonly helpText = [
+    'Review changes before applying. Section order stays the same. Track presence changes only when you include it in a reroll.',
+    'Reroll uses these options for the next draft and keeps locked choices. Reset removes them. Choices outside this scope count toward the section budget.',
+    this.wholeArrangement
+      ? `Apply also saves the reroll policy. Reset variations keeps staged presence changes. Presence reroll is ${this.behavior.rerollPresenceWithVariations ? 'on' : 'off'} in Project Settings → Arrangement.`
+      : '',
+  ].filter(Boolean).join('\n\n');
   readonly initialPolicy = this.initialProject.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY;
   readonly presenceDraft = signal<VariationPresenceDraft | undefined>(undefined);
   readonly candidateProject = computed(() => projectWithVariationPresence(this.initialProject, this.presenceDraft()));

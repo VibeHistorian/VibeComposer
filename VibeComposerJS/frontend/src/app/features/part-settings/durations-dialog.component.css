@@ -2,7 +2,7 @@
 :host { display: flex; flex-direction: column; width: min(1050px, 94vw); max-height: 90vh; padding: 16px; gap: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-section); background: var(--surface-base); color: var(--text-primary); font: 12px var(--font-ui); }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h2 { margin: 0 0 4px; font: 600 16px var(--font-ui); }
-header span, .instructions { color: var(--text-secondary); }
+header > div:first-child span { color: var(--text-secondary); }
 p { margin: 0; line-height: 1.5; }
 button, input { font: inherit; color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-control); background: var(--surface-input); }
 button { padding: 5px 9px; background: var(--surface-button); cursor: pointer; }

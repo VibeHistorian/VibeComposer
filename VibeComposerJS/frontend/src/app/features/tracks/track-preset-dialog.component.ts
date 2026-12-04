@@ -5,6 +5,7 @@ import { ProjectService } from '../../core/project/project.service';
 import { decodeTrackPresets, type TrackPreset } from '../../core/project/track-presets';
 import { formatCompactJson } from '../../core/project/project-json';
 import { SelectComponent } from '../../shared/select.component';
+import { TooltipDirective } from '../../shared/tooltip.directive';
 import { BUILTIN_TRACK_PRESETS, BUILTIN_MULTI_ROLE_PRESETS } from '../../core/project/builtin-track-presets';
 
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
@@ -12,7 +13,7 @@ import { TrackPresetStorage } from '../../core/ui/track-preset-storage';
 
 @Component({
   selector: 'vc-track-preset-dialog',
-  imports: [SelectComponent],
+  imports: [SelectComponent, TooltipDirective],
   templateUrl: './track-preset-dialog.component.html',
   styleUrl: './track-preset-dialog.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,6 +23,11 @@ export class TrackPresetDialogComponent {
   readonly dialog = inject(DialogRef);
   readonly projects = inject(ProjectService);
   readonly preferences = inject(UiPreferencesService);
+  readonly helpText = [
+    'Select the tracks to save. Presets store global track settings, mix and manual notes. Section overrides stay with the project.',
+    'Built-in styles have matching presets in every role. Their tracks generate notes from track settings and rhythm patterns. BPM ranges are suggestions. Loading keeps your tempo and harmony.',
+    'Replace keeps locked tracks. Turn Replace off to add the preset tracks alongside your existing tracks.',
+  ].join('\n\n');
   private readonly storage = inject(TrackPresetStorage);
   readonly tracks = computed(() => this.projects.project().tracks.filter(track => (this.data.role === 'all' || track.role === this.data.role)));
   readonly selected = signal(new Set(this.tracks().map(track => track.id)));

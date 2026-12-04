@@ -17,7 +17,6 @@ fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; border: 
 legend, label { font-size: 12px; }
 fieldset label { display: grid; gap: 5px; }
 input[type="number"] { width: 90px; padding: 6px; }
-.policy-hint { margin-bottom: 16px; }
 
 /* Variation effects */
 .variation-section { margin-top: 14px; }

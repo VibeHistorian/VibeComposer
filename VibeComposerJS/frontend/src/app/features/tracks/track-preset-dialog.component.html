@@ -1,7 +1,12 @@
-<header><h2>{{ data.name }} presets</h2><button type="button" aria-label="Close preset manager" (click)="dialog.close()">×</button></header>
+<header>
+  <h2>{{ data.name }} presets</h2>
+  <div class="dialog-header-actions">
+    <button type="button" aria-label="Track preset help" [vcTooltip]="helpText" vcTooltipInstant><span class="dialog-info-icon" aria-hidden="true">ⓘ</span></button>
+    <button type="button" cdkFocusInitial aria-label="Close preset manager" (click)="dialog.close()">×</button>
+  </div>
+</header>
 <section aria-labelledby="save-preset-heading">
   <h3 id="save-preset-heading">Save tracks</h3>
-  <p>Select the tracks to include. Presets store global track settings, mix and manual notes.</p>
   <div class="track-list">
     @for (track of tracks(); track track.id) {
       <label><input type="checkbox" [checked]="selected().has(track.id)" (change)="toggle(track.id, $any($event.target).checked)" />{{ track.name }}</label>
@@ -12,10 +17,8 @@
 </section>
 <section aria-labelledby="load-preset-heading">
   <h3 id="load-preset-heading">Load tracks</h3>
-  <p>Built-in styles have matching presets in every role. BPM ranges are suggestions; loading keeps your tempo and harmony. Built-in notes are generated from track parameters and rhythm patterns.</p>
   <label>Preset <vc-select aria-label="Track preset" [options]="options()" [value]="presetName()" (valueChange)="presetName.set('' + $event)" /></label>
   <label class="replace"><input type="checkbox" [checked]="replace()" (change)="preferences.setReplacePresetTracks($any($event.target).checked)" />Replace existing unlocked {{ data.name }} tracks</label>
-  <p>Locked tracks are kept. Turn Replace off to append preset tracks. Section overrides are not saved in presets.</p>
   <div class="actions"><button type="button" [disabled]="saving() || !chosen()" (click)="load()">Load preset</button><button type="button" [disabled]="saving() || !chosen() || isBuiltin()" (click)="remove()">Delete preset</button></div>
 </section>
 <footer><input #fileInput type="file" hidden accept=".json,application/json" (change)="importFile($event)" />

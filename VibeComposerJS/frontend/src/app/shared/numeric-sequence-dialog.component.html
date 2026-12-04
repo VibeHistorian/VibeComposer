@@ -1,5 +1,10 @@
-<header><h2>{{ editor.title }}</h2><button type="button" [attr.aria-label]="'Close ' + editor.title.toLowerCase()" (click)="dialog.close()">×</button></header>
-<p>{{ editor.description }}</p>
+<header>
+  <h2>{{ editor.title }}</h2>
+  <div class="dialog-header-actions">
+    <button type="button" [attr.aria-label]="editor.title + ' help'" [vcTooltip]="helpText()" vcTooltipInstant><span class="dialog-info-icon" aria-hidden="true">ⓘ</span></button>
+    <button type="button" cdkFocusInitial [attr.aria-label]="'Close ' + editor.title.toLowerCase()" (click)="dialog.close()">×</button>
+  </div>
+</header>
 @if (mixed) { <p>Values differ across {{ editor.sourceNoun ?? 'sequences' }}. Choose a {{ sourceLabel.toLowerCase() }}.</p> }
 <div class="tools">
   @if (sources.length > 1) {
@@ -13,7 +18,6 @@
   }
   <label>Steps <input #count class="step-count" type="number" [min]="editor.minimumSteps" [max]="editor.maximumSteps" step="1" [attr.aria-label]="editor.title + ' step count'" [value]="values().length" [disabled]="!selectedSource()" (change)="resize(count)" /></label>
 </div>
-@if (values().length) { <p>Draw on the graph or edit the values below.</p> }
 <div class="sequence-graph" [class.drawable]="drawable()" role="img" [attr.aria-label]="editor.title + ' preview'"
   (pointerdown)="start($event)" (pointermove)="move($event)" (pointerup)="finish($event)" (pointercancel)="cancelGesture($event)" (lostpointercapture)="finish($event)">
   <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline [attr.points]="points()" /></svg>
@@ -44,8 +48,5 @@
   @if (stale()) { <p role="alert">Project changed. Reopen the editor before saving.</p> }
   @else if (saveError()) { <p role="alert">{{ saveError() }}</p> }
   @else if (selectedSource() && error()) { <p role="status">{{ error() }}</p> }
-  @else if (previews.length > 1 || editor.saveHint) {
-    <p>@if (previews.length > 1) { Saving applies these values to all {{ previews.length }} {{ editor.sourceNoun ?? 'sequences' }} in this scope. } {{ editor.saveHint }}</p>
-  }
   <div><button type="button" (click)="dialog.close()">Cancel</button><button type="button" class="save" [disabled]="!!error() || stale() || !selectedSource()" (click)="save()">{{ editor.saveLabel ?? 'Save' }}</button></div>
 </footer>

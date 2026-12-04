@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { SelectComponent } from './select.component';
+import { TooltipDirective } from './tooltip.directive';
 
 export interface NumericSequenceRange {
   readonly minimum: number;
@@ -43,7 +44,7 @@ export interface NumericSequenceDialogData {
 
 @Component({
   selector: 'vc-numeric-sequence-dialog',
-  imports: [SelectComponent],
+  imports: [SelectComponent, TooltipDirective],
   templateUrl: './numeric-sequence-dialog.component.html',
   styleUrl: './numeric-sequence-dialog.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +64,14 @@ export class NumericSequenceDialogComponent {
   readonly presets = [{ value: '', label: this.presetLabel, disabled: true }, ...(this.editor.presets ?? [])];
   readonly sourcePreset = signal('');
   readonly values = signal<readonly number[]>(this.mixed ? [] : this.initialValues);
+  readonly helpText = computed(() => [
+    this.editor.description,
+    this.values().length ? 'Draw on the graph or edit the values below.' : '',
+    this.previews.length > 1
+      ? `Saving applies these values to all ${this.previews.length} ${this.editor.sourceNoun ?? 'sequences'} in this scope.`
+      : '',
+    this.editor.saveHint,
+  ].filter(Boolean).join('\n\n'));
   readonly error = computed(() => {
     const { minimum, maximum, minimumSteps, maximumSteps } = this.editor;
     const length = this.values().length;

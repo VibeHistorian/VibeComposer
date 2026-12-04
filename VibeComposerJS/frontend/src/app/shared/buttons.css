@@ -4,6 +4,10 @@
 :where(.vc-button:focus-visible) { outline: 2px solid var(--border-focus); outline-offset: var(--button-focus-offset, 2px); }
 :where(.vc-button:disabled, .vc-button[aria-disabled="true"]) { cursor: default; }
 
+/* Dialog header actions */
+.dialog-header-actions { display: flex; flex: none; gap: 6px; margin-inline-start: auto; }
+.dialog-info-icon { font-size: 1.15em; line-height: 0; }
+
 /* Toggle state preserves feature-specific accents through normal component overrides. */
 :where(.vc-toggle[aria-pressed="true"]) { border-color: var(--accent-primary); background: var(--surface-toggle-active); color: var(--accent-hover); box-shadow: var(--button-active-shadow, 0 0 8px var(--accent-outline)); }
 :where(.vc-toggle[aria-pressed="mixed"]) { border-style: dashed; }

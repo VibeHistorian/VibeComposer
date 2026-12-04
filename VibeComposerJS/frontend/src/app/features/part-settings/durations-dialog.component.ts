@@ -1,6 +1,7 @@
 import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, type RecordedSpan } from '../../core/audio/live-recording';
 import { SelectComponent } from '../../shared/select.component';
+import { TooltipDirective } from '../../shared/tooltip.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import type { CommonPartSettings, PartSettingsPatch } from '../../core/music/part-settings.model';
@@ -20,7 +21,7 @@ interface DurationStroke {
 }
 
 @Component({
-  imports: [LiveRecordingComponent, SelectComponent],
+  imports: [LiveRecordingComponent, SelectComponent, TooltipDirective],
   selector: 'vc-durations-dialog',
   templateUrl: './durations-dialog.component.html',
   styleUrl: './durations-dialog.component.css',
@@ -36,6 +37,12 @@ export class DurationsDialogComponent {
   private readonly tracks = this.initialProject.tracks.filter(track => track.role === this.role && (!('trackId' in this.data.scope) || track.id === this.data.scope.trackId));
   private readonly initial = resolvePartTrack(this.tracks[0], this.section, this.initialProject.melodyGlobal).generatorSettings as CommonPartSettings;
   readonly trackCount = this.tracks.length;
+  readonly helpText = [
+    'Left-click for notes or right-click for pauses. Click a cell or drag to set the length. Separate notes keep their own boundaries.',
+    `Empty lanes are skipped. The other lanes follow ${this.role === 'melody' ? 'block identities' : 'chord order'}, or their chances when weighted selection is on. Durations stretch with the chord.`,
+    'Enter comma-separated beats to edit a lane by keyboard (for example 1, -0.5, 0.5, 2). Positive values are notes. Negative values are pauses. Touching pauses and unused time merge. Flip swaps notes and pauses.',
+    this.trackCount > 1 ? 'The first track supplies the starting draft. Saving applies the rhythms to all selected tracks.' : '',
+  ].filter(Boolean).join('\n\n');
   readonly texts = signal((this.initial.customDurations ?? DEFAULT_DURATIONS).map(row => joinDurationPauses(row).join(', ')));
   readonly chances = signal([...(this.initial.customDurationChances ?? DEFAULT_DURATION_CHANCES)]);
   readonly weighted = signal(this.initial.customDurationRandomWeighting ?? false);

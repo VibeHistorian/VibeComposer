@@ -1,9 +1,11 @@
 <section class="variations-dialog" aria-labelledby="variations-title">
   <header>
     <div><h1 id="variations-title">Arrangement variations</h1><p>{{ title }} · {{ targetLabel }}</p></div>
-    <button type="button" aria-label="Close variations" (click)="dialog.close()">×</button>
+    <div class="dialog-header-actions">
+      <button type="button" aria-label="Arrangement variations help" [vcTooltip]="helpText" vcTooltipInstant><span class="dialog-info-icon" aria-hidden="true">ⓘ</span></button>
+      <button type="button" cdkFocusInitial aria-label="Close variations" (click)="dialog.close()">×</button>
+    </div>
   </header>
-  <p>Review changes before Apply. Section order stays as it is. Presence is preserved unless you include it in a reroll.</p>
   <fieldset [disabled]="stale()">
     <legend>Reroll policy</legend>
     <label>Chance %<input type="number" min="0" max="100" step="1" aria-label="Variation chance" [value]="policy().chance" (change)="setPolicy('chance', $event)" /></label>
@@ -11,11 +13,6 @@
     <button type="button" [disabled]="!policyValid()" (click)="reroll()">Reroll variations</button>
     <button type="button" (click)="reset()">Reset variations</button>
   </fieldset>
-  <p class="policy-hint">Reroll uses these options for the next draft. Kept choices remain; Reset removes them. Choices outside this scope count toward the section budget.
-    @if (wholeArrangement) { Apply also saves this musical policy. Reset variations keeps staged presence changes.
-      Presence reroll is {{ behavior.rerollPresenceWithVariations ? 'on' : 'off' }} in Project Settings → Arrangement.
-    }
-  </p>
   <div class="variation-sections">
     @for (row of rows(); track row.section.id) {
       <section class="variation-section" [attr.aria-label]="row.section.type + ' variations'">

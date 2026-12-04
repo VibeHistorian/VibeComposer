@@ -77,7 +77,7 @@ export const TRACK_POLICY_CONTROLS: Readonly<Record<ArrangedPart, readonly Polic
     { key: 'strum', label: 'Strum', description: 'Choose tone timing on reroll. Off writes simultaneous tones and zero strum pauses.' },
     { key: 'split', label: 'Split', description: 'Choose transition positions at 62.5%, 75% or 87.5%. Off uses 62.5%; Max transition still controls the chance.' },
     { key: 'struminess', label: 'Struminess %', minimum: 0, maximum: 100,
-      description: '0 favors humanized strums; 100 favors arpeggiated strums. 50 retains Java’s 27/3/70 weighting.' },
+      description: 'Higher values favor evenly spaced rolls. Lower values favor strums with small timing variations.' },
     { key: 'maxSplit', label: 'Max transition %', minimum: 0, maximum: 100,
       description: 'Choose each track’s transition chance between zero and this limit, inclusive.' },
     { key: 'maxStrumPause', label: 'Max strum pause %', minimum: 0, maximum: 100, advanced: true },
