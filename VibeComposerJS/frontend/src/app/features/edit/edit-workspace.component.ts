@@ -178,6 +178,7 @@ export class EditWorkspaceComponent {
       .some(action => this.preferences.matchesShortcut(action, event));
   private readonly recorder = viewChild(LiveRecordingComponent);
   readonly recordingRunning = computed(() => this.recorder()?.running() ?? false);
+  readonly recordingBeatColumn = computed(() => this.recorder()?.beatColumn() ?? false);
   stopLiveInput(): void { this.recorder()?.stop(); }
   readonly recordingGrid = computed(() => this.preferences.preferences().recordingLockGrid ? this.snapBeats() : null);
   readonly recordingMeasureBeats = computed(() => {

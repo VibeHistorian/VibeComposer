@@ -46,7 +46,7 @@ test('recording backing advances transport and arrangement while x/X release and
   await changeControl(await wait(()=>document.querySelector('[aria-label="Recording mode"]'),'recording mode'),'count-in');
   await wait(()=>document.querySelector('.keyboard-label'),'keyboard labels while idle');
   button('Record live').focus();
-  const initialBacking = await wait(()=>document.querySelector('button[aria-label="Play other tracks"]'),'backing control');
+  const initialBacking = await wait(()=>document.querySelector('button[aria-label="♫ Other Tracks"]'),'backing control');
   check(initialBacking.getAttribute('aria-pressed')==='true','backing playback defaults on');
   initialBacking.click();
   for(const shifted of [false,true])for(let repeat=0;repeat<2;repeat++){
@@ -137,7 +137,9 @@ test('recording backing advances transport and arrangement while x/X release and
   document.querySelector('.track-group.bass .track-select').click();
   (await wait(()=>[...document.querySelectorAll('#part-inspector button')].find(b=>b.textContent.trim().startsWith('Edit notes')),'backing editor')).click();
   await wait(()=>document.querySelector('#phrase-grid'),'backing phrase');
-  const backingOption=await wait(()=>document.querySelector('button[aria-label="Play other tracks"]'),'backing checkbox');backingOption.click();
+  const backingOption=await wait(()=>document.querySelector('button[aria-label="♫ Other Tracks"]'),'backing checkbox');backingOption.click();
+  button('Beat Column').click();
+  await wait(()=>button('Beat Column').getAttribute('aria-pressed')==='true','recording column enabled');
   button('Record live').focus();button('Record live').click();
   await wait(()=>document.querySelector('[aria-label="Recording beat"]'),'backing ready');
   const progress=()=>Number(document.querySelector('[aria-label="Song position"]').getAttribute('aria-valuenow'));

@@ -157,6 +157,24 @@ test('four beat count-in gates notes and cursors, and cancelling it leaves no re
  c.stop();assert.equal(c.noteInput.values.at(-1).down,false);assert.equal(f.session.phraseBeat(),null);c.ngOnDestroy();assert.equal(f.listeners.size,0);
  const g=recordingFixture();g.component.toggle();g.component.stop();assert.equal(g.component.began.values.length,0);assert.equal(g.component.ended.values.length,0);
 });
+test('Beat Column keeps exact recording positions and note timing across a fractional loop', () => {
+  const f = recordingFixture(), c = f.component;
+  c.beats.set(3.375);
+  c.beatColumn.set(true);
+  c.toggle();
+  f.advance(2125);
+  assert.equal(f.session.phraseBeat(), 0.25);
+  c.input({ id: 'key', midi: 60, velocity: 90, down: true });
+  f.advance(2375);
+  assert.equal(f.session.phraseBeat(), 0.75);
+  c.input({ id: 'key', midi: 60, velocity: 0, down: false });
+  assert.deepEqual(c.span.values.map(({ start, end }) => [start, end]), [[0.25, 0.75]]);
+
+  f.advance(3875);
+  assert.equal(f.session.phraseBeat(), 0.375);
+  c.stop();
+  assert.equal(f.session.phraseBeat(), null);
+});
 test('phrase count-in and capture use the section tempo without backing', () => {
   const f = recordingFixture(), c = f.component;
   c.playback = { seek() {} };

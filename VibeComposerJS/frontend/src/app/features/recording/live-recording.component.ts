@@ -15,6 +15,7 @@ export class LiveRecordingComponent {
   readonly beats = input(4);
   readonly measureBeats = input(4);
   readonly startBeat = input(0);
+  readonly beatColumn = signal(false);
   readonly countInBeats = computed(() => Math.max(2, this.measureBeats()));
   readonly armed = computed(() => this.notes() && this.preferences.preferences().recordingMode === 'armed');
   readonly waiting = signal(false);
@@ -150,8 +151,9 @@ export class LiveRecordingComponent {
     if (beat < 0) { this.countingIn.set(Math.ceil(-beat)); this.frame = requestAnimationFrame(this.advance); return; }
     this.startRecording();
     if (!this.started) { this.frame = requestAnimationFrame(this.advance); return; }
-    this.beat.set(recordingPosition(beat, this.loopBeats())); this.publishHeld(beat);
-    if (this.notes()) this.session.phraseBeat.set(recordingPosition(beat, this.loopBeats()));
+    const position = recordingPosition(beat, this.loopBeats());
+    this.beat.set(position); this.publishHeld(beat);
+    if (this.notes()) this.session.phraseBeat.set(position);
     this.cursor.emit({ beat, held: this.held.size > 0 });
     this.frame = requestAnimationFrame(this.advance);
   };

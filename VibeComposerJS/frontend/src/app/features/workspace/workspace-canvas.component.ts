@@ -571,6 +571,11 @@ export class WorkspaceCanvasComponent {
   readonly scoreTimelineBeats = computed(() => this.scoreTimelineBounds().endBeat - this.scoreTimelineBounds().startBeat);
   private readonly recording = inject(LiveRecordingService);
   readonly scorePlayheadFlashing = computed(() => this.editing() && this.recording.countInFlash());
+  readonly scoreRecordingColumnBeat = computed(() => {
+    if (!this.editing() || !this.editor()?.recordingBeatColumn()) return null;
+    const recordingBeat = this.recording.phraseBeat();
+    return recordingBeat === null ? null : Math.floor(this.editStartBeat() + recordingBeat);
+  });
   readonly scorePlayheadPercent = computed(() => {
     const recordingBeat = this.editing() ? this.recording.phraseBeat() : null;
     const beat = recordingBeat === null ? this.playback.beat() : recordingBeat + this.editStartBeat();

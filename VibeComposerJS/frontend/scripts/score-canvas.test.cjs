@@ -430,6 +430,7 @@ test('overlay frames reuse one viewport snapshot until the score or viewport cha
   c.drawDynamic();
   assert.deepEqual(captures, [[64, 4]]);
   assert.equal(c.staticGraphics.visible, false);
+  assert.equal(c.recordingLayer, undefined);
 
   c.model.totalBeats = 128;
   c.drawStatic();
@@ -623,6 +624,54 @@ test('guide and glow colors are read once per appearance, including count-in fla
   assert.equal(reads, 2);
   assert.equal(c.guides.left.tint, 0xaa4411);
   assert.equal(c.overlayColors().glowColors.get('bass'), 0xaa4411);
+});
+
+test('the recording column spans one beat with a theme tint and a smooth playhead', async () => {
+  const { signal, computed } = await import('@angular/core');
+  const { component: c } = fixture({ signal, computed });
+  const { Color, Container, Graphics } = require('pixi.js');
+  const stage = new Container();
+  const notes = new Graphics();
+  stage.addChild(notes);
+  c.preferences.appearance = signal({});
+  let textColor = '#101020';
+  global.getComputedStyle = () => ({
+    getPropertyValue: name => name === '--text-primary' ? textColor : '#3399ff',
+  });
+  c.colorClass = Color;
+  c.recordingColumnBeat.set(16);
+  c.syncRecordingLayer(stage, notes);
+  const { container, grid, column } = c.recordingLayer;
+  assert.deepEqual(container.children, [grid, column, notes]);
+  c.playhead = 25;
+  c.drawDynamic();
+  assert.equal(column.alpha, 0.05);
+  c.playhead = 25.78125;
+  c.drawDynamic();
+  assert.ok(Math.abs(column.alpha - 0.03) < 1e-12);
+  c.playhead = 25.5;
+  c.drawDynamic();
+  assert.equal(column.visible, true);
+  assert.equal(column.x, 0);
+  assert.equal(column.width, 50);
+  assert.equal(column.tint, 0x101020);
+  assert.equal(c.guides.left.visible, true);
+  assert.equal(c.guides.left.x, 16);
+  c.playhead = 25.6;
+  textColor = '#eceff4';
+  c.preferences.appearance.set({});
+  c.drawDynamic();
+  assert.equal(column.tint, 0xeceff4);
+  assert.equal(column.x, 0);
+  assert.equal(c.guides.left.x, 19);
+  assert.equal(c.guides.right.visible, true);
+  c.recordingColumnBeat.set(null);
+  c.syncRecordingLayer(stage, notes);
+  c.drawDynamic();
+  assert.equal(c.recordingLayer, undefined);
+  assert.deepEqual(stage.children, [notes]);
+  assert.equal(c.guides.left.visible, true);
+  stage.destroy({ children: true });
 });
 
 test('the mouse guide is fainter than the playhead and disappears on pointer leave', () => {

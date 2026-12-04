@@ -356,6 +356,7 @@
                   [soundingDrums]="editor()?.selectedPart() === 'drums'" [soundingPitches]="editor()?.soundingPitches() ?? []" [recordingPitches]="editor()?.recordingPitches() ?? []" [keyboardLabels]="editor()?.keyboardLabels() ?? []"
                   [notesReady]="!editing() || (editor()?.draftReady() ?? false)"
                   [totalBeats]="scoreTimelineBeats()" [timelineStartBeat]="scoreTimelineBounds().startBeat" [playheadPercent]="scorePlayheadPercent()" [playheadFlashing]="scorePlayheadFlashing()" [selectedTrackId]="selectedTrackId()"
+                  [recordingColumnBeat]="scoreRecordingColumnBeat()"
                   [sectionFocus]="scoreSectionFocus()" (viewportChanged)="scoreViewport.set($event)"
                   (seekRequested)="seek($event)"
                   (trackAddRequested)="addScoreTrack($event)"

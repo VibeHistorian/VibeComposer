@@ -67,6 +67,26 @@ function fixture() {
   return { ui, project, workspace, load, flushEffects: () => effects.forEach(callback => callback()) };
 }
 
+test('the recording highlight follows whole beats independently of the time grid', () => {
+  const { workspace } = fixture();
+  let beat = null, step = 0.5;
+  workspace.editing = () => true;
+  workspace.recording = { phraseBeat: () => beat };
+  workspace.editor = () => ({ recordingBeatColumn: () => true, snapBeats: () => step });
+  workspace.editStartBeat.set(4.125);
+  assert.equal(workspace.scoreRecordingColumnBeat(), null);
+  beat = 0;
+  assert.equal(workspace.scoreRecordingColumnBeat(), 4);
+  beat = 0.875;
+  assert.equal(workspace.scoreRecordingColumnBeat(), 5);
+  step = 2;
+  assert.equal(workspace.scoreRecordingColumnBeat(), 5);
+  beat = 3.25;
+  assert.equal(workspace.scoreRecordingColumnBeat(), 7);
+  beat = 0;
+  assert.equal(workspace.scoreRecordingColumnBeat(), 4);
+});
+
 test('score projection retains track order, empty-role members, shared drum bounds and detached metadata', () => {
   const { workspace } = fixture();
   const marker = Symbol('source extension'), extension = Object.freeze({ label: 'manual' });

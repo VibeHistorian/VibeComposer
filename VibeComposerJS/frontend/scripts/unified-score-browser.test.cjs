@@ -397,13 +397,21 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       }
     }
     const originalMode=recordingMode.getAttribute('value');
+    const [otherTracks, click, beatColumn, lockGrid]=['♫ Other Tracks','♪ Click','Beat Column','Lock Grid'].map(label=>
+      recordingControls.querySelector('button[aria-label="'+label+'"]'));
     for (const mode of ['count-in', 'armed']) {
       await changeControl(recordingMode,mode);
       await wait(()=>recordingMode.getAttribute('value')===mode);
       const bottom=Math.max(recordButton.getBoundingClientRect().bottom, recordingMode.getBoundingClientRect().bottom);
-      const tick=recordingControls.querySelector('button[aria-label="Recording tick"]');
-      if (tick.getBoundingClientRect().top<=bottom) throw Error('Recording tick must start below the record button and mode in '+mode);
+      const [first, second, third, nextRow]=[otherTracks, click, beatColumn, lockGrid].map(button=>button.getBoundingClientRect());
+      if (first.top<=bottom || second.top!==first.top || third.top!==first.top || second.left<=first.right || third.left<=second.right) {
+        throw Error('Other Tracks, Click and Beat Column must share a row in that order below recording mode in '+mode);
+      }
+      if (nextRow.top<=third.bottom) throw Error('The remaining recording controls must start on a new row in '+mode);
     }
+    if (beatColumn.getAttribute('aria-pressed')!=='false') throw Error('Beat Column must default off');
+    beatColumn.click();await wait(()=>beatColumn.getAttribute('aria-pressed')==='true');
+    beatColumn.click();await wait(()=>beatColumn.getAttribute('aria-pressed')==='false');
     await changeControl(recordingMode,originalMode);
     if (snap.getAttribute('value') !== 'global' || !document.querySelector('.pitch-key.in-scale')) throw Error('Global snapping must start enabled and highlight rows');
     await changeControl(snap,'section');

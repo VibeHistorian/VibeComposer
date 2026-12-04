@@ -15,7 +15,7 @@ import type { ModifierState } from '../../core/ui/modifier-observer';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
-import type { Application as PixiApplication, Color as PixiColor, Graphics as PixiGraphics, Sprite, StrokeStyle } from 'pixi.js';
+import type { Application as PixiApplication, Color as PixiColor, Container, Graphics as PixiGraphics, Sprite, StrokeStyle } from 'pixi.js';
 import * as pixi from './score-pixi';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import type { PhraseSource } from '../../core/music/phrase';
@@ -137,6 +137,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly timelineStartBeat = input(0);
   readonly playheadFlashing = input(false);
   readonly playheadPercent = input.required<number>();
+  readonly recordingColumnBeat = input<number | null>(null);
   readonly selectedTrackId = input.required<string>();
   readonly hiddenTrackIds = input.required<ReadonlySet<string>>();
   readonly editBounds = input<ScoreSectionFocus | null>(null);
@@ -273,6 +274,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly horizontalContent = viewChild<ElementRef<HTMLDivElement>>('horizontalContent');
   private readonly verticalScroll = viewChild<ElementRef<HTMLDivElement>>('verticalScroll');
   private readonly verticalContent = viewChild<ElementRef<HTMLDivElement>>('verticalContent');
+  private recordingLayer?: { container: Container; grid: PixiGraphics; column: Sprite };
   private staticGraphics?: PixiGraphics;
   private staticSprite?: Sprite;
   private staticTextureLimit = 0;
@@ -290,6 +292,12 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const flash = adjustColor(accent.toHex(), { brightness: 0, hueShift: 50, saturation: 0 });
     const glowColors = new Map(ARRANGED_PARTS.map(role => [role, parse(COLORS[role].note).toNumber()]));
     return { accent: accent.toNumber(), alpha: accent.alpha, flash: new Color(flash).toNumber(), glowColors };
+  });
+  private readonly recordingColumnActive = computed(() => this.recordingColumnBeat() !== null);
+  private readonly recordingColumnTint = computed(() => {
+    this.preferences.appearance();
+    const Color = this.colorClass!;
+    return new Color(getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim()).toNumber();
   });
   private readonly modifiers = inject(ModifierKeysService);
   private stopModifiers?: () => void;
@@ -327,6 +335,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.snapToScale();
     this.scalePitchClasses();
     this.recordingPitches();
+    this.recordingColumnActive();
     this.notesReady();
     this.ghostNotes();
     this.overviewNotePitchBounds();
@@ -349,6 +358,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly playheadEffect = effect(() => {
     this.playhead = this.playheadPercent();
     this.playheadFlashing();
+    this.recordingColumnBeat();
     this.selectedNoteIds();
     this.placementDuration();
     this.requestDraw();
@@ -1131,14 +1141,35 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     return noteDragZone(area, x, altKey);
   }
 
+  private syncRecordingLayer(stage: Container, notes: PixiGraphics): void {
+    const layer = this.recordingLayer;
+    if (this.recordingColumnActive()) {
+      if (layer) return;
+      const container = new pixi.Container();
+      const grid = new pixi.Graphics({ roundPixels: false });
+      const column = new pixi.Sprite(pixi.Texture.WHITE);
+      column.visible = false;
+      stage.addChildAt(container, stage.getChildIndex(notes));
+      container.addChild(grid, column, notes);
+      notes.visible = true;
+      this.recordingLayer = { container, grid, column };
+    } else if (layer) {
+      stage.addChildAt(notes, stage.getChildIndex(layer.container));
+      layer.container.destroy({ children: true });
+      this.recordingLayer = undefined;
+    }
+  }
+
   private drawStatic(preservePitchPosition = false): void {
     this.noteTooltip.set(null); this.timeTooltip.set(null);
     this.placementPreview = null;
     const model = this.model;
     if (!model || !this.app || this.width <= 0 || this.height <= 0) return;
-    const graphics = this.staticGraphics;
+    const notesGraphics = this.staticGraphics;
     const Color = this.colorClass;
-    if (!graphics || !Color) return;
+    if (!notesGraphics || !Color) return;
+    this.syncRecordingLayer(this.app.stage, notesGraphics);
+    let graphics = this.recordingLayer?.grid ?? notesGraphics;
     graphics.clear();
     this.hitAreas = [];
     this.seekOnsets = [];
@@ -1333,6 +1364,10 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     line(0.5, 0, 0.5, this.height, '--border-default');
     line(this.width - 0.5, 0, this.width - 0.5, this.height, '--border-default');
 
+    if (graphics !== notesGraphics) {
+      graphics = notesGraphics;
+      graphics.clear();
+    }
     const trackIndexes = new Map(tracks.flatMap((track, index) => (track.trackIds ?? [track.id]).map(id => [id, index] as const)));
     const editable = this.editable();
     const velocityVisible = this.velocityVisible();
@@ -1548,6 +1583,27 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       hover.alpha = alpha * 0.25;
     }
 
+    const column = this.recordingLayer?.column;
+    if (column) {
+      const beat = this.recordingColumnBeat();
+      column.visible = false;
+      if (beat !== null) {
+        const geometry = this.timeGeometry;
+        const start = Math.max(0, scoreX(beat, geometry));
+        const end = Math.min(this.width, scoreX(beat + 1, geometry));
+        if (end > start) {
+          const playheadBeat = (geometry.startBeat ?? 0) + this.playhead / 100 * Math.max(1, geometry.totalBeats);
+          const progress = Math.max(0, Math.min(1, playheadBeat - beat));
+          column.visible = true;
+          column.x = start;
+          column.width = end - start;
+          column.height = this.scoreHeight;
+          column.tint = this.recordingColumnTint();
+          column.alpha = 0.05 - 0.04 * progress;
+        }
+      }
+    }
+
     const x = (this.playhead / 100 - this.horizontalOffset) * this.width * this.horizontalScale;
     left.visible = x >= 0 && x <= this.width;
     if (!left.visible) {
@@ -1674,10 +1730,10 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
 
   private updateStaticCache(staticChanged: boolean): void {
     const sprite = this.staticSprite;
-    const score = this.staticGraphics;
+    const score = this.recordingLayer?.container ?? this.staticGraphics;
     if (!sprite || !score || !this.app) return;
-    if (staticChanged) {
-      // Consecutive scroll, zoom and edit updates can draw the geometry directly.
+    if (staticChanged || this.recordingLayer) {
+      // Draw changed geometry directly and keep the live recording column out of snapshots.
       score.visible = true;
       sprite.visible = false;
       return;
