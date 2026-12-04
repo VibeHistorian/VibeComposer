@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const ts = require('typescript');
 
-function fixture({ loop = false } = {}) {
+function fixture({ loop = false, clock } = {}) {
   let runningEffect;
   let intervalTick;
   const effect = (callback) => {
@@ -50,9 +50,10 @@ function fixture({ loop = false } = {}) {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
     } }).outputText;
     const module = { exports: {} };
-    new Function('require', 'module', 'exports', 'setInterval', 'clearInterval', 'setTimeout', compiled)(
+    new Function('require', 'module', 'exports', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', compiled)(
       (name) => dependencies[name], module, module.exports,
-      callback => { intervalTick = callback; return 1; }, () => { intervalTick = undefined; }, () => 1);
+      callback => { intervalTick = callback; return 1; }, () => { intervalTick = undefined; },
+      clock?.setTimeout ?? (() => 1), clock?.clearTimeout ?? clearTimeout, clock ?? performance);
     return module.exports;
   };
   const timelineModule = require('./support/timeline-fixture.cjs')((project, track) =>
@@ -1529,6 +1530,63 @@ test('live audition sustains to release and cancels cleanly during asynchronous 
  let prepare;playback.prepareInstrument=()=>new Promise(r=>{prepare=r;});
  const cancel=playback.liveAudition(track,note,project);cancel();prepare();await new Promise(r=>setImmediate(r));
  assert.equal(sources.length,1,'a released key cannot start a late voice');
+});
+
+test('held score auditions give short clicks their full minimum and stop long holds on release', async () => {
+  let now = 0;
+  const timers = new Map();
+  const clock = {
+    now: () => now,
+    setTimeout: (callback, delay) => { timers.set(callback, now + delay); return callback; },
+    clearTimeout: callback => timers.delete(callback),
+  };
+  const { playback, project, sources, context } = fixture({ clock });
+  const [track] = project.tracks;
+  const click = playback.holdAudition(track, track.notes, project);
+  click.release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sources.length, 2, 'release during preparation still auditions the selection');
+  const [[finish, deadline]] = timers;
+  assert.equal(deadline, 303, 'the minimum includes the scheduled audio onset');
+  assert.ok(sources.every(source => source.stopTime > 3600));
+  now = deadline;
+  context.currentTime = now / 1000;
+  finish();
+  assert.ok(sources.every(source => source.stopTime === .328));
+
+  const hold = playback.holdAudition(track, track.notes, project);
+  await new Promise(resolve => setImmediate(resolve));
+  now = 1000;
+  context.currentTime = 1;
+  assert.ok(sources.slice(2).every(source => source.stopTime > 3600));
+  hold.release();
+  assert.ok(sources.slice(2).every(source => source.stopTime === 1.025));
+});
+
+test('replacing a held score audition immediately releases old MIDI pitches and cancels pending voices', async () => {
+  const { playback, project, midi, sources } = fixture();
+  const [track] = project.tracks;
+  const note = track.notes[0];
+  let prepared;
+  playback.prepareInstrument = () => new Promise(resolve => { prepared = resolve; });
+  const pending = playback.holdAudition(track, [note], project);
+  pending.cancel();
+  prepared();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sources.length, 0);
+
+  midi.selectedOutput.set({ id: 'external' });
+  const events = [];
+  midi.hold = (_, pitch) => {
+    events.push(['on', pitch]);
+    return () => events.push(['off', pitch]);
+  };
+  const oldPitch = playback.holdAudition(track, [note, note], project);
+  oldPitch.release();
+  oldPitch.cancel();
+  const newPitch = playback.holdAudition(track, [{ ...note, midi: 51 }], project);
+  newPitch.cancel();
+  assert.deepEqual(events, [['on', 48], ['off', 48], ['on', 51], ['off', 51]]);
 });
 test('recording backing loops other tracks on the transport clock and restores loop settings', async () => {
  const {playback,project,context}=fixture();

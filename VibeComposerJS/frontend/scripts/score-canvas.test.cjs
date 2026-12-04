@@ -1177,7 +1177,9 @@ test('drag audition follows each snapped cyan preview immediately, including ret
     const drawnPitch = c.pitchMax + .5 - (cyan.y + cyan.height / 2 + c.verticalOffset) / c.laneHeight;
     assert.equal(drawnPitch, expectedPitch, 'cyan preview uses the snapped pitch');
     assert.equal(c.auditionRequested.values.length, before + Number(shouldAudition));
-    assert.equal(c.auditionRequested.values.at(-1)[0].midi, expectedPitch, 'audio uses the cyan preview pitch');
+    const request = c.auditionRequested.values.at(-1);
+    assert.equal(request.held, true);
+    assert.equal(request.notes[0].midi, expectedPitch, 'audio uses the cyan preview pitch');
   };
   move(1.6, 50, true);
   move(2.2, 50, false);
@@ -1185,7 +1187,21 @@ test('drag audition follows each snapped cyan preview immediately, including ret
   move(0, 48, true);
   move(-1.6, 45, true);
   c.onPointerUp(pointer(300, 30));
+  assert.equal(c.auditionRequested.values.at(-1), 'release');
   assert.equal(c.noteChanged.values[0].midi, 45, 'the committed pitch also matches');
+});
+
+test('holding a selection starts one audition and capture loss cancels it without an edit', () => {
+  const { component: c, notes } = editFixture();
+  const press = pointer(300, 20);
+  c.onPointerDown(press);
+  assert.deepEqual(c.auditionRequested.values, [{ notes, held: true }]);
+  c.onPointerMove(pointer(325, 20));
+  assert.equal(c.auditionRequested.values.length, 1, 'a horizontal drag keeps the same audition');
+  c.onLostPointerCapture(press);
+  assert.equal(c.auditionRequested.values.at(-1), 'cancel');
+  c.onPointerUp(press);
+  assert.deepEqual(c.notesChanged.values, []);
 });
 
 test('drum-only editing renders every unselected drum note at visible row-based thickness', () => {

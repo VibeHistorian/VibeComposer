@@ -34,6 +34,7 @@ interface PartBus {
 export interface RecordingBackingContext { readonly project: CompositionProject; readonly startBeat: number; readonly tempoBpm?: number; readonly captureBeat?: () => number; readonly trackIds: readonly string[]; }
 export interface RecordingBackingSession { readonly ready: Promise<void>; beat(): number; active(): boolean; stop(): void; }
 export interface PlaybackRange { readonly startBeat: number; readonly endBeat: number; }
+export interface HeldAudition { release(): void; cancel(): void; }
 export interface PlaybackPhrasePreview extends PlaybackRange, GlideReplacement {
   readonly trackIds: readonly string[];
   readonly noteRange?: PlaybackRange & { readonly sectionId?: string };
@@ -47,6 +48,9 @@ const MAX_SCHEDULE_AHEAD_SECONDS = 1;
 const LOOKAHEAD_RECOVERY_SECONDS = 5;
 const SCHEDULER_DELAY_MESSAGE = 'Audio scheduling was delayed. Playback is recovering.';
 const MIX_FADE_SECONDS = 0.012;
+const AUDITION_SECONDS = 0.3;
+const AUDITION_START_DELAY = 0.003;
+const HELD_NOTE_SECONDS = 3600;
 
 @Injectable({ providedIn: 'root' })
 export class AudioPlaybackService {
@@ -215,31 +219,81 @@ export class AudioPlaybackService {
         pan.pan.value = track.mix.panPercent / 100;
         gain.connect(pan); pan.connect(protectedAudioOutput(context));
         const voices = scheduleInstrumentNote(this.synth!, gain, track.mix.program, track.role === 'drums', note.midi, note.velocity,
-          context.currentTime + 0.003, 3600, undefined, tone);
+          context.currentTime + AUDITION_START_DELAY, HELD_NOTE_SECONDS, undefined, tone);
         let remaining = voices.length;
         const disconnect = () => { gain.disconnect(); pan.disconnect(); };
         for (const voice of voices) voice.onEnded(() => { voice.dispose(); if (--remaining === 0) disconnect(); });
         if (!remaining) disconnect();
-        release = () => {
-          const now = context.currentTime;
-          if (voices.some(voice => voice.release)) {
-            for (const voice of voices) voice.release?.(now);
-            return;
-          }
-          gain.gain.setTargetAtTime(0, now, 0.005);
-          for (const voice of voices) { try { voice.stop(now + 0.025); } catch { /* Already ended/disposed; the audition gain still fades to zero. */ } }
-        };
+        release = () => this.releaseAuditionVoices(voices, gain, context.currentTime, false);
       } catch (error) { this.playbackError.set(error instanceof Error ? error.message : 'Live note preview could not start.'); }
     })();
     return () => { if (cancelled) return; cancelled = true; release?.(); };
   }
 
-  async audition(track: CompositionTrack, notes: readonly PhraseNote[], project?: CompositionProject): Promise<void> {
+  audition(track: CompositionTrack, notes: readonly PhraseNote[], project?: CompositionProject): Promise<void> {
+    return this.playAudition(track, notes, project);
+  }
+
+  holdAudition(track: CompositionTrack, notes: readonly PhraseNote[], project: CompositionProject): HeldAudition {
+    let released = false;
+    let cancelled = false;
+    let earliestRelease = 0;
+    let stop: ((immediate: boolean) => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (immediate: boolean) => {
+      clearTimeout(timer);
+      const release = stop;
+      stop = undefined;
+      release?.(immediate);
+    };
+    const releaseAfterMinimum = () => {
+      if (!stop) return;
+      const remaining = earliestRelease - performance.now();
+      if (remaining > 0) timer = setTimeout(() => finish(false), Math.ceil(remaining));
+      else finish(false);
+    };
+    void this.playAudition(track, notes, project, {
+      cancelled: () => cancelled,
+      started: (release, startDelay) => {
+        stop = release;
+        earliestRelease = performance.now() + (AUDITION_SECONDS + startDelay) * 1000;
+        if (released) releaseAfterMinimum();
+      },
+    });
+    return {
+      release: () => {
+        if (released || cancelled) return;
+        released = true;
+        releaseAfterMinimum();
+      },
+      cancel: () => {
+        cancelled = true;
+        finish(true);
+      },
+    };
+  }
+
+  private releaseAuditionVoices(voices: readonly InstrumentVoice[], gain: GainNode, now: number, immediate: boolean): void {
+    if (immediate || !voices.some(voice => voice.release)) gain.gain.setTargetAtTime(0, now, 0.005);
+    for (const voice of voices) {
+      try {
+        if (voice.release) voice.release(now);
+        else voice.stop(now + 0.025);
+      } catch { /* The voice may have already ended. */ }
+    }
+  }
+
+  private async playAudition(track: CompositionTrack, notes: readonly PhraseNote[], project?: CompositionProject, held?: {
+    cancelled(): boolean;
+    started(release: (immediate: boolean) => void, startDelay: number): void;
+  }): Promise<void> {
     if (!notes.length) return;
     try {
       const context = this.getContext();
       if (context.state !== 'running') await context.resume();
+      if (held?.cancelled()) return;
       if (!this.midi.selectedOutput()) await this.prepareInstrument(context);
+      if (held?.cancelled()) return;
       if (this.midi.selectedOutput()) {
         const audible = notes.filter(note => note.velocity > 0);
         if (!audible.length) return;
@@ -247,11 +301,14 @@ export class AudioPlaybackService {
         const midiTrack = withDrumChannelPan(withMasterVolume(track, project?.masterVolumePercent), drumChannelPan(project?.tracks ?? [track]));
         const drumSlots = project && track.role === 'drums'
           ? this.drumSlotsFor(project, track.drumSlotPitch === undefined ? audible.map(note => note.midi) : []) : undefined;
+        const releases: (() => void)[] = [];
         for (const note of audible) {
           if (pitches.has(note.midi)) continue;
           pitches.add(note.midi);
-          this.midi.schedule(midiTrack, note.midi, note.velocity, performance.now() + 3, 0.3, drumSlots);
+          if (held) releases.push(this.midi.hold(midiTrack, note.midi, note.velocity, drumSlots));
+          else this.midi.schedule(midiTrack, note.midi, note.velocity, performance.now() + AUDITION_START_DELAY * 1000, AUDITION_SECONDS, drumSlots);
         }
+        held?.started(() => { for (const release of releases) release(); }, 0);
         return;
       }
       const gain = context.createGain();
@@ -269,7 +326,7 @@ export class AudioPlaybackService {
         pitches.add(note.midi);
         return true;
       }).flatMap(note => scheduleInstrumentNote(this.synth!, gain, track.mix.program, track.role === 'drums',
-        note.midi, note.velocity, context.currentTime + 0.003, 0.3, undefined, tone));
+        note.midi, note.velocity, context.currentTime + AUDITION_START_DELAY, held ? HELD_NOTE_SECONDS : AUDITION_SECONDS, undefined, tone));
       let remaining = voices.length;
       const disconnect = () => { gain.disconnect(); pan.disconnect(); };
       if (!remaining) disconnect();
@@ -279,6 +336,7 @@ export class AudioPlaybackService {
           if (--remaining === 0) disconnect();
         });
       }
+      if (voices.length) held?.started(immediate => this.releaseAuditionVoices(voices, gain, context.currentTime, immediate), AUDITION_START_DELAY);
     } catch (error: unknown) {
       this.playbackError.set(error instanceof Error ? error.message : 'Note preview could not start.');
     }
