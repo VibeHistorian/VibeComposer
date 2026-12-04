@@ -542,13 +542,16 @@ test('Chordlet colors follow relative roots and spice overlap uses the actual no
   }
 });
 
-test('chord joins, transitions and per-tone strums match 288 production Java phrases', () => {
+test('chord joins, transitions and strums retain pitch, onset and velocity parity across 288 Java phrases', () => {
   const { load } = fixture();
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const cases = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures/chord-core.java.json'), 'utf8').replace(/^\uFEFF/, ''));
   assert.equal(cases.length, 288);
   const sort = notes => notes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   for (const [caseIndex, sample] of cases.entries()) {
+    const { noteLengthPercent, patternJoinMode, chordSpan, strum } = sample.settings;
+    // The old length caps cannot bind for these cases.
+    const compareDuration = noteLengthPercent <= 100 && (patternJoinMode === 'NOJOIN' || (chordSpan === 1 && strum <= 750));
     const hits = generateChordPart(BigInt(sample.seed), sample.key, sample.scale, sample.progression, sample.settings);
     const actual = sort(hits.flatMap(hit => hit.pitches.map((pitch, index) => [pitch,
       hit.startBeat + (hit.pitchOffsets?.[index] ?? 0), hit.pitchDurations?.[index] ?? hit.durationBeats, hit.velocity])));
@@ -558,10 +561,36 @@ test('chord joins, transitions and per-tone strums match 288 production Java phr
       const label = `case ${caseIndex}, note ${index}`;
       assert.equal(note[0], expected[index][0], `${label} pitch`);
       assert.ok(Math.abs(note[1] - expected[index][1]) < 1e-10, `${label} onset ${note[1]} vs ${expected[index][1]}`);
-      assert.ok(Math.abs(note[2] - expected[index][2]) < 1e-10, `${label} duration ${note[2]} vs ${expected[index][2]}`);
+      if (compareDuration) assert.ok(Math.abs(note[2] - expected[index][2]) < 1e-10, `${label} duration ${note[2]} vs ${expected[index][2]}`);
       assert.equal(note[3], expected[index][3], `${label} velocity`);
     });
   }
+});
+
+test('chord note length scales join and expand holds without adding attacks, through arrangement and MIDI export', () => {
+  const { service, load, phrase, midi } = fixture();
+  const { generateChordPart } = load('core/music/chord-generator.ts');
+  const initial = service.project();
+  const source = initial.tracks.find(track => track.role === 'chords');
+  const settings = { voicing: 'close', rhythm: 'single', hitsPerPattern: 1, chordSpan: 4, patternJoinMode: 'JOIN', noteLengthPercent: 200 };
+  const degrees = [1, 4, 5, 1];
+  for (const patternJoinMode of ['NOJOIN', 'JOIN', 'EXPAND']) {
+    const baseDuration = patternJoinMode === 'NOJOIN' ? 4 : 8;
+    for (const noteLengthPercent of [50, 100, 200]) {
+      const hits = generateChordPart(42n, 'C', 'major', degrees, { ...settings, patternJoinMode, noteLengthPercent });
+      assert.deepEqual(hits.map(hit => [hit.startBeat, hit.durationBeats]), [[0, baseDuration * noteLengthPercent / 100]]);
+    }
+  }
+
+  const track = { ...source, generatorSettings: settings };
+  const section = { id: 'drone', type: 'VERSE1', measures: 4, chordDegrees: degrees, trackPresence: { [track.id]: true } };
+  const project = { ...initial, scale: 'major', transposeSemitones: 0, tracks: [track], arrangement: [section],
+    humanization: { timingBeats: 0, durationBeats: 0 } };
+  assert.deepEqual(phrase.layOutTrackPhrase(project, track).map(note => [note.startBeat, note.durationBeats]),
+    [[0, 16], [0, 16], [0, 16]]);
+  const exported = new Midi(midi.generateCompositionMidi(project));
+  assert.deepEqual(exported.tracks.flatMap(track => track.notes.map(note => [note.ticks, note.durationTicks])),
+    [[0, 16 * exported.header.ppq], [0, 16 * exported.header.ppq], [0, 16 * exported.header.ppq]]);
 });
 
 test('Melody automatic targets match production Java for the supported diatonic target path', () => {

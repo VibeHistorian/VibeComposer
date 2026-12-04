@@ -73,13 +73,13 @@ export function generateChordPart(
   const fill = partFillMask(progression.length, settings);
   const pauseRandom = new JavaRandom(BigInt.asIntN(32, partSeed + 50n));
   const transitionRandom = new JavaRandom(partSeed);
-  const timeline: Array<ChordHitEvent & { rhythm: number; duration: number; active: boolean; transitionPitches?: number[] }> = [];
+  const timeline: Array<Omit<ChordHitEvent, 'startBeat'> & { rhythm: number; active: boolean; transitionPitches?: number[] }> = [];
   const joinMode = settings.patternJoinMode ?? 'NOJOIN';
   const stretchedByNote = joinMode === 'JOIN' ? 1 : 0;
   let skipNotes = 0;
 
   for (let chordIndex = 0; chordIndex < chordDefinitions.length; chordIndex++) {
-    if (!fill[chordIndex]) { skipNotes = 0; timeline.push({ pitches: [], symbol: '', startBeat: chordIndex * 4, durationBeats: 4, velocity: 0, chordIndex, rhythm: 4, duration: 4, active: false }); continue; }
+    if (!fill[chordIndex]) { skipNotes = 0; timeline.push({ pitches: [], symbol: '', durationBeats: 4, velocity: 0, chordIndex, rhythm: 4, active: false }); continue; }
     const chord = chordDefinitions[chordIndex];
     const transition = transitionRandom.nextInt(100) < (settings.transitionChance ?? 0);
     const transitionChord = chordDefinitions[transitionRandom.nextInt(100) < (settings.transitionChance ?? 0)
@@ -114,15 +114,12 @@ export function generateChordPart(
         while (skipNotes < nextPattern.length && (nextPattern[skipNotes] === stretchedByNote || nextPattern[skipNotes] === -1)) skipNotes++;
         durationMultiplier += skipNotes;
       }
-      const ratio = Math.min(((settings.strum ?? 0) > 750 ? 1.15 : 5) * (BEATS_PER_CHORD - step * stepDuration) / stepDuration,
-        durationMultiplier, settings.noteLengthPercent / 100 * (joinApplicable && joinMode !== 'NOJOIN' ? durationMultiplier : 1));
+      const durationBeats = stepDuration * (joinApplicable && joinMode !== 'NOJOIN' ? durationMultiplier : 1);
       const inTransition = transition && step * stepDuration >= BEATS_PER_CHORD * (settings.transitionSplit ?? 625) / 1000;
-      timeline.push({ rhythm: stepDuration, duration: stepDuration * ratio, active: active && !paused,
+      timeline.push({ rhythm: stepDuration, durationBeats, active: active && !paused,
         transitionPitches: active && !paused && inTransition ? transitionPitches : undefined,
         pitches: inTransition ? transitionChord.pitches : chord.pitches,
         symbol: inTransition ? transitionChord.symbol : chord.symbol,
-        startBeat: chordIndex * BEATS_PER_CHORD + step * stepDuration,
-        durationBeats: stepDuration * settings.noteLengthPercent / 100,
         velocity,
         chordIndex,
       });
@@ -132,6 +129,7 @@ export function generateChordPart(
   // Java stores chord tones backwards: only the final (lowest) tone advances the rhythm.
   // Swing therefore adjusts that tone's duration, independently of the other voices.
   const flamRandoms = new Map<number, JavaRandom>();
+  const noteLength = settings.noteLengthPercent / 100;
   const rendered = timeline.flatMap(hit => {
     if (!flamRandoms.has(hit.chordIndex)) flamRandoms.set(hit.chordIndex,
       new JavaRandom(BigInt.asIntN(32, partSeed + 30n + BigInt(hit.chordIndex % 4))));
@@ -141,7 +139,7 @@ export function generateChordPart(
     // Java's transition array is shared by subsequent transition hits in this chord.
     if (hit.transitionPitches) tones.forEach((tone, index) => hit.transitionPitches![tones.length - index - 1] = tone.midi);
     return tones.map((tone, index) => ({ midi: tone.midi, offset: tone.offset, hit,
-      rhythm: index === tones.length - 1 ? hit.rhythm : 0, duration: hit.duration }));
+      rhythm: index === tones.length - 1 ? hit.rhythm : 0, duration: hit.durationBeats * noteLength }));
   });
   swingNotes(rendered, (settings.hitsPerPattern ?? 8) % 2 === 0 ? settings.swingPercent ?? 50 : 50);
   let time = 0;
