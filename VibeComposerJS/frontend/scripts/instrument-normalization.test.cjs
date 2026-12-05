@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { loadMusic } = require('./music-loader.cjs');
 function load(name, dependencies = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/core/audio', name + '.ts'), 'utf8');
   const module = { exports: {} };
@@ -33,6 +34,28 @@ test('calibration offsets handle silence, cap boosts and attenuation, and respec
   assert.equal(calibrationGain(-60, .001), 10 ** (12 / 20));
   assert.equal(calibrationGain(0, .1), 10 ** (-12 / 20));
   assert.ok(calibrationGain(-40, .8) * .8 <= 10 ** (-3 / 20));
+});
+test('melodic probes cover instrument pool registers, including programs shared across pools', () => {
+  const { melodicCalibrationPitches } = loadMusic('../audio/instrument-calibration.ts');
+  for (const [program, pitches] of [
+    [33, [36, 41, 47]], // Fingered Bass
+    [31, [48, 55, 62]], // Guitar Harmonics (pluck)
+    [89, [55, 62, 69]], // Warm Pad
+    [73, [60, 67, 74]], // Flute
+    [16, [55, 62, 74]], // Drawbar Organ (chords and melody)
+    [70, [36, 47, 74]], // Bassoon (bass and melody)
+    [124, [48, 60, 72]], // Telephone Ring (no role-specific pool)
+  ]) {
+    assert.deepEqual(melodicCalibrationPitches(program), pitches);
+  }
+});
+test('SoundFont melodic probes use the nearest keys available at calibration velocity', () => {
+  const { soundfontCalibrationPitches } = loadMusic('../audio/instrument-calibration.ts');
+  const quietLayer = { keyRange: [36, 47], velRange: [0, 99] };
+  const lowerKeys = { keyRange: [38, 39], velRange: [100, 127] };
+  const upperKeys = { keyRange: [43, 45], velRange: [100, 127] };
+  assert.deepEqual(soundfontCalibrationPitches({ program: 33, regions: [upperKeys, quietLayer, lowerKeys] }), [38, 39, 45]);
+  assert.deepEqual(soundfontCalibrationPitches({ program: 33, regions: [quietLayer] }), []);
 });
 test('shared output correction preserves note timing/velocity, separates drum notes and cleans up routes once', () => {
   const { NormalizedInstrumentEngine } = load('normalized-instrument-engine');

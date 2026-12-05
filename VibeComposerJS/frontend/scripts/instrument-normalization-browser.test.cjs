@@ -26,11 +26,15 @@ test('real PCM calibration, normalized rendering, content cache reuse and disabl
     OfflineAudioContext = class extends NativeOffline { constructor(...args) { super(...args); renders++; } };
     const bytes = Uint8Array.from(atob('${sf2}'), c => c.charCodeAt(0)).buffer;
     const bank = new Calibration.Sf2Bank(bytes);
+    localStorage.setItem('vibecomposer.instrument-loudness.v1', JSON.stringify({
+      [await bank.contentHash()]: { melodic: Array(128).fill(1), drums: Array(128).fill(1) }
+    }));
     const started = performance.now();
     const pending = Calibration.calibrateInstruments(bank);
     const concurrent = Calibration.calibrateInstruments(bank);
     const profile = await pending;
     ensure(profile === await concurrent, 'concurrent calibration deduplicated');
+    ensure(renders > 0, 'old SoundFont profile is recalibrated');
     const seconds = (performance.now() - started) / 1000;
     ensure(profile.melodic.some(g => g !== 1), 'melodic corrections measured');
     ensure(profile.drums.some(g => g !== 1), 'drum corrections measured');

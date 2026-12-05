@@ -183,7 +183,7 @@ async function runBrowser({ sources, samples, current, cleanup }) {
       document.title = 'Calibrating ' + instrument.name;
       const measure = () => {
         entropy = noiseSeed;
-        return measureInstrumentProbe(program, !!drum, drum ?? 60, makeFitted);
+        return measureInstrumentProbe(program, drum, makeFitted);
       };
       let gain = await measure();
       // Very quiet reference programs need a louder raw patch to leave enough

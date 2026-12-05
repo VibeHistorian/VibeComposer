@@ -1,17 +1,52 @@
 import lufs from '@audio/loudness-lufs';
+import { INSTRUMENT_POOLS } from '../music/instrument-generation';
 import type { InstrumentEngine, InstrumentVoice } from './instrument-engine';
-import type { Sf2Bank } from './sf2-resolver';
+import type { Sf2Bank, Sf2Preset } from './sf2-resolver';
 import type { LoudnessProfile } from './normalized-instrument-engine';
 import { TinySynthEngine } from './tiny-synth-engine';
 
 // Bump when probe, renderer dependencies, target, or gain policy changes.
-const CACHE_KEY = 'vibecomposer.instrument-loudness.v1';
+const CACHE_KEY = 'vibecomposer.instrument-loudness.v2';
 const RATE = 24000;
+const PROBE_VELOCITY = 100;
 const TARGET_LUFS = -24;
 export const MAX_CALIBRATION_GAIN = 10 ** (12 / 20);
 const MIN_GAIN = 10 ** (-12 / 20);
 const PEAK_CEILING = 10 ** (-3 / 20);
 const banks = new WeakMap<Sf2Bank, Promise<LoudnessProfile>>();
+
+export function melodicCalibrationPitches(program: number): readonly number[] {
+  // Generators anchor bass around C2, arpeggios around C3, and chord voicings
+  // and melody around C4. Probe through the range above each anchor as well.
+  const pitches = new Set<number>();
+  if (INSTRUMENT_POOLS.BASS.includes(program)) [36, 41, 47].forEach(pitch => pitches.add(pitch));
+  if (INSTRUMENT_POOLS.PLUCK.includes(program)) [48, 55, 62].forEach(pitch => pitches.add(pitch));
+  if (INSTRUMENT_POOLS.CHORD.includes(program) || INSTRUMENT_POOLS.LONG_PAD.includes(program)) {
+    [55, 62, 69].forEach(pitch => pitches.add(pitch));
+  }
+  if (INSTRUMENT_POOLS.MELODY.includes(program)) [60, 67, 74].forEach(pitch => pitches.add(pitch));
+  if (!pitches.size) return [48, 60, 72];
+  // Spread the same three notes over the combined registers of shared programs.
+  const sorted = [...pitches].sort((a, b) => a - b);
+  return [sorted[0], sorted[Math.floor((sorted.length - 1) / 2)], sorted[sorted.length - 1]];
+}
+
+export function soundfontCalibrationPitches(preset: Sf2Preset): readonly number[] {
+  const ranges = preset.regions.filter(r => PROBE_VELOCITY >= r.velRange![0] && PROBE_VELOCITY <= r.velRange![1])
+    .map(r => r.keyRange!);
+  if (!ranges.length) return [];
+  // Some presets only sound over a few keys. Keep each probe as close as possible
+  // to its intended register, with lower keys winning ties between regions.
+  return melodicCalibrationPitches(preset.program).map(target => {
+    let closest = Infinity;
+    for (const [low, high] of ranges) {
+      const pitch = Math.max(low, Math.min(high, target));
+      const distance = Math.abs(pitch - target), best = Math.abs(closest - target);
+      if (distance < best || (distance === best && pitch < closest)) closest = pitch;
+    }
+    return closest;
+  });
+}
 
 export function calibrationGain(level: number | null, peak: number): number {
   if (level === null || !Number.isFinite(level) || !Number.isFinite(peak) || peak <= 0) return 1;
@@ -53,7 +88,7 @@ export function calibrateSoundfont(bank: Sf2Bank, progress?: (message: string) =
   return pending;
 }
 
-/** Raw measurement, also used by the explicit TinySynth precomputation script. */
+/** Raw measurement, also used by the explicit synth precomputation script. */
 export async function measureInstrumentLoudness(bank?: Sf2Bank, progress?: (message: string) => void,
   chiptune = false): Promise<LoudnessProfile> {
   const patches = chiptune ? (await import('./chiptune-patches')).CHIPTUNE_PATCHES : undefined;
@@ -62,34 +97,40 @@ export async function measureInstrumentLoudness(bank?: Sf2Bank, progress?: (mess
     .filter(p => p >= 0 && p < 128) : Array.from({ length: 128 }, (_, i) => i);
   const kit = bank?.presets.find(p => p.bank === 128 && p.program === 0);
   const notes = bank ? Array.from({ length: 128 }, (_, i) => i).filter(note => kit?.regions.some(r =>
-    note >= r.keyRange![0] && note <= r.keyRange![1] && 100 >= r.velRange![0] && 100 <= r.velRange![1]))
+    note >= r.keyRange![0] && note <= r.keyRange![1] && PROBE_VELOCITY >= r.velRange![0] && PROBE_VELOCITY <= r.velRange![1]))
     : Array.from({ length: 47 }, (_, i) => i + 35);
   // Both renderers map absent shaker 82 to maracas 70.
   if ((!bank || kit) && !notes.includes(82) && notes.includes(70)) notes.push(82);
-  const probes = [...programs.map(program => ({ program, percussion: false, midi: 60 })),
-    ...notes.map(midi => ({ program: 0, percussion: true, midi }))];
+  const probes: { program: number; drum?: number; pitches?: readonly number[] }[] = [
+    ...programs.flatMap(program => {
+      const pitches = bank ? soundfontCalibrationPitches(bank.resolve(0, program)) : melodicCalibrationPitches(program);
+      return pitches.length ? [{ program, pitches }] : [];
+    }),
+    ...notes.map(drum => ({ program: 0, drum })),
+  ];
   const Sf2Engine = bank ? (await import('./sf2-instrument-engine')).Sf2InstrumentEngine : undefined;
   for (let index = 0; index < probes.length; index++) {
-    const { program, percussion, midi } = probes[index];
+    const { program, drum, pitches } = probes[index];
     progress?.(`Calibrating instrument loudness: ${index + 1}/${probes.length}`);
     await new Promise<void>(resolve => setTimeout(resolve, 0));
-    (percussion ? drums : melodic)[percussion ? midi : program] = await measureInstrumentProbe(program, percussion, midi,
-      context => bank && Sf2Engine ? new Sf2Engine(context, bank) : new TinySynthEngine(context, patches));
+    (drum === undefined ? melodic : drums)[drum ?? program] = await measureInstrumentProbe(program, drum,
+      context => bank && Sf2Engine ? new Sf2Engine(context, bank) : new TinySynthEngine(context, patches), pitches);
   }
   return { melodic, drums };
 }
 
 /** Apply the same calibration probe to a single replacement patch. */
-export async function measureInstrumentProbe(program: number, percussion: boolean, midi: number,
-  createEngine: (context: OfflineAudioContext) => InstrumentEngine): Promise<number> {
+export async function measureInstrumentProbe(program: number, drum: number | undefined,
+  createEngine: (context: OfflineAudioContext) => InstrumentEngine, melodicPitches?: readonly number[]): Promise<number> {
+  const percussion = drum !== undefined;
   const context = new OfflineAudioContext(2, RATE * (percussion ? 2.5 : 6), RATE);
   const engine = createEngine(context);
   const voices: InstrumentVoice[] = [];
   try {
     await engine.prepare();
-    const pitches = percussion ? [midi, midi, midi, midi] : [48, 60, 72];
+    const pitches = drum === undefined ? melodicPitches ?? melodicCalibrationPitches(program) : [drum, drum, drum, drum];
     pitches.forEach((pitch, i) => voices.push(...engine.schedule(context.destination, program, percussion,
-      pitch, 100, 0.05 + i * (percussion ? 0.5 : 2), percussion ? 0.2 : 1.2)));
+      pitch, PROBE_VELOCITY, 0.05 + i * (percussion ? 0.5 : 2), percussion ? 0.2 : 1.2)));
     await engine.flush();
     const buffer = await context.startRendering();
     const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];

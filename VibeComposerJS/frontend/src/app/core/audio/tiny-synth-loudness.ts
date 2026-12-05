@@ -7,102 +7,102 @@ import type { LoudnessProfile } from './normalized-instrument-engine';
  * Regenerate: pnpm run calibrate:tinysynth (OVERWRITES manual edits).
  * Runtime always uses this file; old browser calibration caches are ignored. */
 export const TINY_SYNTH_MELODIC_OFFSETS_DB: Readonly<Record<number, number>> = {
-  0: -4.161412, // Acoustic Grand Piano
-  1: -3.105747, // Bright Acoustic Piano
-  2: -5.856686, // Electric Grand Piano
-  3: 0.950854, // Honky-tonk Piano
-  4: -3.914917, // Electric Piano 1
-  5: -5.221599, // Electric Piano 2
-  6: -5.441173, // Harpsichord
-  7: -5.683643, // Clavinet
-  8: -4.825006, // Celesta
-  9: -7.134232, // Glockenspiel
-  10: 1.197067, // Music Box
-  11: 0.960500, // Vibraphone
-  12: 0.138567, // Marimba
-  13: 0.207110, // Xylophone
-  14: -1.117928, // Tubular Bells
-  15: 3.267626, // Dulcimer
-  16: -4.185954, // Drawbar Organ
-  17: -4.372614, // Percussive Organ
-  18: -2.446265, // Rock Organ
-  19: -5.519556, // Church Organ
-  20: -5.445784, // Reed Organ
-  21: -3.246517, // Accordion
-  22: -0.908725, // Harmonica
-  23: -2.729713, // Tango Accordion
-  24: -2.102746, // Nylon Guitar
-  25: -6.382918, // Steel Guitar
-  26: -2.415689, // Jazz Guitar
-  27: -5.110064, // Clean Guitar
-  28: -1.099544, // Muted Guitar
-  29: -5.250079, // Overdriven Guitar
-  30: -4.626072, // Distortion Guitar
-  31: -3.580008, // Guitar Harmonics
-  32: -5.826851, // Acoustic Bass
-  33: -5.826851, // Fingered Bass
-  34: -7.663110, // Picked Bass
-  35: -5.826851, // Fretless Bass
-  36: -2.657430, // Slap Bass 1
-  37: -2.657430, // Slap Bass 2
-  38: -5.519602, // Synth Bass 1
-  39: -5.519602, // Synth Bass 2
-  40: -7.141038, // Violin
-  41: -7.141038, // Viola
-  42: -7.161756, // Cello
-  43: -7.161756, // Contrabass
-  44: -11.230233, // Tremolo Strings
-  45: 0.346369, // Pizzicato Strings
-  46: -3.207669, // Harp
+  0: -4.181712, // Acoustic Grand Piano
+  1: -3.066290, // Bright Acoustic Piano
+  2: -5.949568, // Electric Grand Piano
+  3: 0.940953, // Honky-tonk Piano
+  4: -3.919967, // Electric Piano 1
+  5: -5.187884, // Electric Piano 2
+  6: -4.877242, // Harpsichord
+  7: -5.734786, // Clavinet
+  8: -4.843224, // Celesta
+  9: -7.176770, // Glockenspiel
+  10: 0.973728, // Music Box
+  11: 0.904747, // Vibraphone
+  12: 0.099663, // Marimba
+  13: 0.188071, // Xylophone
+  14: -1.814303, // Tubular Bells
+  15: 3.188536, // Dulcimer
+  16: -4.469658, // Drawbar Organ
+  17: -4.658304, // Percussive Organ
+  18: -2.710410, // Rock Organ
+  19: -5.732448, // Church Organ
+  20: -5.725611, // Reed Organ
+  21: -3.619064, // Accordion
+  22: -1.385555, // Harmonica
+  23: -2.905654, // Tango Accordion
+  24: -2.307449, // Nylon Guitar
+  25: -6.456711, // Steel Guitar
+  26: -2.490890, // Jazz Guitar
+  27: -5.196181, // Clean Guitar
+  28: -1.149774, // Muted Guitar
+  29: -5.816823, // Overdriven Guitar
+  30: -5.332149, // Distortion Guitar
+  31: -3.108015, // Guitar Harmonics
+  32: -4.268896, // Acoustic Bass
+  33: -4.268896, // Fingered Bass
+  34: -6.169787, // Picked Bass
+  35: -4.268896, // Fretless Bass
+  36: -1.632649, // Slap Bass 1
+  37: -1.632649, // Slap Bass 2
+  38: -4.019252, // Synth Bass 1
+  39: -4.019252, // Synth Bass 2
+  40: -8.091459, // Violin
+  41: -8.091459, // Viola
+  42: -7.778837, // Cello
+  43: -6.593023, // Contrabass
+  44: -11.540411, // Tremolo Strings
+  45: 0.240523, // Pizzicato Strings
+  46: -3.184300, // Harp
   47: -4.629644, // Timpani
-  48: -6.031346, // Strings
-  49: -6.045567, // String Ensemble 2
-  50: -3.293547, // Synth Strings 1
-  51: -4.276580, // Synth Strings 2
-  52: -6.071385, // Choir Aahs
-  53: -8.928490, // Voice Oohs
-  54: -5.657543, // Synth Voice
+  48: -6.073117, // Strings
+  49: -6.086828, // String Ensemble 2
+  50: -3.358083, // Synth Strings 1
+  51: -4.352552, // Synth Strings 2
+  52: -6.174460, // Choir Aahs
+  53: -9.112457, // Voice Oohs
+  54: -5.819799, // Synth Voice
   55: -0.640116, // Orchestra Hit
-  56: -4.873031, // Trumpet
-  57: -4.482320, // Trombone
-  58: -4.159992, // Tuba
-  59: -3.402671, // Muted Trumpet
-  60: -4.482320, // French Horn
-  61: -4.947315, // Brass Section
-  62: -4.706311, // Synth Brass 1
-  63: -4.482320, // Synth Brass 2
-  64: -4.198715, // Soprano Sax
-  65: -4.198715, // Alto Sax
-  66: -3.525943, // Tenor Sax
-  67: -3.525943, // Baritone Sax
-  68: -8.111717, // Oboe
-  69: -5.537732, // English Horn
-  70: -3.498330, // Bassoon
-  71: -5.021200, // Clarinet
-  72: -9.426235, // Piccolo
-  73: -10.605786, // Flute
+  56: -5.191356, // Trumpet
+  57: -4.806910, // Trombone
+  58: -3.276890, // Tuba
+  59: -3.666071, // Muted Trumpet
+  60: -4.806910, // French Horn
+  61: -4.988885, // Brass Section
+  62: -4.726861, // Synth Brass 1
+  63: -4.497992, // Synth Brass 2
+  64: -4.358529, // Soprano Sax
+  65: -4.358529, // Alto Sax
+  66: -3.675350, // Tenor Sax
+  67: -3.675350, // Baritone Sax
+  68: -8.358367, // Oboe
+  69: -5.472304, // English Horn
+  70: -3.255520, // Bassoon
+  71: -5.491519, // Clarinet
+  72: -9.620667, // Piccolo
+  73: -11.517987, // Flute
   74: -12.000000, // Recorder
-  75: -5.028431, // Pan Flute
-  76: -5.247911, // Blown Bottle
-  77: -8.292052, // Shakuhachi
-  78: -10.225680, // Whistle
+  75: -5.158641, // Pan Flute
+  76: -6.899184, // Blown Bottle
+  77: -8.339134, // Shakuhachi
+  78: -10.335104, // Whistle
   79: -12.000000, // Ocarina
-  80: -6.891909, // Square Lead
-  81: -3.594731, // Sawtooth Lead
-  82: -9.292748, // Calliope Lead
-  83: -5.368550, // Chiff Lead
-  84: -3.168894, // Charang Lead
-  85: -6.634824, // Voice Lead
+  80: -7.243038, // Square Lead
+  81: -4.570203, // Sawtooth Lead
+  82: -9.514743, // Calliope Lead
+  83: -5.847738, // Chiff Lead
+  84: -3.373089, // Charang Lead
+  85: -7.347658, // Voice Lead
   86: -3.794666, // Fifths Lead
   87: -4.398583, // Bass and Lead
-  88: -0.364749, // New Age Pad
-  89: -4.753495, // Warm Pad
-  90: -4.770720, // Polysynth Pad
-  91: -3.006444, // Choir Pad
-  92: -5.090397, // Bowed Pad
-  93: -5.242040, // Metallic Pad
-  94: -5.380213, // Halo Pad
-  95: -5.396406, // Sweep Pad
+  88: -0.454627, // New Age Pad
+  89: -4.560771, // Warm Pad
+  90: -4.845455, // Polysynth Pad
+  91: -3.105748, // Choir Pad
+  92: -5.114945, // Bowed Pad
+  93: -5.529058, // Metallic Pad
+  94: -5.518157, // Halo Pad
+  95: -5.185073, // Sweep Pad
   96: -4.583158, // Rain FX
   97: -5.964913, // Soundtrack FX
   98: -6.798452, // Crystal FX
@@ -111,17 +111,17 @@ export const TINY_SYNTH_MELODIC_OFFSETS_DB: Readonly<Record<number, number>> = {
   101: -6.820841, // Goblins FX
   102: -9.319615, // Echoes FX
   103: -2.982072, // Sci-Fi FX
-  104: 1.042617, // Sitar
-  105: -2.173918, // Banjo
-  106: -4.525159, // Shamisen
-  107: -4.827524, // Koto
-  108: -2.999539, // Kalimba
-  109: -6.835410, // Bagpipe
-  110: -8.517355, // Fiddle
-  111: -8.543025, // Shanai
-  112: -3.149491, // Tinkle Bell
+  104: 1.222411, // Sitar
+  105: -2.497060, // Banjo
+  106: -4.588777, // Shamisen
+  107: -5.075731, // Koto
+  108: -2.896439, // Kalimba
+  109: -7.784861, // Bagpipe
+  110: -9.131264, // Fiddle
+  111: -9.013343, // Shanai
+  112: -3.173547, // Tinkle Bell
   113: -8.923301, // Agogo
-  114: -8.019340, // Steel Drums
+  114: -8.072266, // Steel Drums
   115: -7.526736, // Woodblock
   116: -4.986270, // Taiko Drum
   117: -6.663865, // Melodic Tom
