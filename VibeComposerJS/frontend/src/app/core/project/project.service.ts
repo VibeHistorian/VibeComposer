@@ -54,13 +54,14 @@ import { DRUM_HIT_MULTIPLIERS, multiplyDrumHits } from '../music/drum-hit-multip
 import { chooseMelodyTargets, forceMelodyOutline } from '../music/melody-targets';
 import { decodeMelodyGlobal } from '../music/melody-global-settings';
 import { decodeHarmonySettings, DEFAULT_HARMONY_SETTINGS, type HarmonySettings } from '../music/harmony-voicing';
-import { generateHarmony } from '../music/contextual-harmony';
+import { generateHarmony, type ProgressionRoots } from '../music/contextual-harmony';
+import { progressionRerollDurations, rollProgression, rollProgressionChoices } from './project-progression-reroll';
 import { contextualRange } from '../music/contextual-randomizer';
 import { DEFAULT_MELODY_GLOBAL } from '../music/melody-global-settings';
 import { DEFAULT_TRACK_POLICIES, chooseMelodyPattern, decodeTrackGenerationPolicy, rerollRoleSettings } from '../music/track-generation';
 import { DEFAULT_INSTRUMENT_POLICIES, decodeInstrumentPolicy, rerollInstruments } from '../music/instrument-generation';
 import { sameBeatDuration, sectionDegrees, sectionDurationBeats, sectionProject, sectionValuesEqual, validSectionHarmony } from '../music/section-context';
-import type { SectionHarmonyState } from '../music/section-harmony-slots';
+import type { HarmonySlot, SectionHarmonyState } from '../music/section-harmony-slots';
 import { baseGenerationHarmony } from '../music/project-harmony';
 import { layOutTrackPhrase, phraseForTrack, resolvedTrackPhrase } from '../music/phrase';
 
@@ -1846,6 +1847,31 @@ export class ProjectService {
     });
     else if (section) this.setSectionMusicalState(section.id, { chordDegrees: generated.degrees, customChords: generated.chords });
     else this.commit({ ...project, progression: generated.degrees, progressionChords: generated.chords });
+  }
+
+  previewProgressionRerolls(sectionId: string | undefined, allSections: boolean, roots: ProgressionRoots,
+    previous: readonly (readonly HarmonySlot[])[]) {
+    const project = this.state();
+    const section = project.arrangement.find(item => item.id === sectionId);
+    if (sectionId !== undefined && (!section || section.useMelodyHarmony)) return [];
+    const targets = allSections ? project.arrangement.filter(item => !item.useMelodyHarmony) : [section];
+    if (roots.start !== undefined && roots.end !== undefined && roots.start !== roots.end
+      && targets.some(item => progressionRerollDurations(project, item).length === 1)) return [];
+
+    return rollProgressionChoices(project, section, roots, () => BigInt(this.randomCompositionSeed()), previous)
+      .map(choice => ({
+        slots: choice.slots,
+        apply: (): PartWorkflowResult => {
+          if (this.state() !== project) return 'invalid';
+          if (allSections) return this.editAllSectionMusic(item => {
+            if (item.useMelodyHarmony) return item;
+            const harmony = item === section ? choice : rollProgression(project, item, choice.seed, roots, choice.rank);
+            return { ...item, chordDegrees: harmony.degrees, customChords: harmony.chords };
+          });
+          return section ? this.setSectionMusicalState(section.id, { chordDegrees: choice.degrees, customChords: choice.chords })
+            : this.setProgression(choice.degrees, choice.chords);
+        },
+      }));
   }
 
   addChord(): void {

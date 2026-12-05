@@ -112,7 +112,8 @@ export class PhraseHarmonyComponent {
     const suggestions = inferPhraseHarmony(notes, basis, {
       scale: context.scale, transpose, multiplier: this.multiplier(), maxSlots: this.maxSlots(), bass: track.role === 'bass',
     });
-    const data: HarmonyInferenceDialogData = { project, notes, track, tempoBpm: context.tempoBpm, transpose, suggestions };
+    const data: HarmonyInferenceDialogData = { project, notes, track, tempoBpm: context.tempoBpm, transpose,
+      suggestions: suggestions.map(slots => ({ slots })) };
     this.inference.set({ data, sectionId: section.id, committed });
   }
 

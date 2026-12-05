@@ -108,6 +108,62 @@ test('Compose shares the spice policy and stored colored harmony feeds dependent
   assert.deepEqual(service.project().progressionChords, expected.chords);
 });
 
+test('progression choices apply sounding root restrictions across section contexts in one history step', () => {
+  const { service, load } = fixture();
+  const project = service.project();
+  const [section] = project.arrangement;
+  const customDurations = [2, 1, 3];
+  const { service: scoped } = fixture({ initialProject: { ...project, transposeSemitones: -2, arrangement: [
+    { ...section, context: { keyChange: 3, beatDurationMultiplier: 2 }, customDurations },
+    { ...section, id: 'alternate', context: { scale: 'dorian', keyChange: -5 }, chordDegrees: [1, 2, 3, 4] },
+    { ...section, id: 'melody', useMelodyHarmony: true },
+  ] } });
+  const before = scoped.project();
+  const choices = scoped.previewProgressionRerolls(section.id, true, { start: 1, end: 6 }, []);
+  assert.ok(choices.length);
+  assert.equal(scoped.project(), before);
+  assert.deepEqual(choices[0].slots.map(slot => slot.durationBeats), [4, 2, 6]);
+  assert.equal(choices[0].apply(), 'changed');
+  const applied = scoped.project();
+  assert.equal(applied.seed, before.seed);
+  assert.deepEqual(applied.arrangement[0].customDurations, customDurations);
+  assert.deepEqual(progressionChords('C', applied.scale, applied.arrangement[0].chordDegrees,
+    applied.arrangement[0].customChords), choices[0].slots.map(slot => slot.chord));
+  const { sectionProject } = load('core/music/section-context.ts');
+  for (const local of applied.arrangement.slice(0, 2)) {
+    const chords = progressionChords('C', sectionProject(applied, local).scale, local.chordDegrees, local.customChords);
+    const soundingRoot = chord => (chord.root + applied.transposeSemitones + local.context.keyChange + 12) % 12;
+    assert.deepEqual([soundingRoot(chords[0]), soundingRoot(chords.at(-1))], [1, 6]);
+  }
+  assert.deepEqual(applied.arrangement[2], before.arrangement[2]);
+  assert.equal(choices[0].apply(), 'invalid');
+  scoped.undo();
+  assert.deepEqual(scoped.project(), before);
+});
+
+test('one-chord rerolls honor either endpoint and reject conflicting roots', () => {
+  const { service } = fixture();
+  service.setProgression([1]);
+  const before = service.project();
+  assert.deepEqual(service.previewProgressionRerolls(undefined, false, { start: 5, end: 7 }, []), []);
+  const choices = service.previewProgressionRerolls(undefined, false, { end: 7 }, []);
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].slots[0].chord.root, 7);
+  assert.equal(service.project(), before);
+  assert.equal(choices[0].apply(), 'changed');
+});
+
+test('the picker finds four distinct functional plans with both endpoint roots pinned', () => {
+  const { service, load } = fixture();
+  const { rollProgressionChoices } = load('core/project/project-progression-reroll.ts');
+  const project = { ...service.project(), harmonySettings: { generation: 'FUNCTIONAL', spiciness: 0 } };
+  let seed = 1346789n;
+  const choices = rollProgressionChoices(project, undefined, { start: 0, end: 7 }, () => seed += 8191n, []);
+  const roots = choices.map(choice => choice.slots.map(slot => slot.chord.root));
+  assert.equal(new Set(roots.map(path => path.join(','))).size, 4);
+  assert.ok(roots.every(path => path[0] === 0 && path.at(-1) === 7));
+});
+
 test('chordlet clicks use fresh seeds; Shift-click uses the exact project seed in every scope', () => {
   for (const scope of ['global', 'section', 'all-sections']) {
     const { service, load } = fixture();

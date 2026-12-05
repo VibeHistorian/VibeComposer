@@ -3,6 +3,10 @@
 header, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h2 { margin: 0; font: 600 15px var(--font-ui); }
 p { margin: 4px 0 8px; color: var(--text-muted); font: 12px/1.5 var(--font-ui); }
+.reroll-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 8px 0; font: 12px var(--font-ui); }
+.reroll-control-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.root-select { min-width: 56px; }
+.audition-track { max-width: 200px; }
 .suggestions { display: grid; gap: 4px; }
 .suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 .suggestion.selected { border-color: var(--border-accent); background: var(--surface-accent); }

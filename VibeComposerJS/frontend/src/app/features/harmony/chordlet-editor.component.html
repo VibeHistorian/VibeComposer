@@ -2,7 +2,11 @@
 <div class="chordlet-row" [class.draft-row]="draft()" [attr.aria-label]="draft() ? 'Section chord draft' : 'Primary chords'">
   <ng-content select="[chordletAction]" />
   @if (!draft()) {
-    <button type="button" class="chordlet-action" (click)="generate($event)" [disabled]="disabled()" aria-label="Generate chord progression" vcTooltip="Reroll harmony with a random seed · Shift+click: use project seed">↻</button>
+    <vc-context-menu [items]="rerollMenu" [disabled]="disabled() || inlineEdit() !== null" (action)="openProgressionPicker(progressionPicker, rerollButton)">
+      <button #rerollButton type="button" class="chordlet-action" (click)="generate($event)" (contextmenu)="closeMenu()"
+        [disabled]="disabled()" aria-label="Generate chord progression" aria-haspopup="menu"
+        vcTooltip="Reroll harmony with a random seed · Shift+click: use project seed · Right-click to select a progression">↻</button>
+    </vc-context-menu>
   }
   @if (inlineEdit(); as text) {
     <div class="chordlet-inline-field">
@@ -51,6 +55,9 @@
     </vc-context-menu>
   }
 </div>
+<ng-template #progressionPicker let-data let-dialogRef="dialogRef">
+  <vc-harmony-inference-dialog [data]="data" (closed)="dialogRef.close()" />
+</ng-template>
 @if (disabled() ? null : menu(); as popup) {
   <div class="chordlet-menu" role="menu" [attr.aria-label]="popup.kind === 'root' ? 'Chord root' : 'Chord spice'"
     (keydown)="menuKey($event)"

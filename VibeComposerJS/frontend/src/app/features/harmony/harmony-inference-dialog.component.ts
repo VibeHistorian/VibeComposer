@@ -1,11 +1,19 @@
 import { DecimalPipe } from '@angular/common';
-import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
-import { chordLabel, chordPitches, type ProgressionChord } from '../../core/music/harmony';
+import { volumeDecibels } from '../../core/audio/mix-values';
+import type { ProgressionRoots } from '../../core/music/contextual-harmony';
+import { chordLabel, chordPitches, KEYS, type ProgressionChord } from '../../core/music/harmony';
 import type { PhraseNote } from '../../core/music/phrase-note';
 import type { HarmonySlot } from '../../core/music/section-harmony-slots';
 import type { CompositionProject } from '../../core/project/project.model';
 import type { CompositionTrack } from '../../core/project/track.model';
+import { SelectComponent } from '../../shared/select.component';
+
+export interface HarmonySuggestion {
+  readonly slots: readonly HarmonySlot[];
+  readonly apply?: () => string | undefined;
+}
 
 export interface HarmonyInferenceDialogData {
   readonly project: CompositionProject;
@@ -13,21 +21,41 @@ export interface HarmonyInferenceDialogData {
   readonly notes: readonly PhraseNote[];
   readonly tempoBpm: number;
   readonly transpose: number;
-  readonly suggestions: readonly (readonly HarmonySlot[])[];
+  readonly suggestions: readonly HarmonySuggestion[];
+  readonly reroll?: (roots: ProgressionRoots, previous: readonly (readonly HarmonySlot[])[]) => readonly HarmonySuggestion[];
+  readonly allSections?: boolean;
 }
 
 @Component({
   selector: 'vc-harmony-inference-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, SelectComponent],
   templateUrl: './harmony-inference-dialog.component.html',
   styleUrl: './harmony-inference-dialog.component.css',
-  host: { id: 'harmony-inference-popup', role: 'dialog', 'aria-labelledby': 'harmony-inference-title', '(keydown)': 'keydown($event)' },
+  host: {
+    '[attr.id]': "data().reroll ? null : 'harmony-inference-popup'",
+    '[attr.role]': "data().reroll ? null : 'dialog'",
+    '[attr.aria-labelledby]': "data().reroll ? null : 'harmony-inference-title'",
+    '(keydown)': 'keydown($event)',
+  },
 })
 export class HarmonyInferenceDialogComponent {
   readonly data = input.required<HarmonyInferenceDialogData>();
   readonly closed = output<readonly HarmonySlot[] | undefined>();
   private readonly playback = inject(AudioPlaybackService);
+  readonly suggestions = linkedSignal(() => this.data().suggestions);
+  readonly rootOptions = [{ value: '', label: 'Any' }, ...KEYS.map((label, value) => ({ value, label }))];
+  private readonly auditionTracks = computed(() => {
+    const { project, track } = this.data();
+    const pitched = project.tracks.filter(item => item.role !== 'drums');
+    return pitched.length ? pitched : [track];
+  });
+  readonly auditionOptions = computed(() => this.auditionTracks().map(track => ({
+    value: track.id, label: `${track.name} [${volumeDecibels(track.mix.volumePercent)} dB]`,
+  })));
+  readonly auditionTrackId = linkedSignal(() => this.data().track.id);
+  readonly startRoot = signal('');
+  readonly endRoot = signal('');
   readonly selected = signal(0);
   readonly playing = signal<number | null>(null);
   readonly error = signal('');
@@ -50,9 +78,10 @@ export class HarmonyInferenceDialogComponent {
     const wasPlaying = this.playing() === index;
     this.stopPreview?.();
     if (wasPlaying) return;
-    const { notes, track, tempoBpm, project, transpose, suggestions } = this.data();
+    const { notes, track, tempoBpm, project, transpose, reroll } = this.data();
+    const auditionTrack = reroll ? this.auditionTracks().find(item => item.id === this.auditionTrackId()) ?? track : track;
     let beat = 0;
-    const accompaniment = suggestions[index].flatMap(({ chord, durationBeats }, slot) => {
+    const accompaniment = this.suggestions()[index].slots.flatMap(({ chord, durationBeats }, slot) => {
       const startBeat = beat;
       beat += durationBeats;
       // Keep the sounding pitch classes in the octave beginning at middle C.
@@ -62,14 +91,43 @@ export class HarmonyInferenceDialogComponent {
     this.error.set('');
     this.selected.set(index);
     this.playing.set(index);
-    this.stopPreview = this.playback.auditionPassage(track, [...notes, ...accompaniment], tempoBpm, project, message => {
+    this.stopPreview = this.playback.auditionPassage(auditionTrack, [...notes, ...accompaniment], tempoBpm, project, message => {
       this.playing.set(null);
       this.error.set(message ?? '');
       this.stopPreview = undefined;
     });
   }
 
-  apply(): void { this.closed.emit(this.data().suggestions[this.selected()]); }
+  changeAuditionTrack(id: string): void {
+    this.stopPreview?.();
+    this.error.set('');
+    this.auditionTrackId.set(id);
+  }
+
+  changeRoot(which: 'start' | 'end', value: string): void {
+    (which === 'start' ? this.startRoot : this.endRoot).set(value);
+    this.reroll();
+  }
+
+  reroll(): void {
+    this.stopPreview?.();
+    this.error.set('');
+    const root = (value: string) => value === '' ? undefined : Number(value);
+    const suggestions = this.data().reroll?.({ start: root(this.startRoot()), end: root(this.endRoot()) },
+      this.suggestions().map(suggestion => suggestion.slots));
+    if (suggestions) {
+      this.suggestions.set(suggestions);
+      this.selected.set(0);
+    }
+  }
+
+  apply(): void {
+    const suggestion = this.suggestions()[this.selected()];
+    if (!suggestion) return;
+    const error = suggestion.apply?.();
+    if (error) this.error.set(error);
+    else this.closed.emit(suggestion.slots);
+  }
   keydown(event: KeyboardEvent): void {
     // Keep phrase and transport shortcuts behind the dialog while allowing CDK Escape.
     if (event.key !== 'Escape') event.stopPropagation();

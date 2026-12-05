@@ -9,7 +9,16 @@ const browser = findBrowser();
 for (const [width, height] of [[700, 600], ...[700, 780, 1050, 1400, 1440, 1920, 2560].map(width => [width, 1000])]) {
   test(`global root and spice menus align with their chord at ${width}×${height}px`, { skip: !browser }, async () => {
     const root = requireProductionBuild();
-    const server = createBrowserServer({ root, html: fs.readFileSync(path.join(root, 'index.html'), 'utf8') });
+    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const html = width === 700 && height === 600 ? index.replace('</head>', `<script>
+      window.auditionPackets = [];
+      const output = { id: 'preview', name: 'Chordlet test instrument', state: 'connected',
+        async open() {}, async close() {}, clear() {}, send(data) { auditionPackets.push(Array.from(data)); } };
+      Object.defineProperty(navigator, 'requestMIDIAccess', { value: async () => ({
+        outputs: new Map([[output.id, output]]), addEventListener() {},
+      }) });
+    </script></head>`) : index;
+    const server = createBrowserServer({ root, html });
     await listen(server);
     const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/chordlet-popup-'));
     const child = launchBrowser(browser, ['--headless', '--disable-gpu', '--no-first-run',
@@ -98,6 +107,110 @@ for (const [width, height] of [[700, 600], ...[700, 780, 1050, 1400, 1440, 1920,
           return { restored: harmony() === seeded, seedKept: read().seed === seed && randomSeed === seed };
         })()`);
         assert.ok(rerolls.restored && rerolls.seedKept, JSON.stringify(rerolls));
+        if (width === 700 && height === 600) {
+          await evaluate(`(async () => {
+            const waitFor = async read => {
+              for (let i = 0; i < 100; i++) {
+                const element = read();
+                if (element) return element;
+                await new Promise(resolve => setTimeout(resolve, 20));
+              }
+              throw new Error('Test MIDI output did not connect');
+            };
+            (await waitFor(() => document.querySelector('.midi-port-button'))).click();
+            (await waitFor(() => [...document.querySelectorAll('button')]
+              .find(button => button.textContent.trim() === 'Chordlet test instrument'))).click();
+            await waitFor(() => document.querySelector('.midi-connected'));
+          })()`);
+          const point = await evaluate(`(() => {
+            const box = document.querySelector('.global-harmony [aria-label="Generate chord progression"]').getBoundingClientRect();
+            return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+          })()`);
+          for (const type of ['mousePressed', 'mouseReleased']) {
+            await command('Input.dispatchMouseEvent', { type, ...point, button: 'right', clickCount: 1 });
+          }
+          const preview = await evaluate(`(async () => {
+            const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const menu = document.querySelector('.context-menu [role="menuitem"]');
+            const label = menu.textContent.trim();
+            const labels = () => [...document.querySelectorAll('.global-harmony .chordlet-label')].map(chord => chord.textContent.trim());
+            const before = JSON.stringify(labels());
+            menu.click();
+            await settle();
+            const dialog = document.querySelector('[role="dialog"][aria-label="Select chord progression"]');
+            const [start, end, track] = dialog.querySelectorAll('vc-select');
+            const defaults = [start.textContent.trim(), end.textContent.trim()];
+            const defaultTrack = track.textContent.trim();
+            const choicesPopup = await selectPopup(track);
+            const auditionTracks = [...choicesPopup.querySelectorAll('[role="option"]')].map(option => option.textContent.trim());
+            await changeControl(track, 'track-bass-1');
+            const auditionTrack = track.textContent.trim();
+            const choices = () => [...dialog.querySelectorAll('.suggestion')].map(row =>
+              [...row.querySelectorAll('.chord strong')].map(chord => chord.textContent.trim()));
+            const initial = choices();
+            await changeControl(start, 1);
+            await changeControl(end, 6);
+            await settle();
+            const filtered = choices();
+            const reroll = dialog.querySelector('[aria-label="Reroll choices"]');
+            reroll.click();
+            await settle();
+            const rerolled = choices();
+            const unchanged = JSON.stringify(labels()) === before;
+            const bounds = dialog.getBoundingClientRect();
+            const [roots, audition] = dialog.querySelectorAll('.reroll-control-group');
+            return { label, defaults, defaultTrack, auditionTrack, auditionTracks, initial, filtered, rerolled, unchanged,
+              controls: [start.parentElement.firstChild.textContent.trim(), end.parentElement.firstChild.textContent.trim(),
+                track.parentElement.firstElementChild.textContent.trim(), reroll.textContent.trim()],
+              grouped: roots.getBoundingClientRect().right < audition.getBoundingClientRect().left,
+              fits: bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight };
+          })()`);
+          assert.equal(preview.label, '🔉 Select');
+          assert.deepEqual(preview.defaults, ['Any', 'Any']);
+          assert.deepEqual(preview.controls, ['Start', 'End', '🔉', '↻']);
+          assert.equal(preview.defaultTrack, 'C1 [-0.0 dB]');
+          assert.equal(preview.auditionTrack, 'B1 [-0.0 dB]');
+          assert.deepEqual(preview.auditionTracks, ['M1', 'B1', 'C1', 'A1'].map(name => name + ' [-0.0 dB]'));
+          assert.equal(preview.initial.length, 4);
+          assert.ok(preview.grouped && preview.unchanged && preview.fits, JSON.stringify(preview));
+          for (const batch of [preview.filtered, preview.rerolled]) {
+            assert.equal(batch.length, 4);
+            assert.ok(batch.every(chords => chords[0].startsWith('C♯') && chords.at(-1).startsWith('F♯')));
+          }
+          assert.notDeepEqual(preview.rerolled, preview.filtered);
+          const playPoint = await evaluate(`(() => {
+            const box = document.querySelector('[aria-label="Play suggestion 2"]').getBoundingClientRect();
+            return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+          })()`);
+          for (const type of ['mousePressed', 'mouseReleased']) {
+            await command('Input.dispatchMouseEvent', { type, ...playPoint, button: 'left', clickCount: 1 });
+          }
+          const beforeApply = await evaluate(`(async () => {
+            for (let i = 0; i < 100 && !auditionPackets.some(([status, note, velocity]) => status === 0x90 && velocity > 0); i++) {
+              await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            const dialog = document.querySelector('[role="dialog"][aria-label="Select chord progression"]');
+            const playing = !!dialog.querySelector('[aria-label="Stop suggestion 2"]');
+            dialog.querySelector('.apply-harmony').click();
+            return { playing, bassProgram: auditionPackets.some(([status, program]) => status === 0xc0 && program === 33),
+              bassNotes: auditionPackets.some(([status, note, velocity]) => status === 0x90 && velocity > 0),
+              labels: [...document.querySelectorAll('.global-harmony .chordlet-label')].map(chord => chord.textContent.trim()) };
+          })()`);
+          assert.ok(beforeApply.playing && beforeApply.bassProgram && beforeApply.bassNotes, JSON.stringify(beforeApply));
+          const applied = await evaluate(`(async () => {
+            const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const labels = () => [...document.querySelectorAll('.global-harmony .chordlet-label')].map(chord => chord.textContent.trim());
+            await settle();
+            const result = labels();
+            const closed = !document.querySelector('[role="dialog"][aria-label="Select chord progression"]');
+            document.querySelector('[aria-label="Undo"]').click();
+            await settle();
+            return { result, afterUndo: labels(), closed };
+          })()`);
+          assert.ok(applied.closed, JSON.stringify(applied));
+          assert.deepEqual(applied.result, preview.rerolled[1]);
+          assert.deepEqual(applied.afterUndo, beforeApply.labels);
+        }
         const markers = await evaluate(`(() => [...document.querySelectorAll('.global-harmony .chordlet')].map(chord => {
           const marker = chord.querySelector('.chordlet-function');
           const box = chord.getBoundingClientRect(), label = marker.getBoundingClientRect();

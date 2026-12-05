@@ -20,8 +20,8 @@
 .chordlet-action:disabled { opacity: .35; cursor: default; }
 .chordlet-action:hover:not(:disabled) { border-color: var(--accent-primary); background: var(--surface-button-hover); }
 .chordlet-action:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
-.chordlet-add { position: relative; }
-.chordlet-add::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; }
+.chordlet-action[aria-haspopup="menu"] { position: relative; }
+.chordlet-action[aria-haspopup="menu"]::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; }
 .chordlet-inline-field { position: relative; flex: 1; min-width: 0; }
 .chordlet-inline { box-sizing: border-box; width: 100%; height: 28px; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-input); color: var(--text-primary); font: 11px var(--font-mono); }
 .chordlet-inline:focus { outline: 1px solid var(--border-focus); }
@@ -60,7 +60,6 @@ button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2
 .draft-row .chordlet-list { flex-wrap: wrap; gap: 10px 6px; max-height: 15rem; overflow: auto; }
 .draft-row .chordlet { justify-content: space-between; }
 .draft-row .chordlet-add { margin-top: 4px; }
-.draft-row .chordlet-add::after { display: none; }
 .chordlet-duration { display: block; box-sizing: border-box; width: 43px; margin-top: 8px; padding: 3px; border: 1px solid var(--border-default); border-radius: var(--radius-control); background: var(--surface-input); color: var(--text-primary); font: 11px var(--font-mono); }
 .chordlet-duration[aria-invalid="true"] { border-color: var(--color-danger); }
 .chordlet-duration:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }

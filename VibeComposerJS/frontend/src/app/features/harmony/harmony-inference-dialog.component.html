@@ -1,17 +1,39 @@
 <section class="inference-dialog">
   <header>
-    <h2 id="harmony-inference-title">Infer harmony</h2>
+    <h2 [attr.id]="data().reroll ? null : 'harmony-inference-title'">{{ data().reroll ? 'Select chord progression' : 'Infer harmony' }}</h2>
     <button type="button" class="vc-button" aria-label="Close harmony suggestions" (click)="closed.emit(undefined)">×</button>
   </header>
-  @if (data().suggestions.length) {
-    <p>Audition with {{ data().track.name }} at {{ data().tempoBpm }} BPM.</p>
+  @if (data().reroll) {
+    @if (data().allSections) { <p>Audition the first section. Apply generates harmony for all editable sections.</p> }
+    <div class="reroll-controls">
+      <div class="reroll-control-group">
+        <label>Start
+          <vc-select class="root-select" aria-label="Starting root" [options]="rootOptions" [value]="startRoot()" (valueChange)="changeRoot('start', $event)" />
+        </label>
+        <label>End
+          <vc-select class="root-select" aria-label="Ending root" [options]="rootOptions" [value]="endRoot()" (valueChange)="changeRoot('end', $event)" />
+        </label>
+      </div>
+      <div class="reroll-control-group">
+        <label><span aria-hidden="true">🔉</span>
+          <vc-select class="audition-track" aria-label="Audition track" [options]="auditionOptions()" [value]="auditionTrackId()"
+            [selectDefault]="data().track.id" (valueChange)="changeAuditionTrack($event)" />
+        </label>
+        <button type="button" class="vc-button" aria-label="Reroll choices" (click)="reroll()">↻</button>
+      </div>
+    </div>
+  }
+  @if (suggestions().length) {
+    @if (!data().reroll) {
+      <p>Audition with {{ data().track.name }} at {{ data().tempoBpm }} BPM.</p>
+    }
     <div class="suggestions" role="radiogroup" aria-label="Harmony suggestions">
-      @for (suggestion of data().suggestions; track $index; let index = $index) {
+      @for (suggestion of suggestions(); track $index; let index = $index) {
         <div class="suggestion" [class.selected]="selected() === index">
           <label>
             <input type="radio" name="harmony-suggestion" [checked]="selected() === index" (change)="selected.set(index)">
             <span class="progression">
-              @for (slot of suggestion; track $index) {
+              @for (slot of suggestion.slots; track $index) {
                 <span class="chord"><strong>{{ symbol(slot.chord) }}</strong><small>{{ slot.durationBeats | number:'1.0-6' }} beats</small></span>
               }
             </span>
@@ -21,12 +43,14 @@
         </div>
       }
     </div>
+  } @else if (data().reroll) {
+    <p role="status">A one-chord progression needs matching starting and ending roots.</p>
   } @else {
     <p>No alternative harmony suggestions for this section.</p>
   }
   @if (error(); as message) { <p class="error" role="alert">{{ message }}</p> }
   <footer>
     <button type="button" class="vc-button" (click)="closed.emit(undefined)">Cancel</button>
-    <button type="button" class="vc-button apply-harmony" [disabled]="!data().suggestions.length" (click)="apply()">Apply</button>
+    <button type="button" class="vc-button apply-harmony" [disabled]="!suggestions().length" (click)="apply()">Apply</button>
   </footer>
 </section>

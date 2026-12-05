@@ -1,6 +1,7 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, model, signal } from '@angular/core';
-import { Dialog } from '@angular/cdk/dialog';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, model, signal, type TemplateRef } from '@angular/core';
+import { Dialog, type DialogRef } from '@angular/cdk/dialog';
+import { DEFAULT_TRACKS } from '../../core/project/project-defaults';
 import { ProjectService } from '../../core/project/project.service';
 import {
   BASE_KEY, CHORD_SPICES, CHORD_SPICE_GROUPS, KEYS, MAX_CHORD_INTERVAL, MAX_CHORD_TONES, MAX_PROGRESSION_CHORDS, SCALE_INTERVALS,
@@ -14,6 +15,7 @@ import type { HarmonySlot } from '../../core/music/section-harmony-slots';
 import { SCALE_DEFINITIONS } from '../../core/music/scales';
 import { NumericSequenceDialogComponent, type NumericSequenceDialogData } from '../../shared/numeric-sequence-dialog.component';
 import { ContextMenuComponent, type ContextMenuItem } from '../../shared/context-menu.component';
+import { HarmonyInferenceDialogComponent, type HarmonyInferenceDialogData } from './harmony-inference-dialog.component';
 
 type ChordListEdit = (harmony: ResolvedHarmony, section?: ArrangementSection) => {
   chordDegrees: number[];
@@ -23,7 +25,7 @@ type ChordListEdit = (harmony: ResolvedHarmony, section?: ArrangementSection) =>
 
 @Component({
   selector: 'vc-chordlet-editor', changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ContextMenuComponent, TooltipDirective],
+  imports: [ContextMenuComponent, HarmonyInferenceDialogComponent, TooltipDirective],
   templateUrl: './chordlet-editor.component.html', styleUrl: './chordlet-editor.component.css',
   host: { '[attr.data-section-id]': "section()?.id ?? 'primary'", '(document:click)': 'outside($event)', '(document:keydown.escape)': 'escape()' },
 })
@@ -70,6 +72,8 @@ export class ChordletEditorComponent {
     return progressionChords(BASE_KEY, project.scale, harmony.degrees, harmony.customChords);
   });
   readonly addAtLimit = computed(() => this.chords().length >= (this.draft() ? this.draftLimit() : MAX_PROGRESSION_CHORDS));
+  readonly rerollMenu: readonly ContextMenuItem[] = [{ id: 'select', label: '🔉 Select' }];
+  private progressionPicker?: DialogRef;
   readonly progressionMenu = computed((): ContextMenuItem[] => {
     const project = this.project();
     const longest = this.allSections()
@@ -324,6 +328,36 @@ export class ChordletEditorComponent {
     this.selectedIndex.set(null);
     this.projects.generateProgression(this.section()?.id, this.allSections(), event?.shiftKey === true);
   }
+
+  openProgressionPicker(template: TemplateRef<unknown>, trigger: HTMLButtonElement): void {
+    if (this.disabled() || this.draft() || this.inlineEdit() !== null || this.dialogs.openDialogs.length) return;
+    this.closeMenu();
+    const project = this.project(), section = this.section(), scope = this.selectionScope(), allSections = this.allSections();
+    const track = project.tracks.find(track => track.role === 'chords')
+      ?? project.tracks.find(track => track.role !== 'drums')
+      ?? DEFAULT_TRACKS.find(track => track.role === 'chords')!;
+    const reroll: NonNullable<HarmonyInferenceDialogData['reroll']> = (roots, previous) =>
+      this.projects.previewProgressionRerolls(section?.id, allSections, roots, previous).map(choice => ({
+        slots: choice.slots,
+        apply: () => {
+          if (this.project() !== project || this.selectionScope() !== scope) return 'The harmony changed. Reopen Select to try again.';
+          this.projects.dismissGenerationError();
+          if (choice.apply() === 'invalid') return this.projects.generationError() ?? 'The progression could not be saved.';
+          this.selectedIndex.set(null);
+          return undefined;
+        },
+      }));
+    const data: HarmonyInferenceDialogData = {
+      project, track, notes: [], tempoBpm: sectionProject(project, section).tempoBpm, transpose: this.displayTranspose(),
+      allSections, reroll, suggestions: reroll({}, []),
+    };
+    const picker = this.dialogs.open(template, { ariaLabel: 'Select chord progression', data, restoreFocus: trigger });
+    this.progressionPicker = picker;
+    picker.closed.subscribe(() => { this.progressionPicker = undefined; });
+  }
+
+  ngOnDestroy(): void { this.progressionPicker?.close(); }
+
   private setChord(index: number, chord: ProgressionChord) {
     if (this.disabled()) return 'invalid';
     const draft = this.draft();
