@@ -74,8 +74,8 @@ creates the built-in project.
 Shared links accept `project`, `settings` and `theme` query parameters:
 
 ```text
-https://vibehistorian.github.io/VibeComposerJS/?project=projects/demo.vibe.json
-https://vibehistorian.github.io/VibeComposerJS/?settings=settings/recommended.json&theme=themes/blue.json
+https://vibehistorian.github.io/?project=demos/demo.vibe.json
+https://vibehistorian.github.io/?settings=settings/recommended.json&theme=themes/blue.json
 ```
 
 Encode parameter values with `encodeURIComponent` or `URLSearchParams` when they
@@ -90,6 +90,14 @@ Configuration and hosted JSON are fetched at runtime with cache revalidation.
 Changing files hosted alongside the app still requires a Pages deployment; the
 current workflow rebuilds Angular for that deployment. Already-open sessions keep
 their current state. The demo is fetched on first use and cached for that session.
+
+The [release exporter](../tools/export-vibecomposerjs.ps1) builds the frontend and
+captures the built-in empty project at 1680 × 1050 in a fresh browser session.
+Install the frontend dependencies before exporting. In the Windows agent
+sandbox, use the [protected browser launcher](../tools/browser-launcher/README.md)
+with `VIBE_BROWSER_BROKER=1`. The exporter includes the screenshot at
+`frontend/public/images/preview.png` so Angular publishes it at the URL in the
+Open Graph metadata.
 
 ## Project layout
 

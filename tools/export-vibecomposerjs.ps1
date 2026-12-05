@@ -1,4 +1,4 @@
-# Prepare a source-only snapshot. Keep this publisher in the development repo.
+# Prepare a source snapshot and its Pages preview. Keep this publisher in the development repo.
 #   pwsh -File tools/export-vibecomposerjs.ps1
 #   pwsh -File tools/export-vibecomposerjs.ps1 -Destination D:/Production/IdeaProjects/VibeComposerJS
 #   pwsh -File tools/export-vibecomposerjs.ps1 -Destination D:/Production/IdeaProjects/VibeComposerJS -Apply
@@ -103,6 +103,7 @@ __work_history/
 *.iml
 *.log
 *.png
+!frontend/public/images/preview.png
 *.sf2
 *.sf3
 *.mid
@@ -173,6 +174,20 @@ foreach ($required in @('main.go', 'desktop.go', 'desktop_windows.go', 'go.mod',
     'frontend/patches/smplr@1.1.0.patch', 'frontend/patches/webaudio-tinysynth@1.1.3.patch',
     'frontend/wailsjs/go/main/App.js', 'frontend/public/licenses/DM-Sans-OFL.txt', 'frontend/public/licenses/DM-Mono-OFL.txt')) {
     if (-not $files.ContainsKey($required)) { throw "Missing required file: $required" }
+}
+
+# Capture a fresh browser session from the production build. Include only this
+# generated PNG alongside the text files validated above.
+Push-Location (Join-Path $source 'frontend')
+try {
+    & pnpm run build
+    if ($LASTEXITCODE -ne 0) { throw 'Frontend build for the Pages preview failed.' }
+    $preview = & node (Join-Path $PSScriptRoot 'release/capture-pages-preview.cjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Pages preview capture failed.' }
+    $files.Add('frontend/public/images/preview.png', [Convert]::FromBase64String($preview))
+}
+finally {
+    Pop-Location
 }
 
 # Clear only previously exported files, leaving local validation dependencies
