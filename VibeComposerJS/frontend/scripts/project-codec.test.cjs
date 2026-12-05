@@ -254,6 +254,30 @@ test('context orchestration handles exclusions, empty projects, and independent 
   assert.ok(Object.values(presence[4]).filter(Boolean).length < Object.values(presence[3]).filter(Boolean).length);
 });
 
+test('arrangement trials value complementary bands and respect local note length and velocity', () => {
+  const { arrangementTexture } = loadMusic('arrangement-texture.ts');
+  const project = copyDefaultProject();
+  const chord = project.tracks.find(track => track.role === 'chords');
+  const tracks = ['anchor', 'double', 'upper', 'short', 'quiet'].map(id => ({ ...chord, id }));
+  const note = { id: 'note', midi: 43, startBeat: 0, durationBeats: 4, velocity: 100 };
+  const section = {
+    id: 'trial', type: 'CHORUS2', measures: 1, trackPresence: {},
+    trackPhrases: {
+      anchor: [note], double: [note], upper: [{ ...note, midi: 84 }],
+      short: [{ ...note, durationBeats: .125 }], quiet: [{ ...note, velocity: 25 }],
+    },
+  };
+  const trial = { ...project, tracks, arrangement: [section] };
+  const texture = arrangementTexture(trial)(0, { energy: .8, tension: .3, motion: 'release' }, tracks);
+  const [anchor, double, upper, short, quiet] = tracks;
+  assert.ok(texture.benefit(double) > texture.benefit(short));
+  assert.ok(texture.benefit(double) > texture.benefit(quiet));
+  texture.add(anchor);
+  assert.ok(texture.energy > 0);
+  assert.ok(texture.benefit(upper) > texture.benefit(double));
+  assert.deepEqual(section.trackPresence, {});
+});
+
 test('local orchestration follows actual preceding presence and leaves other sections untouched', () => {
   const { generateContextualPresence } = loadMusic('arrangement-intent.ts');
   const project = copyDefaultProject();

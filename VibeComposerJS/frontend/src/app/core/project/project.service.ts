@@ -946,6 +946,7 @@ export class ProjectService {
     const deferVariations = composeKit || groups.length > 0;
     if (next.randomizeArrangementOnCompose) {
       // Plan after track preparation; orchestration and variations own independent streams.
+      next = arrangementCommands.randomizeArrangementBeatDuration(next, BigInt(next.seed));
       const random = new JavaRandom(BigInt(next.seed));
       if (next.arrangementManual) {
         next = arrangementCommands.randomizeArrangementPresence(next, undefined,
@@ -954,7 +955,6 @@ export class ProjectService {
           BigInt(next.seed), undefined, next.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, behavior.variationRerolls)!;
       } else next = arrangementCommands.randomizeArrangement(next, behavior.sectionTypeChances, BigInt(next.seed),
         !deferVariations && behavior.generateArrangementVariations, behavior.variationRerolls);
-      next = arrangementCommands.randomizeArrangementBeatDuration(next, BigInt(next.seed));
     }
     if (composeKit) {
       const candidate = this.buildRoleReroll(next, 'drums');

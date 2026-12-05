@@ -5,6 +5,7 @@ import type { CompositionProject } from './project.model';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { MAX_ARRANGEMENT_SECTIONS } from './project-arrangement-decoder';
 import { generateContextualPresence } from '../music/arrangement-intent';
+import { arrangementTexture } from '../music/arrangement-texture';
 import { copyPartSettings } from '../music/part-settings';
 import { BASE_KEY, getDiatonicChords } from '../music/harmony';
 import { generateArrangementPlan } from '../music/arrangement-plan';
@@ -27,14 +28,16 @@ export function randomizeArrangementVariations(project: CompositionProject, seed
 export function randomizeArrangement(project: CompositionProject, chances: SectionTypeChanceSettings, seed: bigint = BigInt(project.seed), generateVariations = false, generation?: VariationGenerationOptions): CompositionProject {
   const random = new JavaRandom(BigInt.asIntN(64, seed ^ 0x415252414e4745n));
   const plan = generateArrangementPlan(seed);
-  const presence = generateContextualPresence(project.tracks, plan, chances, () => random.nextDouble());
-  const arrangement = plan.map(({ type }, index) => {
+  const sections: ArrangementSection[] = plan.map(({ type }, index) => {
     // Keep timing when manually replacing structure. New slots inherit the first
     // section's value, including the shared choice written by Compose.
     const beatDurationMultiplier = (project.arrangement[index] ?? project.arrangement[0])?.context?.beatDurationMultiplier;
-    return { id: `section-${index + 1}`, type, measures: 4, trackPresence: presence[index],
+    return { id: `section-${index + 1}`, type, measures: 4, trackPresence: {},
       ...(beatDurationMultiplier !== undefined ? { context: { beatDurationMultiplier } } : {}) };
   });
+  const presence = generateContextualPresence(project.tracks, sections, chances, () => random.nextDouble(), undefined,
+    arrangementTexture({ ...project, arrangement: sections }));
+  const arrangement = sections.map((section, index) => ({ ...section, trackPresence: presence[index] }));
   const next = { ...project, arrangement };
   return generateVariations
     ? randomizeArrangementVariations(next, seed, undefined, project.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, generation)! : next;
@@ -66,7 +69,8 @@ export function addSection(project: CompositionProject, type: SectionType, after
     measures: 4,
     trackPresence: {},
   });
-  const presence = generateContextualPresence(project.tracks, next, chances, random, insertAt);
+  const presence = generateContextualPresence(project.tracks, next, chances, random, insertAt,
+    arrangementTexture({ ...project, arrangement: next }));
   next[insertAt] = { ...next[insertAt], trackPresence: presence[insertAt] };
   if (generateVariations) next[insertAt] = { ...next[insertAt],
     variations: planSectionVariations(project.tracks, next, insertAt, BigInt(project.seed), project.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, { melodyGlobal: project.melodyGlobal, generation }) };
@@ -181,7 +185,8 @@ export function setSectionTrackPresence(project: CompositionProject, index: numb
 export function randomizeArrangementPresence(project: CompositionProject, sectionId: string | undefined, chances: SectionTypeChanceSettings, random: () => number): CompositionProject | undefined {
   if (sectionId !== undefined && !project.arrangement.some(section => section.id === sectionId)) return;
   const targetIndex = sectionId === undefined ? undefined : project.arrangement.findIndex(section => section.id === sectionId);
-  const presence = generateContextualPresence(project.tracks, project.arrangement, chances, random, targetIndex);
+  const presence = generateContextualPresence(project.tracks, project.arrangement, chances, random, targetIndex,
+    arrangementTexture(project));
   const arrangement = project.arrangement.map((section, index) => sectionId === undefined || section.id === sectionId
     ? { ...section, trackPresence: presence[index] }
     : section);

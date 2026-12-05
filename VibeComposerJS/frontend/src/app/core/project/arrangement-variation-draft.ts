@@ -6,6 +6,7 @@ import type { SectionVariations, VariationPolicy, VariationGenerationOptions } f
 import { DEFAULT_VARIATION_POLICY, planSectionVariations } from '../music/arrangement-variations';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { generateContextualPresence } from '../music/arrangement-intent';
+import { arrangementTexture } from '../music/arrangement-texture';
 import { JavaRandom } from '../music/java-random';
 
 export interface VariationScope { readonly sectionId?: string; readonly role?: ArrangedPart; readonly trackId?: string; }
@@ -19,7 +20,8 @@ export interface VariationDraftOptions {
 /** Presence is staged separately, with its own stream, before planning against the candidate. */
 export function rerollVariationPresence(project: CompositionProject, chances: SectionTypeChanceSettings, seed: bigint): VariationPresenceDraft {
   const random = new JavaRandom(BigInt.asIntN(64, seed ^ 0x5650524553454en));
-  const presence = generateContextualPresence(project.tracks, project.arrangement, chances, () => random.nextDouble());
+  const presence = generateContextualPresence(project.tracks, project.arrangement, chances, () => random.nextDouble(), undefined,
+    arrangementTexture(project));
   return Object.fromEntries(project.arrangement.map((section, index) => [section.id, presence[index]]));
 }
 

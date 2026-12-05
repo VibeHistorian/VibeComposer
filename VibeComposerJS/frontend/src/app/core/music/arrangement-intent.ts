@@ -9,6 +9,13 @@ export interface ArrangementIntent {
   readonly motion: 'establish' | 'rise' | 'sustain' | 'release' | 'resolve';
 }
 
+export interface PresenceTexture {
+  readonly energy: number;
+  readonly buildupLimit: number;
+  add(track: CompositionTrack): void;
+  benefit(track: CompositionTrack): number;
+}
+
 const PROFILES: Record<SectionType, readonly [number, number]> = {
   INTRO: [.2, .1], VERSE1: [.4, .2], VERSE2: [.45, .25], VERSE3: [.55, .35],
   BUILDUP1: [.6, .7], BUILDUP2: [.7, .95],
@@ -39,31 +46,66 @@ export function generateContextualPresence(
   preferences: SectionTypeChanceSettings,
   random: () => number,
   targetIndex?: number,
+  analyze?: (index: number, intent: ArrangementIntent, eligible: readonly CompositionTrack[]) => PresenceTexture,
 ): Readonly<Record<string, boolean>>[] {
   const identities = new Map(tracks.map(track => [track.id, .25 + random() * 1.5]));
   let previous: Readonly<Record<string, boolean>> = {};
+  let previousEnergy = 0;
   return sections.map((section, index) => {
     if (targetIndex !== undefined && index !== targetIndex) {
       previous = section.trackPresence ?? {};
+      if (analyze && index + 1 === targetIndex && resolveArrangementIntent(sections, targetIndex).motion === 'release') {
+        const present = tracks.filter(track => previous[track.id]);
+        const texture = analyze(index, resolveArrangementIntent(sections, index), present);
+        for (const track of present) texture.add(track);
+        previousEnergy = texture.energy;
+      }
       return previous;
     }
     const intent = resolveArrangementIntent(sections, index);
     const weights = preferences[section.type];
     const eligible = tracks.filter(track => weights[track.role] > 0);
     const presence: Record<string, boolean> = Object.fromEntries(tracks.map(track => [track.id, false]));
+    if (!eligible.length) {
+      previous = presence;
+      previousEnergy = 0;
+      return presence;
+    }
+    const texture = analyze?.(index, intent, eligible);
+    const buildup = intent.tension >= .7;
+    const release = intent.motion === 'release';
     const budget = Math.min(eligible.length, Math.max(1, Math.ceil(tracks.length * intent.energy)));
+    let selected = 0;
+    const add = (track: CompositionTrack) => {
+      if (presence[track.id]) return;
+      presence[track.id] = true;
+      selected++;
+      texture?.add(track);
+    };
     const score = (track: CompositionTrack): number => {
       // Keep the rhythm foundation at releases; anticipation favors pulse over bass weight.
       const foundation = intent.energy >= .65 && (track.role === 'bass' || track.role === 'drums') ? 2 : 0;
       const anticipation = intent.tension >= .7 && track.role === 'drums' ? 3 : 0;
       const anchor = track.role === 'chords' || track.role === 'melody' ? .35 : 0;
       return foundation + anticipation + anchor + weights[track.role] / 100
-        + identities.get(track.id)! + (previous[track.id] ? .6 : 0);
+        + identities.get(track.id)! + (previous[track.id] ? .6 : 0)
+        + (texture?.benefit(track) ?? 0);
     };
-    const ranked = [...eligible].sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
+    const best = (candidates: readonly CompositionTrack[]): CompositionTrack | undefined => {
+      let winner: CompositionTrack | undefined;
+      let highest = -Infinity;
+      for (const track of candidates) {
+        const value = score(track);
+        if (value > highest || value === highest && winner && track.id.localeCompare(winner.id) < 0) {
+          winner = track;
+          highest = value;
+        }
+      }
+      return winner;
+    };
     const selectRole = (roles: readonly string[]) => {
-      const candidate = ranked.find(track => roles.includes(track.role));
-      if (candidate) presence[candidate.id] = true;
+      const candidate = best(eligible.filter(track => roles.includes(track.role)));
+      if (candidate) add(candidate);
     };
     // Anchor sparse passages in pitched material whenever available.
     selectRole(['melody', 'chords', 'arpeggio', 'bass']);
@@ -71,16 +113,26 @@ export function generateContextualPresence(
       selectRole(['bass']);
       selectRole(['drums']);
     } else if (intent.tension >= .7) selectRole(['drums']);
-    for (const track of ranked) {
-      if (Object.values(presence).filter(Boolean).length >= budget) break;
-      presence[track.id] = true;
+    const priorIntent = index > 0 ? resolveArrangementIntent(sections, index - 1) : undefined;
+    const retain = priorIntent && intent.energy >= priorIntent.energy && !release;
+    if (texture && retain) {
+      for (const track of eligible) if (previous[track.id]) add(track);
     }
-    // A rise is additive wherever the new section's preferences permit it. A fall
-    // removes layers from the preceding texture before introducing replacements.
-    const previousEnergy = index > 0 ? resolveArrangementIntent(sections, index - 1).energy : 0;
-    if (index > 0 && intent.energy >= previousEnergy && intent.motion !== 'release') {
-      for (const track of eligible) if (previous[track.id]) presence[track.id] = true;
+    // Reserve room for the release when the buildup already has sufficient weight.
+    while (selected < budget && (!texture || !buildup || texture.energy < texture.buildupLimit)) {
+      const candidate = best(eligible.filter(track => !presence[track.id]));
+      if (!candidate) break;
+      add(candidate);
     }
+    // Use up to one more layer to restore contrast on a weak release.
+    if (texture && release && previousEnergy > 0 && texture.energy < previousEnergy * 1.05) {
+      const candidate = best(eligible.filter(track => !presence[track.id]));
+      if (candidate) add(candidate);
+    }
+    if (!texture && retain) {
+      for (const track of eligible) if (previous[track.id]) add(track);
+    }
+    previousEnergy = texture?.energy ?? 0;
     previous = presence;
     return presence;
   });
