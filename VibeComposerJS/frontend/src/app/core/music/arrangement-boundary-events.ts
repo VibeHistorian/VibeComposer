@@ -41,19 +41,29 @@ export function accompanimentEventEligibility(track: CompositionTrack, section: 
 /** Shared timing and manual ownership guard; each adapter declares supported roles. */
 export function sectionEventEligibility(track: CompositionTrack, section: ArrangementSection,
   window: SectionEventWindow | undefined, roles: readonly CompositionTrack['role'][]): 'manual' | 'overridden' | 'incompatible' | undefined {
-  if (section.trackPhrases?.[track.id] !== undefined || track.editedPhrase !== undefined && !section.generatedTrackIds?.includes(track.id)) return 'manual';
+  if (hasManualSectionPhrase(track, section)) return 'manual';
   if (preDropCutBlockedKeys(track, section).length) return 'overridden';
   if (!window || !roles.includes(track.role)) return 'incompatible';
   const s = { ...track.generatorSettings, ...section.rolePartOverrides?.[track.role], ...section.trackPartOverrides?.[track.id] };
   if (![...STATIC_RHYTHMS, 'euclid'].includes(s.rhythm ?? 'full') || s.customPattern || s.customDurations?.length
     || s.useCustomVelocities || (s.chordSpan ?? 1) !== 1 || (s.offset ?? 0) !== 0 || (s.feedbackCount ?? 0) !== 0
     || track.role === 'arpeggio' && (track.generatorSettings.pattern === 'custom' || track.generatorSettings.arpContour?.length)) return 'incompatible';
+  return manualEditsOverlapEvent(track, section, window) ? 'manual' : undefined;
+}
+
+export function hasManualSectionPhrase(track: CompositionTrack, section: ArrangementSection): boolean {
+  return section.trackPhrases?.[track.id] !== undefined || track.editedPhrase !== undefined && !section.generatedTrackIds?.includes(track.id);
+}
+
+export function manualEditsOverlapEvent(track: CompositionTrack, section: ArrangementSection, window: SectionEventWindow,
+  transform?: (note: PhraseNote) => readonly PhraseNote[]): boolean {
   const edits = section.generatedTrackIds?.includes(track.id) ? undefined : track.phraseEdits;
+  if (!edits?.length) return false;
   // Half-beat guard covers the maximum output timing+duration humanization of manual notes.
-  if (edits?.some(edit => edit.startBeat < window.endBeat + .5 && Math.min(edit.endBeat, window.endBeat) > window.startBeat - .5)) return 'manual';
-  const notes = applyPhraseRangeEdits([], edits, window.endBeat, { startBeat: -durationsFirst(section), endBeat: window.endBeat + durationsLast(section) });
-  if (notes.some(note => note.startBeat < window.endBeat + .5 && note.startBeat + note.durationBeats > window.startBeat - .5)) return 'manual';
-  return undefined;
+  if (edits.some(edit => edit.startBeat < window.endBeat + .5 && Math.min(edit.endBeat, window.endBeat) > window.startBeat - .5)) return true;
+  const notes = applyPhraseRangeEdits([], edits, window.endBeat,
+    { startBeat: -durationsFirst(section), endBeat: window.endBeat + durationsLast(section) }, transform);
+  return notes.some(note => note.startBeat < window.endBeat + .5 && note.startBeat + note.durationBeats > window.startBeat - .5);
 }
 
 const durationsFirst = (section: ArrangementSection) => (section.customDurations?.[0] ?? 4) * (section.context?.beatDurationMultiplier ?? 1);

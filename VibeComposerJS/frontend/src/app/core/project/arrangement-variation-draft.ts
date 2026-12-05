@@ -8,6 +8,7 @@ import type { SectionTypeChanceSettings } from './section-type-chances';
 import { generateContextualPresence } from '../music/arrangement-intent';
 import { arrangementTexture } from '../music/arrangement-texture';
 import { JavaRandom } from '../music/java-random';
+import { sectionGenerationHarmony } from '../music/project-harmony';
 
 export interface VariationScope { readonly sectionId?: string; readonly role?: ArrangedPart; readonly trackId?: string; }
 export type VariationDraft = Readonly<Record<string, SectionVariations | undefined>>;
@@ -50,7 +51,8 @@ export function rerollVariationDraft(project: CompositionProject, scope: Variati
     const retainedIds = new Set(others.map(choice => choice.trackId));
     const available = Math.max(0, selectedPolicy.maxChanges - others.length);
     const planned = planSectionVariations(tracks.filter(track => !retainedIds.has(track.id)), project.arrangement, project.arrangement.indexOf(section), seed,
-      { ...selectedPolicy, maxChanges: available }, { allTracks: project.tracks, retainedChoices: others, melodyGlobal: project.melodyGlobal, generation });
+      { ...selectedPolicy, maxChanges: available }, { allTracks: project.tracks, retainedChoices: others, melodyGlobal: project.melodyGlobal, generation,
+        sectionHarmony: section => sectionGenerationHarmony(project, section, 'chords') });
     return [section.id, { ...planned, policy: { ...selectedPolicy }, choices: [...others, ...planned.choices] }];
   }));
 }

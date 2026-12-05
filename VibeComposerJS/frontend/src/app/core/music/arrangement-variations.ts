@@ -11,6 +11,7 @@ import { VELOCITY_ENVELOPE_KEYS, velocityEnvelopeEligibility } from './arrangeme
 import { arpEndFillEligibility } from './arrangement-end-fill';
 import { PRE_DROP_CUT_KEYS, preDropCutEligibility } from './arrangement-boundary-events';
 import { rhythmVariationPatch, rhythmVariationProtectedKeys } from './arrangement-rhythm-variations';
+import type { GenerationHarmony } from './harmony-voicing';
 
 export const DEFAULT_VARIATION_POLICY: VariationPolicy = { chance: 100, maxChanges: 2 };
 const KINDS = VARIATION_KINDS_BY_ROLE;
@@ -166,6 +167,7 @@ export interface VariationPlanningScope {
   readonly generation?: VariationGenerationOptions;
   readonly allTracks?: readonly CompositionTrack[];
   readonly retainedChoices?: readonly ArrangementVariation[];
+  readonly sectionHarmony?: (section: ArrangementSection) => GenerationHarmony;
 }
 
 /** Shared family rankings retain identity across returns; gestures allocate responsibilities. */
@@ -174,6 +176,11 @@ export function planSectionVariations(tracks: readonly CompositionTrack[], secti
   if (!sections[index] || !validVariationPolicy(policy, (scope.allTracks ?? tracks).length)) throw new RangeError('Invalid variation context or policy.');
   const section = sections[index], context = resolveVariationContext(scope.allTracks ?? tracks, sections, index);
   const retained = scope.retainedChoices ?? [];
+  const canChangeChordSpacing = () => {
+    const harmony = scope.sectionHarmony?.(section);
+    // The chord generator only opens resolved triads.
+    return !harmony || (harmony.soundingVoicings ?? harmony.voicings).some(chord => chord.length === 3);
+  };
   const parametersFor = (kind: VariationKind, amount: -1 | 1) => {
     const parameters = variationParameters(kind, amount, scope.generation);
     return parameters ? { parameters } : {};
@@ -228,7 +235,8 @@ export function planSectionVariations(tracks: readonly CompositionTrack[], secti
       if (!allowed(kind) || kind === 'drum-end-fill' || kind === 'arp-subdivision-ramp' || kind === 'accompaniment-velocity-ramp' || kind === 'arp-end-fill' || kind === 'pre-drop-cut' || isRegisterVariation(kind)) return [];
       const amount = variationAmountForContext(context, kind);
       return amount === undefined ? [] : [{ trackId: track.id, kind, amount, enabled: true, ...parametersFor(kind, amount) } as ArrangementVariation];
-    }).filter(choice => eligibleChoice(track, section, choice, scope.melodyGlobal));
+    }).filter(choice => eligibleChoice(track, section, choice, scope.melodyGlobal)
+      && (choice.kind !== 'chord-space' || canChangeChordSpacing()));
     if (!eligible.length || random.nextInt(100) >= policy.chance) return [];
     const best = Math.max(...eligible.map(choice => variationPriority(context, choice.kind)));
     const preferred = eligible.filter(choice => variationPriority(context, choice.kind) === best);

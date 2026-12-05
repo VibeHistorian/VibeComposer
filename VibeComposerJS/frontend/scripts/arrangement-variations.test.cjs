@@ -671,6 +671,25 @@ test('hook returns share eligible track and operation identities without section
   }
 });
 
+test('randomization only plans chord spacing for resolved triads with a different effective setting', () => {
+  const { project, commands } = setup();
+  const chords = project.tracks.find(track => track.role === 'chords');
+  const section = { ...project.arrangement[0], type: 'OUTRO', chordDegrees: [1, 4], measures: 4, variations: undefined };
+  const open = { ...chords, generatorSettings: { ...chords.generatorSettings, voicing: 'open' } };
+  const close = { ...chords, generatorSettings: { ...chords.generatorSettings, voicing: 'close' } };
+  const choices = (track, candidate) => commands.randomizeArrangementVariations({
+    ...project, tracks: project.tracks.map(other => other.id === track.id ? track : other), arrangement: [candidate],
+  }, 13n, candidate.id, { chance: 100, maxChanges: 1 }, { allowedKinds: ['chord-space'] }).arrangement[0].variations.choices;
+
+  assert.deepEqual(choices(open, section), [{ trackId: chords.id, kind: 'chord-space', amount: -1, enabled: true }]);
+  assert.deepEqual(choices(close, section), []);
+  assert.deepEqual(choices(open, { ...section, rolePartOverrides: { chords: { voicing: 'close' } } }), []);
+  assert.deepEqual(choices(open, { ...section, trackPartOverrides: { [chords.id]: { voicing: 'close' } } }), []);
+  const extended = [{ root: 0, spice: 'maj7', inversion: 0 }, { root: 5, spice: 'maj7', inversion: 0 }];
+  assert.deepEqual(choices(open, { ...section, customChords: extended }), []);
+  assert.deepEqual(choices(open, { ...section, customChords: [extended[0], null] }), choices(open, section));
+});
+
 test('solo quiet material keeps its pulse, short sections limit changes, and scoped rerolls use the full orchestration', () => {
   const { project, engine, load } = setup();
   const melody = project.tracks.find(t => t.role === 'melody');
@@ -1512,7 +1531,7 @@ test('shared ramps alter only target velocities across harmony, timing and maxim
     }
 });
 
-test('ramps protect explicit velocity controls, authored rhythms and manual regions', () => {
+test('ramps keep explicit velocity controls and manual regions protected', () => {
   const { project, track, phrase, load }=endFillSetup();
   const ramp=load('core/music/arrangement-velocity-envelope.ts');
   const inspect=load('core/music/arrangement-variation-inspection.ts').inspectArrangementVariation;
@@ -1543,10 +1562,31 @@ test('ramps protect explicit velocity controls, authored rhythms and manual regi
   }
   const early={...track,phraseEdits:[{startBeat:0,endBeat:4,notes:[{...manual[0],startBeat:0,durationBeats:1}]}]};
   assert.equal(ramp.velocityEnvelopeEligibility(early,section,1),undefined);
+  const shifted={...track,generatorSettings:{...track.generatorSettings,manualOffset:1000},
+    phraseEdits:[{startBeat:6,endBeat:7,notes:[{...manual[0],startBeat:6.75,durationBeats:.125}]}]};
+  assert.equal(ramp.velocityEnvelopeEligibility(shifted,section,1),'manual');
+  assert.equal(ramp.velocityEnvelopeEligibility({...track,generatorSettings:{...track.generatorSettings,useCustomVelocities:true}},section,1),'incompatible');
   assert.equal(ramp.velocityEnvelopeEligibility({...track,editedPhrase:manual},{...section,generatedTrackIds:[track.id]},1),undefined);
   assert.equal(ramp.velocityEnvelopeEligibility(track,{...section,trackPhrases:{[track.id]:[]}},1),'manual');
   assert.equal(ramp.resolveVelocityEnvelope(track,{...section,trackPresence:{}}),undefined);
   assert.equal(ramp.resolveVelocityEnvelope(track,{...section,variations:{...section.variations,choices:[{...choice,enabled:false}]}}),undefined);
+});
+
+test('ramps sample generated onsets after track and section timing controls', () => {
+  const { project, track, phrase, load } = endFillSetup();
+  const ramp = load('core/music/arrangement-velocity-envelope.ts');
+  const inspect = load('core/music/arrangement-variation-inspection.ts').inspectArrangementVariation;
+  const choice = { trackId: track.id, kind: 'accompaniment-velocity-ramp', amount: 1, enabled: true };
+  const edited = { ...track, generatorSettings: { ...track.generatorSettings, offset: 36, feedbackCount: 1 } };
+  const base = { ...project.arrangement[1], rolePartOverrides: { arpeggio: { chordSpan: 2, swingPercent: 59 } },
+    trackPartOverrides: { [track.id]: { rhythm: 'custom', offset: -50, customPattern: Array.from({ length: 32 }, (_, i) => i % 2) } } };
+  const section = { ...base, variations: { seed: '1', policy: { chance: 100, maxChanges: 4 }, choices: [choice] } };
+  const p = { ...project, tracks: [edited], arrangement: [section] };
+  const notes = phrase.layOutTrackPhrase(p, edited);
+  const baseline = phrase.layOutTrackPhrase({ ...p, arrangement: [base] }, edited);
+  assert.equal(inspect(edited, section, choice).status, 'active');
+  assert.deepEqual(notes, ramp.applyVelocityEnvelope(baseline, ramp.velocityEnvelopeWindow(section), 1));
+  assert.ok(notes.some((note, i) => note.velocity > baseline[i].velocity));
 });
 
 test('velocity ramps persist through history and expose the same velocities in parsed MIDI', () => {

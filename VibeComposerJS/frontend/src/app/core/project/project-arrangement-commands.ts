@@ -12,6 +12,7 @@ import { generateArrangementPlan } from '../music/arrangement-plan';
 import { JavaRandom } from '../music/java-random';
 import { DEFAULT_VARIATION_POLICY, planSectionVariations, validVariationPolicy } from '../music/arrangement-variations';
 import type { VariationPolicy, VariationGenerationOptions } from '../music/arrangement-variation.model';
+import { sectionGenerationHarmony } from '../music/project-harmony';
 
 /** Explicit opt-in engine command; previews build candidates without publishing them. */
 export function randomizeArrangementVariations(project: CompositionProject, seed: bigint, sectionId?: string,
@@ -73,7 +74,8 @@ export function addSection(project: CompositionProject, type: SectionType, after
     arrangementTexture({ ...project, arrangement: next }));
   next[insertAt] = { ...next[insertAt], trackPresence: presence[insertAt] };
   if (generateVariations) next[insertAt] = { ...next[insertAt],
-    variations: planSectionVariations(project.tracks, next, insertAt, BigInt(project.seed), project.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY, { melodyGlobal: project.melodyGlobal, generation }) };
+    variations: planSectionVariations(project.tracks, next, insertAt, BigInt(project.seed), project.arrangementVariationPolicy ?? DEFAULT_VARIATION_POLICY,
+      { melodyGlobal: project.melodyGlobal, generation, sectionHarmony: section => sectionGenerationHarmony(project, section, 'chords') }) };
   return { ...project, arrangement: next };
 }
 

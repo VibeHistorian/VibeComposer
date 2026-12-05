@@ -542,14 +542,16 @@ test('Chordlet colors follow relative roots and spice overlap uses the actual no
   }
 });
 
-test('chord joins, transitions and strums retain pitch, onset and velocity parity across 288 Java phrases', () => {
+test('chord joins and strums retain Java parity where transition decisions agree', () => {
   const { load } = fixture();
   const { generateChordPart } = load('core/music/chord-generator.ts');
   const cases = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures/chord-core.java.json'), 'utf8').replace(/^\uFEFF/, ''));
   assert.equal(cases.length, 288);
   const sort = notes => notes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   for (const [caseIndex, sample] of cases.entries()) {
-    const { noteLengthPercent, patternJoinMode, chordSpan, strum } = sample.settings;
+    const { noteLengthPercent, patternJoinMode, chordSpan, strum, transitionChance, transitionSplit } = sample.settings;
+    // Java rolls twice for intermediate chances. Endpoints and a split at the end remain comparable.
+    if (transitionChance > 0 && transitionChance < 100 && transitionSplit < 1000) continue;
     // The old length caps cannot bind for these cases.
     const compareDuration = noteLengthPercent <= 100 && (patternJoinMode === 'NOJOIN' || (chordSpan === 1 && strum <= 750));
     const hits = generateChordPart(BigInt(sample.seed), sample.key, sample.scale, sample.progression, sample.settings);
@@ -564,6 +566,28 @@ test('chord joins, transitions and strums retain pitch, onset and velocity parit
       if (compareDuration) assert.ok(Math.abs(note[2] - expected[index][2]) < 1e-10, `${label} duration ${note[2]} vs ${expected[index][2]}`);
       assert.equal(note[3], expected[index][3], `${label} velocity`);
     });
+  }
+});
+
+test('chord transitions use one seeded draw per slot and affect only hits at or after the split', () => {
+  const { load } = fixture();
+  const { generateChordPart } = load('core/music/chord-generator.ts');
+  const { JavaRandom } = load('core/music/java-random.ts');
+  const progression = [1, 4, 5];
+  const settings = { rhythm: 'full', hitsPerPattern: 4, noteLengthPercent: 100, voicing: 'close', transitionSplit: 750 };
+  for (const transitionChance of [0, 25, 50, 100]) {
+    for (let i = 0; i < 32; i++) {
+      const seed = BigInt(Math.imul(i, 0x9e3779b9));
+      const random = new JavaRandom(BigInt.asIntN(32, seed + 20_001n));
+      const baseline = generateChordPart(seed, 'C', 'major', progression, settings);
+      const rolls = progression.map(() => random.nextInt(100) < transitionChance);
+      const actual = generateChordPart(seed, 'C', 'major', progression, { ...settings, transitionChance });
+      assert.deepEqual(actual, baseline.map(hit => {
+        if (hit.startBeat % 4 !== 3 || !rolls[hit.chordIndex]) return hit;
+        const { pitches, symbol } = baseline[((hit.chordIndex + 1) % progression.length) * 4];
+        return { ...hit, pitches, symbol };
+      }));
+    }
   }
 });
 

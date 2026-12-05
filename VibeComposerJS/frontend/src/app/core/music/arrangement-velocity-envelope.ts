@@ -2,9 +2,10 @@ import type { ArrangementSection } from '../project/arrangement.model';
 import type { CompositionTrack } from '../project/track.model';
 import type { PhraseNote } from './phrase-note';
 import { velocityDelta } from './arrangement-variation-catalogue';
-import { accompanimentEventEligibility, PRE_DROP_CUT_KEYS, type SectionEventWindow } from './arrangement-boundary-events';
+import { hasManualSectionPhrase, manualEditsOverlapEvent, type SectionEventWindow } from './arrangement-boundary-events';
+import { processManualPhrase } from './manual-phrase-processing';
 
-export const VELOCITY_ENVELOPE_KEYS = [...PRE_DROP_CUT_KEYS, 'velocityMin', 'velocityMax'] as const;
+export const VELOCITY_ENVELOPE_KEYS = ['velocityMin', 'velocityMax', 'useCustomVelocities', 'customVelocities'] as const;
 
 /** Sampled at note onsets; this is a velocity envelope, not continuous volume automation. */
 export function velocityEnvelopeWindow(section: ArrangementSection): SectionEventWindow | undefined {
@@ -19,8 +20,11 @@ export function velocityEnvelopeEligibility(track: CompositionTrack, section: Ar
   if (VELOCITY_ENVELOPE_KEYS.some(key => Object.hasOwn(section.rolePartOverrides?.[track.role] ?? {}, key)
     || Object.hasOwn(section.trackPartOverrides?.[track.id] ?? {}, key))
     || Object.hasOwn(section.context?.velocityPercent ?? {}, track.role)) return 'overridden';
-  const status = accompanimentEventEligibility(track, section, velocityEnvelopeWindow(section));
-  if (status) return status;
+  if (hasManualSectionPhrase(track, section)) return 'manual';
+  const window = velocityEnvelopeWindow(section);
+  if (!window || track.role !== 'chords' && track.role !== 'arpeggio' || track.generatorSettings.useCustomVelocities) return 'incompatible';
+  const settings = { ...track.generatorSettings, ...section.rolePartOverrides?.[track.role], ...section.trackPartOverrides?.[track.id] };
+  if (manualEditsOverlapEvent(track, section, window, note => processManualPhrase([note], settings, track.role))) return 'manual';
   const low = track.generatorSettings.velocityMin ?? 69, high = track.generatorSettings.velocityMax ?? 89;
   // Reject ranges whose rounded velocities cannot move in the requested direction.
   return amount > 0 ? low >= 127 || Math.round(high * (1 + delta / 100)) === high ? 'incompatible' : undefined

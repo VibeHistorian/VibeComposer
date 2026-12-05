@@ -82,8 +82,7 @@ export function generateChordPart(
     if (!fill[chordIndex]) { skipNotes = 0; timeline.push({ pitches: [], symbol: '', durationBeats: 4, velocity: 0, chordIndex, rhythm: 4, active: false }); continue; }
     const chord = chordDefinitions[chordIndex];
     const transition = transitionRandom.nextInt(100) < (settings.transitionChance ?? 0);
-    const transitionChord = chordDefinitions[transitionRandom.nextInt(100) < (settings.transitionChance ?? 0)
-      ? (chordIndex + 1) % chordDefinitions.length : chordIndex];
+    const transitionChord = chordDefinitions[(chordIndex + 1) % chordDefinitions.length];
     const transitionPitches = [...transitionChord.pitches];
     const pattern = spannedPattern(settings, chordIndex);
     const velocityPattern = spannedVelocities(settings, chordIndex);

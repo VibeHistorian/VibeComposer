@@ -183,7 +183,7 @@ export const PART_CONTROLS: Readonly<Record<ArrangedPart, readonly PartControl[]
     { ...choice('patternJoinMode', 'JOIN', ['NOJOIN', 'EXPAND', 'JOIN']), defaultValue: 'NOJOIN', advanced: true,
       description: 'NOJOIN keeps hits separate. EXPAND holds notes through rests. JOIN holds one note across consecutive hits. Both can extend into the next chord in the same Span group.' },
     { ...number('transitionChance', 'Transition chance', 0, 100, 0), advanced: true,
-      description: 'Higher values make later hits more likely to play the next chord early.' },
+      description: 'Chance per chord slot that hits at or after Transition split play the next chord early.' },
     { ...number('transitionSplit', 'Transition split', 0, 1000, 625, ' /1000 chord'), advanced: true,
       description: 'Position within the current chord at which an activated transition can switch pitch. 625 means 62.5%; 0 starts immediately and 1000 leaves the chord unchanged.' },
     choice('voicing', 'VOICING', ['close', 'open']),
