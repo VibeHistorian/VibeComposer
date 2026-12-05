@@ -461,13 +461,13 @@ test('combined selectors move together and reset all local values in one undo st
     preferences.saveQuickSettings();
     const control = editor.controls().find(control => control.key === selector);
     service.updatePartSettings(scope, { [flip]: true });
-    assert.equal(editor.inheritanceFor(control), 'custom', 'flip-only override enables the shared reset');
+    assert.equal(editor.controlStates()[selector].inheritance, 'custom', 'flip-only override enables the shared reset');
     const keys = load('core/ui/ui-preferences.ts').combinedControlKeys(selector);
     if (selector === 'rhythm') {
       assert.ok(preferences.quickSettings().chords.includes('customPattern'));
       service.resetPartSettings(scope, flip);
       service.updatePartSettings(scope, { customPattern: Array(32).fill(0) });
-      assert.equal(editor.inheritanceFor(control), 'custom', 'grid-only override enables the shared reset');
+      assert.equal(editor.controlStates()[selector].inheritance, 'custom', 'grid-only override enables the shared reset');
     }
     service.updatePartSettings(scope, { [selector]: value, [flip]: true, pauseChance: 12,
       ...(selector === 'rhythm' ? { customPattern: Array(32).fill(0) } : {}) });

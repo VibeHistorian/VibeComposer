@@ -80,17 +80,17 @@ export class PartSettingsEditorComponent {
   isQuick(key: string): boolean {
     return combinedControlKeys(key, this.role()).some(key => this.preferences.quickSettings()[this.role()].includes(key));
   }
-  members(control: PartControl): readonly PartControl[] {
+  private members(control: PartControl, controls: readonly PartControl[]): readonly PartControl[] {
     const keys = control.key === 'rhythm' ? ['hitsPerPattern', 'patternShift']
       : control.key === 'feedbackCount' ? ['feedbackCount', 'feedbackDuration']
       : control.key === 'velocityMin' ? ['velocityMin', 'velocityMax']
       : control.key === 'rangeMin' ? ['rangeMin', 'rangeMax']
       : control.key === 'rhythmicReuse' ? combinedControlKeys(control.key, this.role())
       : control.key === 'ending' ? ['ending', 'style', 'form'] : [];
-    return keys.flatMap(key => this.controls().filter(control => control.key === key));
+    return keys.flatMap(key => controls.filter(control => control.key === key));
   }
-  title(control: PartControl): string {
-    if (control.key === 'rhythm' && ['hitsPerPattern', 'patternShift'].every(key => this.members(control).some(member => member.key === key))) {
+  private title(control: PartControl, members: readonly PartControl[]): string {
+    if (control.key === 'rhythm' && ['hitsPerPattern', 'patternShift'].every(key => members.some(member => member.key === key))) {
       return 'PATTERN / # / SHIFT';
     }
     if (control.key === 'rhythmicReuse') return 'REUSE / BARS / VAR LOC';
@@ -275,6 +275,14 @@ export class PartSettingsEditorComponent {
       && partControlGroup(control.key) === group.id),
   })).filter(group => group.controls.length > 0));
   readonly seedControl = computed(() => this.controls().find(control => control.key === 'patternSeed'));
+  readonly controlMetadata = computed(() => {
+    const controls = this.controls();
+    const role = this.role();
+    return Object.fromEntries(controls.map(control => {
+      const members = this.members(control, controls);
+      return [control.key, { members, title: this.title(control, members), keys: combinedControlKeys(control.key, role) }];
+    }));
+  });
   readonly velocitySlots = computed(() => {
     const values = this.values();
     if (values['hitsPerPattern'] === null || values['customVelocities'] === null) return null;
@@ -330,31 +338,38 @@ export class PartSettingsEditorComponent {
     }
     return keys;
   });
-  variationOnly(control: PartControl): boolean {
-    return this.inheritanceFor(control) === 'inherited'
-      && combinedControlKeys(control.key, this.role()).some(key => this.variationKeys().has(key));
-  }
-  inheritanceFor(control: PartControl): ControlInheritance {
-    return this.local() ? combinedControlKeys(control.key, this.role()).some(key => this.overriddenKeys().includes(key)) ? 'custom' : 'inherited' : 'global';
-  }
+  readonly frozenKeys = computed(() => new Set(this.local() ? this.overriddenKeys()
+    : this.context().tracks.flatMap(track => track.parameterLocks ?? [])));
 
-  parameterFrozen(key: string): boolean {
-    if (this.local()) return this.overriddenKeys().includes(key);
-    return this.context().tracks.some(track => track.parameterLocks?.includes(key));
-  }
+  readonly controlStates = computed(() => {
+    const local = this.local();
+    const frozen = this.frozenKeys();
+    return Object.fromEntries(Object.entries(this.controlMetadata()).map(([key, { keys }]) => {
+      const lock = local ? false : this.trackLockState(keys);
+      const freeze = local ? this.freezeState(keys.map(key => frozen.has(key))) : this.freezeState([lock]);
+      const inheritance: ControlInheritance = local ? freeze === 'none' ? 'inherited' : 'custom' : 'global';
+      return [key, { lock, freeze, inheritance,
+        variationOnly: inheritance === 'inherited' && keys.some(key => this.variationKeys().has(key)) }];
+    }));
+  });
 
-  categoryFreezeState(controls: readonly PartControl[]): 'none' | 'partial' | 'all' {
-    const states = controls.flatMap(control => this.local()
-      ? combinedControlKeys(control.key, this.role()).map(key => this.overriddenKeys().includes(key))
-      : [this.lockState(control)]);
+  readonly categoryFreezeStates = computed(() => {
+    const states = this.controlStates();
+    return Object.fromEntries(this.controlGroups().map(group => [
+      group.id, this.freezeState(group.controls.map(control => {
+        const freeze = states[control.key].freeze;
+        return freeze === 'partial' ? 'mixed' : freeze === 'all';
+      })),
+    ]));
+  });
+
+  private freezeState(states: readonly (boolean | 'mixed')[]): 'none' | 'partial' | 'all' {
     return states.length && states.every(state => state === true) ? 'all'
       : states.some(state => state !== false) ? 'partial' : 'none';
   }
 
-  lockState(control: PartControl): boolean | 'mixed' {
-    if (this.local()) return false;
+  private trackLockState(keys: readonly string[]): boolean | 'mixed' {
     const tracks = this.context().tracks;
-    const keys = combinedControlKeys(control.key, this.role());
     const states = tracks.flatMap(track => keys.map(key => track.parameterLocks?.includes(key) ?? false));
     return states.length > 0 && states.every(Boolean) ? true : states.some(Boolean) ? 'mixed' : false;
   }
@@ -372,7 +387,8 @@ export class PartSettingsEditorComponent {
   }
 
   toggleLock(control: PartControl): void {
-    this.projects.setParameterLocks(this.scope(), combinedControlKeys(control.key, this.role()), this.lockState(control) !== true);
+    const keys = combinedControlKeys(control.key, this.role());
+    this.projects.setParameterLocks(this.scope(), keys, this.local() || this.trackLockState(keys) !== true);
   }
 
   resetControl(control: PartControl): void {

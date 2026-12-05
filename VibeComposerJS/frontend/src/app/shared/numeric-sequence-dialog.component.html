@@ -8,10 +8,10 @@
 @if (mixed) { <p>Values differ across {{ editor.sourceNoun ?? 'sequences' }}. Choose a {{ sourceLabel.toLowerCase() }}.</p> }
 <div class="tools">
   @if (sources.length > 1) {
-    <label>{{ sourceLabel }} <vc-select [attr.aria-label]="sourceLabel" [options]="sources" [value]="selectedSource()" [mixed]="!selectedSource()" (valueChange)="selectSource($event)" /></label>
+    <label>{{ sourceLabel }} <vc-select [aria-label]="sourceLabel" [options]="sources" [value]="selectedSource()" [mixed]="!selectedSource()" (valueChange)="selectSource($event)" /></label>
   }
   @if (editor.presets?.length) {
-    <vc-select [attr.aria-label]="presetLabel" [options]="presets" [value]="sourcePreset()" [disabled]="!selectedSource()" (valueChange)="choosePreset($event)" />
+    <vc-select [aria-label]="presetLabel" [options]="presets" [value]="sourcePreset()" [disabled]="!selectedSource()" (valueChange)="choosePreset($event)" />
   }
   @if (editor.randomize) {
     <button type="button" [disabled]="!selectedSource()" (click)="randomize()">Randomize</button>

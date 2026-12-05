@@ -8,7 +8,7 @@
       [style.--select-available-height.px]="panelMaxHeight()"
       focusMode="activedescendant" selectionMode="explicit" [tabindex]="-1" [wrap]="true"
       [value]="draft()" [activeDescendant]="listbox.activeDescendant()"
-      [attr.aria-label]="element.nativeElement.getAttribute('aria-label') || 'Choices'"
+      [attr.aria-label]="ariaLabel() || 'Choices'"
       (pointerdown)="$event.preventDefault()" (click)="commit($event)"
       (keydown.enter)="commit($event)" (keydown.space)="commit($event)">
       @if (mixed()) { <div ngOption value="" label="Mixed" [disabled]="true">Mixed</div> }

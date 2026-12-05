@@ -1,6 +1,7 @@
 <div class="part-controls" [section]="local()" [vcParameterShortcut]="!preferences.editingQuickSettings()" (parameterShortcut)="parameterShortcut($event)">
   @if (seedControl(); as control) {
-    <div class="part-control seed-control" [class.custom]="inheritanceFor(control) === 'custom'" [class.partially-frozen]="categoryFreezeState([control]) === 'partial'" [class.parameter-locked]="!local() && lockState(control) !== false" [class.variation-only]="variationOnly(control)" data-control-key="patternSeed" data-parameter-key="patternSeed" [vcTooltip]="control.description ?? ''">
+    @let state = controlStates()[control.key];
+    <div class="part-control seed-control" [class.custom]="state.inheritance === 'custom'" [class.partially-frozen]="state.freeze === 'partial'" [class.parameter-locked]="!local() && state.lock !== false" [class.variation-only]="state.variationOnly" data-control-key="patternSeed" data-parameter-key="patternSeed" [vcTooltip]="control.description ?? ''">
       <span class="quick-title-sizing" aria-hidden="true">{{ control.label }}</span>
       <fieldset class="quick-control-border quick-inheritance-border" aria-hidden="true">
         <legend>{{ control.label }}</legend>
@@ -25,17 +26,19 @@
     </div>
   }
   @for (group of controlGroups(); track group.id) {
-    <fieldset class="part-control-area" [class.fully-frozen]="categoryFreezeState(group.controls) === 'all'" [class.partially-frozen]="categoryFreezeState(group.controls) === 'partial'" [attr.data-control-category]="group.id" [attr.aria-label]="group.label + ' parameters'">
+    <fieldset class="part-control-area" [class.fully-frozen]="categoryFreezeStates()[group.id] === 'all'" [class.partially-frozen]="categoryFreezeStates()[group.id] === 'partial'" [attr.data-control-category]="group.id" [attr.aria-label]="group.label + ' parameters'">
       @if (showGroupTitles()) { <legend>{{ group.label }}</legend> }
       <div class="part-area-controls">
         @for (control of group.controls; track control.key) {
-          <div class="part-control" [class.custom]="inheritanceFor(control) === 'custom'" [class.partially-frozen]="categoryFreezeState([control]) === 'partial'" [class.parameter-locked]="!local() && lockState(control) !== false" [class.variation-only]="variationOnly(control)" [attr.data-control-key]="control.key" [attr.data-parameter-key]="control.key" data-parameter-combined="true" [attr.data-control-category]="group.id" [class.compact-control]="control.kind === 'number' || control.kind === 'boolean'" [class.knob-control]="control.kind === 'number'" [class.rhythm-control]="control.key === 'rhythm'" [class.joined-control]="members(control).length > 0" [class.melody-choices]="control.key === 'ending'" [class.pattern-control]="control.kind === 'pattern' || control.kind === 'velocities'" [vcTooltip]="control.label + (control.description ? ': ' + control.description : '')">
+          @let state = controlStates()[control.key];
+          @let metadata = controlMetadata()[control.key];
+          <div class="part-control" [class.custom]="state.inheritance === 'custom'" [class.partially-frozen]="state.freeze === 'partial'" [class.parameter-locked]="!local() && state.lock !== false" [class.variation-only]="state.variationOnly" [attr.data-control-key]="control.key" [attr.data-parameter-key]="control.key" data-parameter-combined="true" [attr.data-control-category]="group.id" [class.compact-control]="control.kind === 'number' || control.kind === 'boolean'" [class.knob-control]="control.kind === 'number'" [class.rhythm-control]="control.key === 'rhythm'" [class.joined-control]="metadata.members.length > 0" [class.melody-choices]="control.key === 'ending'" [class.pattern-control]="control.kind === 'pattern' || control.kind === 'velocities'" [vcTooltip]="control.label + (control.description ? ': ' + control.description : '')">
             @if (control.kind !== 'boolean') {
-              <span class="quick-title-sizing" aria-hidden="true">{{ title(control) }}</span>
+              <span class="quick-title-sizing" aria-hidden="true">{{ metadata.title }}</span>
             }
             <fieldset class="quick-control-border quick-inheritance-border" [class.with-heading]="control.kind !== 'boolean'" aria-hidden="true">
               @if (control.kind !== 'boolean') {
-                <legend>{{ title(control) }}</legend>
+                <legend>{{ metadata.title }}</legend>
               }
             </fieldset>
             @if (preferences.editingQuickSettings()) {
@@ -46,13 +49,13 @@
             <div class="control-content" [inert]="preferences.editingQuickSettings()">
             @if (control.key === 'ending') {
               <vc-control-heading label="SENTENCE" [inheritance]="'global'" (inheritRequested)="resetControl(control)" />
-              @for (member of members(control); track member.key) {
-                <vc-select #choice="vcSelect" [class.custom-member]="parameterFrozen(member.key)" [options]="member.options" [attr.data-control-key]="member.key" [attr.data-parameter-key]="member.key" [attr.aria-label]="'Melody ' + member.label" [vcTooltip]="member.label" [selectDefault]="choiceDefault(member)" [value]="values()[member.key] ?? ''" (valueChange)="choose(member, $event, choice)" [mixed]="values()[member.key] === null"></vc-select>
+              @for (member of metadata.members; track member.key) {
+                <vc-select #choice="vcSelect" [class.custom-member]="frozenKeys().has(member.key)" [options]="member.options" [attr.data-control-key]="member.key" [attr.data-parameter-key]="member.key" [aria-label]="'Melody ' + member.label" [vcTooltip]="member.label" [selectDefault]="choiceDefault(member)" [value]="values()[member.key] ?? ''" (valueChange)="choose(member, $event, choice)" [mixed]="values()[member.key] === null"></vc-select>
               }
             } @else if (control.key === 'feedbackCount' || control.key === 'velocityMin' || control.key === 'rangeMin' || control.key === 'rhythmicReuse') {
-              <vc-control-heading [label]="title(control)" [inheritance]="'global'" (inheritRequested)="resetControl(control)" />
+              <vc-control-heading [label]="metadata.title" [inheritance]="'global'" (inheritRequested)="resetControl(control)" />
               <div class="joined-members">
-                @for (member of members(control); track member.key) {
+                @for (member of metadata.members; track member.key) {
                   <ng-container [ngTemplateOutlet]="compactMember" [ngTemplateOutletContext]="{ $implicit: member }" />
                 }
               </div>
@@ -72,7 +75,7 @@
                 (inheritRequested)="inheritRequested.emit(control.key)"
                 (toggled)="settingsChanged.emit({ key: control.key, value: values()[control.key] !== true })" />
             } @else {
-              <vc-control-heading #heading [label]="title(control)" [inheritance]="'global'"
+              <vc-control-heading #heading [label]="metadata.title" [inheritance]="'global'"
                 (inheritRequested)="resetControl(control)" />
               @if (sequenceKey(control); as key) {
                 <ng-container [ngTemplateOutlet]="sequencePreview" [ngTemplateOutletContext]="{
@@ -86,14 +89,14 @@
               } @else if (control.kind === 'choice') {
                 <div class="choice-controls">
                 @if (control.key === 'strumType') {
-                  <vc-menu-select [groups]="strumGroups" [options]="strumOptions" [displayLabel]="values()[control.key] === null ? undefined : strumDisplayLabels['' + values()[control.key]]" [attr.data-parameter-key]="control.key" [class.custom-member]="parameterFrozen(control.key)" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [attr.aria-label]="control.label" [value]="values()[control.key] ?? ''" [mixed]="values()[control.key] === null" (valueChange)="choose(control, $event)" />
+                  <vc-menu-select [groups]="strumGroups" [options]="strumOptions" [displayLabel]="values()[control.key] === null ? undefined : strumDisplayLabels['' + values()[control.key]]" [attr.data-parameter-key]="control.key" [class.custom-member]="frozenKeys().has(control.key)" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [attr.aria-label]="control.label" [value]="values()[control.key] ?? ''" [mixed]="values()[control.key] === null" (valueChange)="choose(control, $event)" />
                 } @else if (control.key === 'rhythm' || control.key === 'chordSpanFill') {
-                  <vc-menu-select #choice="vcMenuSelect" [groups]="control.key === 'rhythm' ? rhythmGroups : fillGroups" [options]="control.key === 'rhythm' ? control.options : fillOptions" [attr.data-parameter-key]="control.key" [class.custom-member]="parameterFrozen(control.key)" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [attr.aria-label]="control.label" [value]="values()[control.key] ?? ''" (valueChange)="choose(control, $event, choice)" [mixed]="values()[control.key] === null" />
+                  <vc-menu-select #choice="vcMenuSelect" [groups]="control.key === 'rhythm' ? rhythmGroups : fillGroups" [options]="control.key === 'rhythm' ? control.options : fillOptions" [attr.data-parameter-key]="control.key" [class.custom-member]="frozenKeys().has(control.key)" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [attr.aria-label]="control.label" [value]="values()[control.key] ?? ''" (valueChange)="choose(control, $event, choice)" [mixed]="values()[control.key] === null" />
                 } @else {
-                  <vc-select #choice="vcSelect" [attr.data-parameter-key]="control.key" [class.custom-member]="parameterFrozen(control.key)" [options]="control.options" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [attr.aria-label]="control.label" [value]="values()[control.key] ?? ''" (valueChange)="choose(control, $event, choice)" [mixed]="values()[control.key] === null"></vc-select>
+                  <vc-select #choice="vcSelect" [attr.data-parameter-key]="control.key" [class.custom-member]="frozenKeys().has(control.key)" [options]="control.options" [selectDefault]="choiceDefault(control)" [id]="heading.controlId" [aria-label]="control.label" [value]="values()[control.key] ?? ''" (valueChange)="choose(control, $event, choice)" [mixed]="values()[control.key] === null"></vc-select>
                 }
                 @if (flipControl(control); as flip) {
-                  <button type="button" class="flip-button vc-button vc-toggle vc-toggle-steady" [class.custom-member]="parameterFrozen(flip.key)" [attr.data-control-key]="flip.key" [attr.data-parameter-key]="flip.key"
+                  <button type="button" class="flip-button vc-button vc-toggle vc-toggle-steady" [class.custom-member]="frozenKeys().has(flip.key)" [attr.data-control-key]="flip.key" [attr.data-parameter-key]="flip.key"
                     [class.active]="values()[flip.key] === true" [class.mixed]="values()[flip.key] === null"
                     [attr.aria-label]="flip.label" [attr.aria-pressed]="values()[flip.key] === null ? 'mixed' : values()[flip.key] === true"
                     [vcTooltip]="flip.label + ': ' + flip.description"
@@ -104,7 +107,7 @@
                   <ng-container [ngTemplateOutlet]="sequencePreview" [ngTemplateOutletContext]="{ $implicit: 'pattern', label: 'Edit arpeggio pattern' }" />
                 }
                 @if (control.key === 'rhythm' && usesDurations()) {
-                  <button type="button" class="mini-preview duration-preview" [class.custom-member]="parameterFrozen('customDurations') || parameterFrozen('customDurationChances') || parameterFrozen('customDurationRandomWeighting')" [attr.aria-label]="'Edit custom ' + role() + ' durations'" aria-haspopup="dialog"
+                  <button type="button" class="mini-preview duration-preview" [class.custom-member]="frozenKeys().has('customDurations') || frozenKeys().has('customDurationChances') || frozenKeys().has('customDurationRandomWeighting')" [attr.aria-label]="'Edit custom ' + role() + ' durations'" aria-haspopup="dialog"
                     vcTooltip="First active lane. Edit note lengths and pauses." (click)="openSequencer()">
                     @if (durationPreview(); as slots) {
                       @for (slot of slots; track $index) {
@@ -114,7 +117,7 @@
                   </button>
                 }
                 @if (control.key === 'rhythm' && (rhythmPreview() !== undefined || role() === 'drums')) {
-                  <button type="button" class="mini-preview rhythm-preview-grid" [class.custom-member]="parameterFrozen('customPattern')" [style.--preview-steps]="rhythmPreview()?.length ?? 8" aria-label="Edit rhythm pattern" aria-haspopup="dialog" [vcTooltip]="rhythmPreviewLabel()" (click)="openSequencer()">
+                  <button type="button" class="mini-preview rhythm-preview-grid" [class.custom-member]="frozenKeys().has('customPattern')" [style.--preview-steps]="rhythmPreview()?.length ?? 8" aria-label="Edit rhythm pattern" aria-haspopup="dialog" [vcTooltip]="rhythmPreviewLabel()" (click)="openSequencer()">
                     @if (rhythmPreview(); as pattern) {
                       @for (slot of pattern; track $index) { <span class="rhythm-preview-slot" [style.--step-index]="$index" [class.active]="slot > 0" aria-hidden="true"></span> }
                     } @else { <span class="mixed">Mixed</span> }
@@ -128,9 +131,9 @@
                 </button>
               }
             }
-            @if (control.key === 'rhythm' && members(control).length > 0) {
+            @if (control.key === 'rhythm' && metadata.members.length > 0) {
               <div class="joined-members rhythm-members">
-                @for (member of members(control); track member.key) {
+                @for (member of metadata.members; track member.key) {
                   <ng-container [ngTemplateOutlet]="compactMember" [ngTemplateOutletContext]="{ $implicit: member }" />
                 }
               </div>
@@ -176,26 +179,27 @@
 </ng-template>
 
 <ng-template #quickInheritance let-control>
+  @let state = controlStates()[control.key];
   @if (!local()) {
-    <button type="button" class="parameter-lock" [class.locked]="lockState(control) === true"
-      [attr.aria-pressed]="lockState(control)"
+    <button type="button" class="parameter-lock" [class.locked]="state.lock === true"
+      [attr.aria-pressed]="state.lock"
       [attr.aria-label]="'Lock ' + control.label + ' during reroll and Compose'"
       vcTooltip="Preserve this parameter during reroll and Compose. Manual edits still apply."
       [disabled]="preferences.editingQuickSettings()" (click)="toggleLock(control)">🔒︎</button>
   }
-  @if (inheritanceFor(control) !== 'global') {
-    <vc-control-heading class="quick-inheritance" [label]="title(control)" [statusOnly]="true"
-      [inheritance]="inheritanceFor(control)" [inert]="preferences.editingQuickSettings()"
+  @if (state.inheritance !== 'global') {
+    <vc-control-heading class="quick-inheritance" [label]="controlMetadata()[control.key].title" [statusOnly]="true"
+      [inheritance]="state.inheritance" [inert]="preferences.editingQuickSettings()"
       (inheritRequested)="resetControl(control)" />
   }
 </ng-template>
 
 <ng-template #compactMember let-member>
   @let inactive = reuseMemberInactive(member.key);
-  <div class="joined-member" [class.custom-member]="parameterFrozen(member.key)" [class.inactive-member]="inactive"
+  <div class="joined-member" [class.custom-member]="frozenKeys().has(member.key)" [class.inactive-member]="inactive"
     [vcTooltip]="inactive ? memberDescription(member) : null" [attr.data-control-key]="member.key" [attr.data-parameter-key]="member.key">
     @if (member.key === 'feedbackCount' || member.key === 'patternShift') {
-      <vc-select #choice="vcSelect" [options]="member.key === 'feedbackCount' ? delayOptions : shiftOptions" [attr.aria-label]="member.label" [vcTooltip]="member.label" [selectDefault]="numericDefault(member)" [value]="values()[member.key] ?? ''" (valueChange)="chooseNumber(member, $event, choice)" [mixed]="values()[member.key] === null"></vc-select>
+      <vc-select #choice="vcSelect" [options]="member.key === 'feedbackCount' ? delayOptions : shiftOptions" [aria-label]="member.label" [vcTooltip]="member.label" [selectDefault]="numericDefault(member)" [value]="values()[member.key] ?? ''" (valueChange)="chooseNumber(member, $event, choice)" [mixed]="values()[member.key] === null"></vc-select>
     } @else {
       <vc-compact-knob [defaultValue]="numericDefault(member)" [value]="numericValue(member)" [mixed]="values()[member.key] === null"
         [minimum]="minimum(member)" [maximum]="maximum(member)" [step]="member.step ?? 1" [label]="member.label"

@@ -109,13 +109,25 @@ test('tooltips distinguish immediate readouts from delayed help and dismiss with
     const expanded = value => evaluate(`tooltipTest.wait(
       () => document.querySelector(${JSON.stringify(channel)}).getAttribute('aria-expanded') === ${JSON.stringify(value)},
       'MIDI channel popup ' + ${JSON.stringify(value)})`);
-    await evaluate(`document.querySelector(${JSON.stringify(channel)}).focus()`);
+    await evaluate(`(() => {
+      const trigger = document.querySelector(${JSON.stringify(channel)});
+      trigger.closest('.track-row-card').querySelector('.track-select').click();
+      trigger.focus();
+    })()`);
     await afterFrames();
     assert.equal(await text(), null);
     assert.match(await waitForTip(), /^MIDI channel \d/);
     await key('ArrowDown', 40);
     await expanded('true');
     assert.equal(await text(), null);
+    await evaluate(`(async () => {
+      const panel = await tooltipTest.wait(() => document.querySelector('.select-panel'), 'MIDI channel listbox');
+      const name = document.querySelector('input[aria-label="Track name"]');
+      name.value = 'Renamed track';
+      name.dispatchEvent(new Event('change', { bubbles: true }));
+      await tooltipTest.wait(() => panel.isConnected && panel.getAttribute('aria-label') === 'MIDI channel Renamed track',
+        'renamed MIDI channel listbox');
+    })()`);
     await key('Escape', 27);
     await expanded('false');
 

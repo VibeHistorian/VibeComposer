@@ -15,7 +15,7 @@
       <div class="role-velocity">
         <span>{{ roleLabels[role] }}</span>
         <vc-compact-knob [label]="roleLabels[role] + ' velocity'" [mini]="true" [showValueBelow]="true"
-          [mixed]="velocityMixed(role)" [value]="sectionValue.context?.velocityPercent?.[role] ?? 100" [minimum]="0" [maximum]="maximumVelocity" [step]="0.1" [defaultValue]="100" valueFormat="decibels" (valueCommit)="setVelocity(role, $event)" />
+          [mixed]="mixedVelocity()[role]" [value]="sectionValue.context?.velocityPercent?.[role] ?? 100" [minimum]="0" [maximum]="maximumVelocity" [step]="0.1" [defaultValue]="100" valueFormat="decibels" (valueCommit)="setVelocity(role, $event)" />
       </div>
     }
   </div>
@@ -34,8 +34,8 @@
 <fieldset data-control-category="rhythm">
   <legend>Chord durations · beats</legend>
   <div class="duration-list">
-    @for (value of durations(); track $index; let index = $index) {
-      <label>{{ index + 1 }}<input type="number" min="0.25" max="32" step="0.25" [value]="durationMixed(index) ? '' : value" [placeholder]="durationMixed(index) ? 'Mixed' : ''"
+    @for (row of durationRows(); track $index; let index = $index) {
+      <label>{{ index + 1 }}<input type="number" min="0.25" max="32" step="0.25" [value]="row.mixed ? '' : row.value" [placeholder]="row.mixed ? 'Mixed' : ''"
         [attr.aria-label]="'Chord ' + (index + 1) + ' duration in beats'" (change)="setDuration(index, $event)" /></label>
     }
   </div>
@@ -43,28 +43,28 @@
 </fieldset>
 <fieldset data-control-category="timing">
   <legend>Section timing and key</legend>
-  @for (field of numericFields; track field.key) {
+  @for (field of timingFields(); track field.key) {
     <div class="context-field">
       <label><span>{{ field.label }}</span><input type="number" [min]="field.min" [max]="field.max" [step]="field.step"
-        [value]="contextMixed(field.key) ? '' : sectionValue.context?.[field.key] ?? ''" [placeholder]="contextMixed(field.key) ? 'Mixed' : inherited(field.key)"
+        [value]="field.mixed ? '' : field.value ?? ''" [placeholder]="field.mixed ? 'Mixed' : field.inherited"
         (change)="update(field.key, $event, true)" /></label>
-      <button type="button" [disabled]="!contextMixed(field.key) && sectionValue.context?.[field.key] === undefined" (click)="reset(field.key)">Inherit</button>
+      <button type="button" [disabled]="!field.mixed && field.value === undefined" (click)="reset(field.key)">Inherit</button>
     </div>
   }
-  <label>Scale<vc-menu-select [groups]="scaleMenuGroups" [options]="scaleOptions()" [selectDefault]="projects.project().scale" [mixed]="contextMixed('scale')" [value]="sectionValue.context?.scale ?? ''" (valueChange)="choose('scale', $event)"></vc-menu-select></label>
+  <label>Scale<vc-menu-select [groups]="scaleMenuGroups" [options]="scaleOptions()" [selectDefault]="projects.project().scale" [mixed]="mixedScale()" [value]="sectionValue.context?.scale ?? ''" (valueChange)="choose('scale', $event)"></vc-menu-select></label>
   <label>Transition<vc-select [options]="[{ value: 'direct', label: 'Direct' }, { value: 'two-five-one', label: 'Ending ii–V' }]" selectDefault="direct" [disabled]="transitionDisabled()"
-    [mixed]="contextMixed('keyChangeType')" [value]="sectionValue.context?.keyChangeType ?? 'direct'" (valueChange)="choose('keyChangeType', $event)"></vc-select></label>
+    [mixed]="mixedTransition()" [value]="sectionValue.context?.keyChangeType ?? 'direct'" (valueChange)="choose('keyChangeType', $event)"></vc-select></label>
   @if (hasExplicitChords()) { <p>Explicit section chords take precedence over the ending cadence.</p> }
-  <label>Bar duration<vc-select [options]="[{ value: '0.5', label: 'Half' }, { value: '1', label: 'Normal' }, { value: '2', label: 'Double' }]" [selectDefault]="1" [mixed]="contextMixed('beatDurationMultiplier')" [value]="sectionValue.context?.beatDurationMultiplier ?? 1" (valueChange)="choose('beatDurationMultiplier', $event, true)"></vc-select></label>
+  <label>Bar duration<vc-select [options]="[{ value: '0.5', label: 'Half' }, { value: '1', label: 'Normal' }, { value: '2', label: 'Double' }]" [selectDefault]="1" [mixed]="mixedBarDuration()" [value]="sectionValue.context?.beatDurationMultiplier ?? 1" (valueChange)="choose('beatDurationMultiplier', $event, true)"></vc-select></label>
   <button type="button" (click)="resetTiming()">Inherit all timing and key</button>
 </fieldset>
 
 @if (bulk()) {
   <fieldset>
     <legend>{{ allSections() ? 'Tracks in all sections' : 'Tracks in selected sections' }}</legend>
-    @for (track of projects.project().tracks; track track.id) {
-      <label><input type="checkbox" [checked]="!presenceMixed(track.id) && sectionValue.trackPresence[track.id]" [indeterminate]="presenceMixed(track.id)"
-        (change)="setPresence(track.id, $event)" />{{ track.name }} @if (presenceMixed(track.id)) { <span>Mixed</span> }</label>
+    @for (track of presenceRows(); track track.id) {
+      <label><input type="checkbox" [checked]="!track.mixed && track.present" [indeterminate]="track.mixed"
+        (change)="setPresence(track.id, $event)" />{{ track.name }} @if (track.mixed) { <span>Mixed</span> }</label>
     }
   </fieldset>
 }

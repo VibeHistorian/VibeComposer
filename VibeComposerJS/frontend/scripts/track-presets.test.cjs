@@ -68,12 +68,12 @@ test('quick preset menus group current libraries and load with the remembered re
   const original = service.exportProjectJson();
   const user = { name: 'My bass', role: 'bass', tracks: service.project().tracks.filter(track => track.role === 'bass') };
   workspace.refreshQuickPresets();
-  assert.deepEqual(workspace.presetContextItems('bass').map(item => item.label), ['Factory']);
+  assert.deepEqual(workspace.rolePresetItems().bass.map(item => item.label), ['Factory']);
   uiStored.set('vibecomposer.track-presets', JSON.stringify([user]));
   workspace.refreshQuickPresets();
-  const menu = workspace.presetContextItems('bass');
+  const menu = workspace.rolePresetItems().bass;
   assert.deepEqual(menu.map(item => item.label), ['Factory', 'User']);
-  assert.equal(workspace.presetContextItems('drums').length, 1);
+  assert.equal(workspace.rolePresetItems().drums.length, 1);
   assert.equal(menu[0].children.length, 24);
   assert.ok(menu[0].children.every(item => !/Built-in|Factory/.test(item.label)));
   uiPreferences.setReplacePresetTracks(false);
@@ -102,7 +102,7 @@ test('quick preset menus group current libraries and load with the remembered re
   assert.equal(uiPreferences.replacePresetTracks(), true);
   uiStored.set('vibecomposer.track-presets', 'null');
   workspace.refreshQuickPresets();
-  assert.deepEqual(workspace.presetContextItems('bass').map(item => item.label), ['Factory']);
+  assert.deepEqual(workspace.rolePresetItems().bass.map(item => item.label), ['Factory']);
 });
 
 test('factory library covers 24 complete styles with valid, deterministic generated layers', () => {

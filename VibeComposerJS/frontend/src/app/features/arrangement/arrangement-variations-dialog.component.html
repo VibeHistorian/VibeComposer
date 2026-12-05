@@ -37,7 +37,7 @@
               <div class="variation-target">
               <span class="variation-label"><strong [vcTooltip]="item.track.name">{{ item.track.name }}</strong><span aria-hidden="true">·</span>
                 <vc-select #replacer="vcSelect" class="variation-replace" [displayLabel]="item.displayLabel" [options]="item.replacements" [value]="item.replacementValue"
-                  [attr.aria-label]="'Replace ' + item.track.name + ' variation'" [disabled]="stale() || !item.replacements.length"
+                  [aria-label]="'Replace ' + item.track.name + ' variation'" [disabled]="stale() || !item.replacements.length"
                   (valueChange)="replace(row.section.id, item.track.id, $event)" />
               </span>
             <button type="button" class="variation-lock" [attr.aria-label]="'Lock ' + item.track.name + ' variation'"

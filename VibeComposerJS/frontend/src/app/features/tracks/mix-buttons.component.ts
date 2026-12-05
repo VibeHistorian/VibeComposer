@@ -21,11 +21,13 @@ export class MixButtonsComponent {
     return this.projects.project().tracks.filter(track => ids.has(track.id));
   });
   readonly empty = computed(() => !this.tracks().length);
+  readonly muteState = computed(() => this.state('muted'));
+  readonly soloState = computed(() => this.state('solo'));
 
-  state(setting: 'muted' | 'solo'): 'true' | 'false' | 'mixed' {
+  private state(setting: 'muted' | 'solo'): 'true' | 'false' | 'mixed' {
     const tracks = this.tracks();
-    const count = tracks.filter(track => track.mix[setting]).length;
-    return count === 0 ? 'false' : count === tracks.length ? 'true' : 'mixed';
+    if (!tracks.some(track => track.mix[setting])) return 'false';
+    return tracks.every(track => track.mix[setting]) ? 'true' : 'mixed';
   }
 
   toggle(setting: 'muted' | 'solo'): void {

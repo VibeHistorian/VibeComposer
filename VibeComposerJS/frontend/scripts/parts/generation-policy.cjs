@@ -311,7 +311,7 @@ test('zero seed survives workspace restore while exported projects load the gene
 
 test('Compose stars default on, preserve disabled global values and round-trip independently', () => {
   const { service, load, workspace } = fixture({ contextualMelody: false });
-  for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) assert.equal(workspace.policyFor(role).onCompose, true);
+  for (const role of ['melody', 'bass', 'chords', 'arpeggio', 'drums']) assert.equal(workspace.rolePolicies()[role].onCompose, true);
   service.updateSettings({ seed: '123', tempoBpm: 200, transposeSemitones: 24 });
   const before = service.exportProjectJson();
   service.generateComposition();

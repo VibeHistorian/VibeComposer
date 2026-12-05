@@ -487,8 +487,7 @@ export class EditWorkspaceComponent {
   private readonly history = new PhraseEditHistory<PhraseDraftNote>();
   readonly canUndo = computed(() => { this.historyRevision(); return this.history.canUndo; });
   readonly canRedo = computed(() => { this.historyRevision(); return this.history.canRedo; });
-  private lastDuration = 0.5;
-  get placementDuration(): number { return this.lastDuration; }
+  readonly placementDuration = signal(0.5);
   readonly phraseBeats = computed(() => {
     const project = this.projects.projectWithoutVolumeChanges();
     const section = project.arrangement.find(section => section.id === this.sectionId());
@@ -742,7 +741,7 @@ export class EditWorkspaceComponent {
           durationBeats: updated.durationBeats, velocity: updated.velocity } : note;
       }));
     }
-    if (notes.length === 1) this.lastDuration = notes[0].durationBeats;
+    if (notes.length === 1) this.placementDuration.set(notes[0].durationBeats);
     this.markManual(notes.map(note => this.notes().find(existing => existing.id === note.id)?.trackId ?? this.selectedTrack().id));
     this.record();
   }
@@ -795,7 +794,7 @@ export class EditWorkspaceComponent {
     const bounds = this.editBounds();
     if (this.notes().filter(note => note.trackId === track.id).length >= 2048 || position.startBeat < bounds.startBeat || position.startBeat >= bounds.endBeat) return;
     return { trackId: track.id, midi: this.snapPitch(position.midi), startBeat: position.startBeat,
-      durationBeats: Math.min(position.durationBeats ?? this.lastDuration, bounds.endBeat - position.startBeat), velocity: position.velocity ?? 90 };
+      durationBeats: Math.min(position.durationBeats ?? this.placementDuration(), bounds.endBeat - position.startBeat), velocity: position.velocity ?? 90 };
   }
 
   addNoteAt(position: NotePlacement): void {

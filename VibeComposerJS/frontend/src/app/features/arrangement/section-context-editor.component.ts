@@ -37,8 +37,8 @@ export class SectionContextEditorComponent {
   });
   readonly referenceSection = computed(() => this.sections()[0]);
   readonly sectionTypes = SECTION_TYPES;
-  mixedType(): boolean { return this.mixed(section => section.type); }
-  mixedMeasures(): boolean { return this.mixed(section => section.measures); }
+  readonly mixedType = computed(() => this.mixed(section => section.type));
+  readonly mixedMeasures = computed(() => this.mixed(section => section.measures));
   readonly maxMeasures = computed(() => {
     const selected = this.sections();
     const otherMeasures = this.projects.project().arrangement
@@ -46,7 +46,7 @@ export class SectionContextEditorComponent {
     return Math.min(MAX_SECTION_MEASURES, Math.floor((MAX_ARRANGEMENT_MEASURES - otherMeasures) / selected.length));
   });
   readonly inference = computed(() => projectMelodyHarmony(this.projects.project()));
-  mixedMelodyHarmony(): boolean { return this.mixed(section => section.useMelodyHarmony ?? false); }
+  readonly mixedMelodyHarmony = computed(() => this.mixed(section => section.useMelodyHarmony ?? false));
   readonly anyMelodyHarmony = computed(() => this.sections().some(section => section.useMelodyHarmony));
   readonly hasChordOverride = computed(() => this.sections().some(section => sectionHasChordOverride(this.projects.project(), section)));
   readonly canEnableMelodyHarmony = computed(() => this.inference().available && !this.hasChordOverride()
@@ -67,22 +67,28 @@ export class SectionContextEditorComponent {
       field.value = this.mixedMeasures() ? '' : String(this.referenceSection().measures);
     }
   }
-  presenceMixed(trackId: string): boolean { return this.mixed(section => section.trackPresence?.[trackId] ?? false); }
+  private readonly tracks = computed(() => this.projects.project().tracks);
+  readonly presenceRows = computed(() => this.tracks().map(track => ({
+    id: track.id,
+    name: track.name,
+    present: this.referenceSection().trackPresence[track.id],
+    mixed: this.mixed(section => section.trackPresence?.[track.id] ?? false),
+  })));
   setPresence(trackId: string, event: Event): void {
     const present = (event.target as HTMLInputElement).checked;
     this.apply(section => ({ ...section, trackPresence: { ...section.trackPresence, [trackId]: present } }));
   }
-  mixed(read: (section: ArrangementSection) => unknown): boolean {
+  private mixed(read: (section: ArrangementSection) => unknown): boolean {
     if (!this.bulk()) return false;
     const value = read(this.referenceSection());
     return this.sections().some(section => !sectionValuesEqual(read(section), value));
   }
-  contextMixed(key: keyof SectionMusicalContext): boolean { return this.mixed(section => section.context?.[key]); }
-  velocityMixed(role: ArrangedPart): boolean { return this.mixed(section => section.context?.velocityPercent?.[role] ?? 100); }
-  durationValues(section: ArrangementSection): readonly number[] {
+  private contextMixed(key: keyof SectionMusicalContext): boolean { return this.mixed(section => section.context?.[key]); }
+  readonly mixedVelocity = computed(() => Object.fromEntries(ARRANGED_PARTS.map(role =>
+    [role, this.mixed(section => section.context?.velocityPercent?.[role] ?? 100)])));
+  private durationValues(section: ArrangementSection): readonly number[] {
     return section.customDurations ?? sectionChordDurations(this.projects.project(), section).map(value => value / (section.context?.beatDurationMultiplier ?? 1));
   }
-  durationMixed(index: number): boolean { return this.mixed(section => this.durationValues(section)[index]); }
   apply(change: (section: ArrangementSection) => ArrangementSection) {
     if (this.bulk()) return this.projects.editSectionMusic(change, this.allSections() ? undefined : this.sectionIds());
     // Consecutive events can arrive before Angular refreshes the section input.
@@ -96,8 +102,9 @@ export class SectionContextEditorComponent {
   readonly canClearHarmony = computed(() => this.sections().some(section => !section.useMelodyHarmony
     && (this.bulk() || sectionHasChordOverride(this.projects.project(), section))));
   readonly hasExplicitChords = computed(() => this.sections().some(section => section.customChords || section.chordDegrees));
+  private readonly selectedDurations = computed(() => this.sections().map(section => this.durationValues(section)));
   readonly transitionDisabled = computed(() => this.hasExplicitChords()
-    || this.sections().some(section => this.durationValues(section).length < 3));
+    || this.selectedDurations().some(durations => durations.length < 3));
   readonly maximumVelocity = MAX_VOLUME_PERCENT;
   readonly roles = ARRANGED_PARTS;
   readonly roleLabels: Record<ArrangedPart, string> = { melody: 'Melody', bass: 'Bass', chords: 'Chords', arpeggio: 'Arps', drums: 'Drums' };
@@ -111,19 +118,30 @@ export class SectionContextEditorComponent {
       return { ...section, context: Object.keys(context).length ? context : undefined };
     });
   }
-  readonly durations = computed(() => {
-    const reference = this.durationValues(this.referenceSection());
-    const longest = Math.max(...this.sections().map(section => this.durationValues(section).length));
-    return Array.from({ length: longest }, (_, index) => reference[index] ?? 4);
+  readonly durationRows = computed(() => {
+    const durations = this.selectedDurations();
+    const reference = durations[0];
+    const longest = Math.max(...durations.map(values => values.length));
+    const bulk = this.bulk();
+    return Array.from({ length: longest }, (_, index) => ({
+      value: reference[index] ?? 4,
+      mixed: bulk && durations.some(values => !sectionValuesEqual(values[index], reference[index])),
+    }));
   });
-  readonly numericFields = [
+  private readonly numericFields = [
     { key: 'tempoBpm', label: 'BPM', min: 30, max: 300, step: 1 },
     { key: 'swingPercent', label: 'Swing %', min: 0, max: 100, step: 1 },
     { key: 'keyChange', label: 'Transpose (semitones)', min: -24, max: 24, step: 1 },
   ] as const;
-  inherited(key: string): string {
-    return key === 'tempoBpm' ? String(this.projects.project().tempoBpm) : key === 'swingPercent' ? '~' : '0';
-  }
+  readonly timingFields = computed(() => this.numericFields.map(field => ({
+    ...field,
+    value: this.referenceSection().context?.[field.key],
+    mixed: this.contextMixed(field.key),
+    inherited: field.key === 'tempoBpm' ? String(this.projects.project().tempoBpm) : field.key === 'swingPercent' ? '~' : '0',
+  })));
+  readonly mixedScale = computed(() => this.contextMixed('scale'));
+  readonly mixedTransition = computed(() => this.contextMixed('keyChangeType'));
+  readonly mixedBarDuration = computed(() => this.contextMixed('beatDurationMultiplier'));
   update(key: keyof SectionMusicalContext, event: Event, numeric = false): void {
     this.choose(key, (event.target as HTMLInputElement).value, numeric);
   }

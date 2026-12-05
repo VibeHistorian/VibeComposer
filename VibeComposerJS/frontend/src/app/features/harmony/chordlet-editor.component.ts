@@ -82,6 +82,14 @@ export class ChordletEditorComponent {
       ? sectionGenerationHarmony(this.project(), section, 'chords') : baseGenerationHarmony(this.project(), section);
     return progressionChords(BASE_KEY, project.scale, harmony.degrees, harmony.customChords);
   });
+  readonly chordRows = computed(() => {
+    const key = this.colorContext().key;
+    return this.chords().map(chord => {
+      const root = this.displayedPitch(chord.root);
+      return { symbol: chordLabel(chord, root), numeral: chordRomanNumeral({ ...chord, root }, key),
+        hue: chordRootHue(root, key) };
+    });
+  });
   readonly addAtLimit = computed(() => this.chords().length >= (this.draft() ? this.draftLimit() : MAX_PROGRESSION_CHORDS));
   readonly rerollMenu: readonly ContextMenuItem[] = [{ id: 'select', label: '🔉 Select' }];
   private progressionPicker?: DialogRef;
@@ -147,11 +155,21 @@ export class ChordletEditorComponent {
     this.setChord(menu.index, { ...resolved, root: chord.root });
     this.closeMenu(); this.focusChord(menu.index);
   }
-  readonly rootsWithoutScaleSpice = computed(() => {
-    const context = this.colorContext();
+  private readonly rootsWithoutScaleSpice = computed(() => {
+    const { key, scale } = this.colorContext();
     return this.roots.map((_, root) => !this.spices.some(spice => {
-      const overlap = chordKeyOverlap({ root, spice, inversion: 0 }, context.key, context.scale);
+      const overlap = chordKeyOverlap({ root, spice, inversion: 0 }, key, scale);
       return overlap.matching === overlap.total;
+    }));
+  });
+  readonly rootRows = computed(() => {
+    const index = this.menu()?.index ?? 0;
+    const chord = this.chords()[index];
+    const key = this.colorContext().key;
+    const warnings = this.rootsWithoutScaleSpice();
+    return this.roots.map((label, pitch) => ({
+      label, pitch, numeral: chordRomanNumeral({ ...chord, root: pitch }, key),
+      hue: chordRootHue(pitch, key), warning: warnings[pitch],
     }));
   });
   readonly dragging = signal<number | null>(null);
@@ -165,16 +183,7 @@ export class ChordletEditorComponent {
   private displayTranspose(): number { return (this.project().transposeSemitones ?? 0) + (this.activeSection()?.context?.keyChange ?? 0); }
   private displayedPitch(root: number): number { return ((root + this.displayTranspose()) % 12 + 12) % 12; }
   displayedRoot(root: number): string { return KEYS[this.displayedPitch(root)]; }
-  rootHue(pitch: number): number { return chordRootHue(pitch, this.colorContext().key); }
-  rootFunction(pitch: number): string {
-    const chord = this.chords()[this.menu()?.index ?? 0];
-    return chordRomanNumeral({ ...chord, root: pitch }, this.colorContext().key);
-  }
-  chordHue(chord: ProgressionChord): number { return this.rootHue(this.displayedPitch(chord.root)); }
-  chordFunction(chord: ProgressionChord): string {
-    return chordRomanNumeral({ ...chord, root: this.displayedPitch(chord.root) }, this.colorContext().key);
-  }
-  symbol(chord: ProgressionChord): string { return chordLabel(chord, this.displayedPitch(chord.root)); }
+  private symbol(chord: ProgressionChord): string { return chordLabel(chord, this.displayedPitch(chord.root)); }
   activate(index: number, event: MouseEvent): void {
     if (this.disabled() || (event.detail > 0 && this.suppressPointerClick)) return;
     const chord = this.chords()[index];

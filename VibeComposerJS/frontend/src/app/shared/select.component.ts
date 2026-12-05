@@ -20,6 +20,7 @@ export interface SelectOption {
   styleUrl: './select.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
+    '[attr.aria-label]': 'ariaLabel()',
     '[attr.value]': 'selectedValue()',
     '(window:resize)': 'measurePopup()',
     '(wheel)': 'onWheel($event)', '(contextmenu)': '$event.preventDefault(); resetDefault($event)', '(pointerdown)': 'resetPointer($event)',
@@ -27,6 +28,7 @@ export interface SelectOption {
 })
 export class SelectComponent {
   private readonly preferences = inject(UiPreferencesService);
+  readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
   readonly options = input<readonly (string | number | SelectOption)[] | undefined>([]);
   // Match native value coercion, including values read from heterogeneous settings records.
   readonly value = input<unknown>();

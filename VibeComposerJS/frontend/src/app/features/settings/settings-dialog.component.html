@@ -92,7 +92,7 @@
             <div class="setting-row" vcSettingRow label="Color adjustments" descriptionId="color-adjustments-description" description="Choose a scope for each knob. All adjusts every color, Role adjusts the five track role colors, and App adjusts the rest. Apply to Base Colors saves the scoped changes and resets the knobs.">
               <div class="setting-controls"><div class="color-adjustments">@for (adjustment of colorAdjustments; track adjustment.key) {
                 <div class="color-adjustment"><vc-compact-knob [label]="adjustment.label" [description]="adjustment.description" [value]="preferences.appearance().colorAdjustments[adjustment.key]" [minimum]="-50" [maximum]="50" [defaultValue]="0" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setColorAdjustment(adjustment.key, $event)" />
-                  <vc-select [attr.aria-label]="adjustment.label + ' scope'" aria-describedby="color-adjustments-description"
+                  <vc-select [aria-label]="adjustment.label + ' scope'" aria-describedby="color-adjustments-description"
                     [options]="colorAdjustmentScopeOptions" [value]="preferences.appearance().colorAdjustmentScopes[adjustment.key]"
                     [selectDefault]="defaultColorAdjustmentScopes[adjustment.key]"
                     (valueChange)="preferences.setColorAdjustmentScope(adjustment.key, $event)" />
@@ -109,7 +109,7 @@
             <h3 class="settings-section-heading">Fonts</h3>
             @for (area of fontAreas; track area.key) {
             <div class="setting-row" vcSettingRow label="{{ area.label }}">
-              <div class="setting-controls"><vc-select [options]="fontChoices" [attr.aria-label]="area.label + ' font'"
+              <div class="setting-controls"><vc-select [options]="fontChoices" [aria-label]="area.label + ' font'"
                     (valueChange)="changeFont(area.key, $event)" [value]="preferences.appearance().fonts[area.key]"></vc-select></div>
             </div>
             }

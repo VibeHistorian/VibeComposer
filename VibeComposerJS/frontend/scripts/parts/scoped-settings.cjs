@@ -3095,8 +3095,8 @@ test('imported member-only overrides highlight group controls and reset both lay
   const Editor = load('features/part-settings/part-settings-editor.component.ts').PartSettingsEditorComponent;
   const editor = new Editor();
   editor.scope.set(workspace.partScope());
-  assert.equal(editor.inheritanceFor({ key: 'velocityMin' }), 'custom');
-  assert.equal(editor.categoryFreezeState([{ key: 'velocityMin' }]), 'partial');
+  assert.equal(editor.controlStates().velocityMin.inheritance, 'custom');
+  assert.equal(editor.controlStates().velocityMin.freeze, 'partial');
   const before = service.exportProjectJson();
   workspace.resetPartSettings(workspace.partScope(), ['velocityMin', 'velocityMax']);
   assert.deepEqual(service.project().arrangement[1].trackPartOverrides[trackId], { transpose: 12 });
@@ -3117,9 +3117,8 @@ test('parameter shortcut targets exact combined members and only releases sectio
   editor.parameterShortcut({ key: 'velocityMin', combined: false });
   const read = () => service.project().tracks.find(item => item.id === track.id);
   assert.deepEqual(read().parameterLocks, ['velocityMin']);
-  const control = { key: 'velocityMin' };
-  assert.equal(editor.lockState(control), 'mixed');
-  assert.equal(editor.categoryFreezeState([control]), 'partial');
+  assert.equal(editor.controlStates().velocityMin.lock, 'mixed');
+  assert.equal(editor.controlStates().velocityMin.freeze, 'partial');
   editor.parameterShortcut({ key: 'velocityMin', combined: false });
   assert.deepEqual(read().parameterLocks, []);
   editor.parameterShortcut({ key: 'velocityMin', combined: true });
@@ -3156,7 +3155,7 @@ test('rhythm reuse frame resolves mixed activity and unfreezes members independe
   editor.parameterShortcut({ key: 'rhythmicReuse', combined: false });
   assert.equal(editor.reuseMemberInactive('motifLength'), false);
   assert.deepEqual([...editor.overriddenKeys()].sort(), ['motifLength', 'variationLocation']);
-  assert.equal(editor.categoryFreezeState([{ key: 'rhythmicReuse' }]), 'partial');
+  assert.equal(editor.controlStates().rhythmicReuse.freeze, 'partial');
   editor.parameterShortcut({ key: 'rhythmicReuse', combined: true });
   assert.deepEqual(editor.overriddenKeys(), []);
   const memberKeys = ['rhythmicReuse', 'motifLength', 'variationLocation'];
