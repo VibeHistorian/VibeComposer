@@ -23,7 +23,7 @@
               }
             ],
             "styles": ["src/styles.css"],
-            "allowedCommonJsDependencies": ["@tonejs/midi", "midi-file", "webaudio-tinysynth"]
+            "allowedCommonJsDependencies": ["@tonejs/midi", "@xmldom/xmldom", "midi-file", "webaudio-tinysynth"]
           },
           "configurations": {
             "production": {
