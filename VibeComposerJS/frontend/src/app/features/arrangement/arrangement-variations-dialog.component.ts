@@ -24,7 +24,7 @@ export class ArrangementVariationsDialogComponent {
   readonly projects = inject(ProjectService);
   readonly initialProject = this.projects.project();
   readonly behavior = this.projects.behaviorSettings();
-  readonly wholeArrangement = !this.scope.sectionId && !this.scope.role && !this.scope.trackId;
+  readonly wholeArrangement = !this.scope.sectionId && !this.scope.sectionIds && !this.scope.role && !this.scope.trackId;
   readonly helpText = [
     'Review changes before applying. Section order stays the same. Track presence changes only when you include it in a reroll.',
     'Reroll uses these options for the next draft and keeps locked choices. Reset removes them. Choices outside this scope count toward the section budget.',
@@ -44,7 +44,8 @@ export class ArrangementVariationsDialogComponent {
   readonly policyValid = computed(() => validVariationPolicy(this.policy(), this.initialProject.tracks.length));
   readonly stale = computed(() => this.projects.project() !== this.initialProject);
   readonly error = signal('');
-  readonly title = this.scope.sectionId ? this.sections[0]?.type.replaceAll('_', ' ') ?? 'Section removed' : 'Whole arrangement';
+  readonly title = this.scope.sectionIds ? 'Selected sections'
+    : this.scope.sectionId ? this.sections[0]?.type.replaceAll('_', ' ') ?? 'Section removed' : 'Whole arrangement';
   readonly targetLabel = this.scope.trackId ? this.tracks[0]?.name : this.scope.role ? this.scope.role : 'All tracks';
   readonly rows = computed(() => this.sections.map(section => {
     const current = { ...section, trackPresence: this.presenceDraft()?.[section.id] ?? section.trackPresence, variations: this.draft()[section.id] };

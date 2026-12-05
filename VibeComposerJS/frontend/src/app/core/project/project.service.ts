@@ -368,8 +368,14 @@ export class ProjectService {
   }
 
   editAllSectionMusic(change: (section: ArrangementSection) => ArrangementSection): PartWorkflowResult {
+    return this.editSectionMusic(change);
+  }
+
+  editSectionMusic(change: (section: ArrangementSection) => ArrangementSection, sectionIds?: readonly string[]): PartWorkflowResult {
     const current = this.state();
-    const next = { ...current, arrangement: current.arrangement.map(change) };
+    if (sectionIds?.some(id => !current.arrangement.some(section => section.id === id))) return 'invalid';
+    const next = { ...current, arrangement: current.arrangement.map(section =>
+      !sectionIds || sectionIds.includes(section.id) ? change(section) : section) };
     if (!isProject(next, DEFAULT_SECTION_TYPE_CHANCES, Math.random)) return 'invalid';
     if (JSON.stringify(current) === JSON.stringify(next)) return 'unchanged';
     return this.commit(this.followMode(current, next));
@@ -1832,29 +1838,31 @@ export class ProjectService {
     return this.commit({ ...current, progression: [...progression], progressionChords: custom });
   }
 
-  generateProgression(sectionId?: string, allSections = false, useProjectSeed = false): void {
+  generateProgression(sectionId?: string, sectionScope: boolean | readonly string[] = false, useProjectSeed = false): void {
     const project = this.state(), section = sectionId ? project.arrangement.find(s => s.id === sectionId) : undefined;
     if (sectionId && !section) return;
     const seed = BigInt(useProjectSeed ? project.seed : this.randomCompositionSeed());
     const context = sectionProject(project, section);
     const length = section?.customChords?.length ?? section?.chordDegrees?.length ?? project.progression.length;
     const generated = generateHarmony(seed, length, BASE_KEY, context.scale, project.harmonySettings, project.melodyGlobal);
-    if (allSections) this.editAllSectionMusic(item => {
+    if (sectionScope) this.editSectionMusic(item => {
+      if (typeof sectionScope !== 'boolean' && item.useMelodyHarmony) return item;
       const local = sectionProject(project, item);
       const count = item.customChords?.length ?? item.chordDegrees?.length ?? project.progression.length;
       const harmony = generateHarmony(seed, count, BASE_KEY, local.scale, project.harmonySettings, project.melodyGlobal);
       return { ...item, chordDegrees: harmony.degrees, customChords: harmony.chords };
-    });
+    }, typeof sectionScope === 'boolean' ? undefined : sectionScope);
     else if (section) this.setSectionMusicalState(section.id, { chordDegrees: generated.degrees, customChords: generated.chords });
     else this.commit({ ...project, progression: generated.degrees, progressionChords: generated.chords });
   }
 
-  previewProgressionRerolls(sectionId: string | undefined, allSections: boolean, roots: ProgressionRoots,
+  previewProgressionRerolls(sectionId: string | undefined, sectionScope: boolean | readonly string[], roots: ProgressionRoots,
     previous: readonly (readonly HarmonySlot[])[]) {
     const project = this.state();
     const section = project.arrangement.find(item => item.id === sectionId);
     if (sectionId !== undefined && (!section || section.useMelodyHarmony)) return [];
-    const targets = allSections ? project.arrangement.filter(item => !item.useMelodyHarmony) : [section];
+    const sectionIds = typeof sectionScope === 'boolean' ? undefined : sectionScope;
+    const targets = sectionScope ? project.arrangement.filter(item => !item.useMelodyHarmony && (!sectionIds || sectionIds.includes(item.id))) : [section];
     if (roots.start !== undefined && roots.end !== undefined && roots.start !== roots.end
       && targets.some(item => progressionRerollDurations(project, item).length === 1)) return [];
 
@@ -1863,11 +1871,11 @@ export class ProjectService {
         slots: choice.slots,
         apply: (): PartWorkflowResult => {
           if (this.state() !== project) return 'invalid';
-          if (allSections) return this.editAllSectionMusic(item => {
+          if (sectionScope) return this.editSectionMusic(item => {
             if (item.useMelodyHarmony) return item;
             const harmony = item === section ? choice : rollProgression(project, item, choice.seed, roots, choice.rank);
             return { ...item, chordDegrees: harmony.degrees, customChords: harmony.chords };
-          });
+          }, sectionIds);
           return section ? this.setSectionMusicalState(section.id, { chordDegrees: choice.degrees, customChords: choice.chords })
             : this.setProgression(choice.degrees, choice.chords);
         },

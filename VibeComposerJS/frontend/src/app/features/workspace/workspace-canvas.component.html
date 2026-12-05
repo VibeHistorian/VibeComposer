@@ -426,6 +426,8 @@
             @if (partScope()) { <i class="role-dot" [class]="partRole()" aria-hidden="true"></i> }
             @if (settingsTarget().kind === 'arrangement') {
               Arrangement
+            } @else if (sectionRangeTitle(); as title) {
+              {{ title }}
             } @else if (selectedSection(); as section) {
               {{ sectionLabel(section.type) }}
             } @else if (settingsTarget().kind === 'global-role' || settingsTarget().kind === 'section-role') {
@@ -434,7 +436,7 @@
               <span>{{ contextPartLabel() }}<span class="inspector-name-separator">·</span>{{ roleName(partRole()) }}</span>
             }
           </h2>
-        <p class="eyebrow">{{ settingsTarget().kind === 'arrangement' ? 'ALL SECTIONS' : localPartTarget() ? settingsTarget().kind === 'section-role' ? 'Section role group' : 'Section track' : selectedSection() ? 'Section' : selectedRole() ? 'Role Group' : 'Track' }}</p>
+        <p class="eyebrow">{{ settingsTarget().kind === 'arrangement' ? 'ALL SECTIONS' : localPartTarget() ? settingsTarget().kind === 'section-role' ? 'Section role group' : 'Section track' : sectionRangeTitle() ? 'Section range' : selectedSection() ? 'Section' : selectedRole() ? 'Role Group' : 'Track' }}</p>
       </header>
 
       @if (usePartSettingsInspector() && groupSettingsSelected()) {
@@ -484,16 +486,13 @@
             }
           }
         </div>
-      } @else if (settingsTarget().kind === 'arrangement') {
+      } @else if (bulkSectionIds(); as sectionIds) {
         <div class="inspector-selection">
-          <vc-section-context-editor [section]="project().arrangement[0]" [allSections]="true" />
+          <vc-section-context-editor [sectionIds]="sectionIds" [allSections]="settingsTarget().kind === 'arrangement'" />
         </div>
       } @else if (selectedSection(); as section) {
         <div class="inspector-selection">
           <span class="selection-kicker">{{ selectedTrack().name }} · {{ sectionLabel(section.type) }}</span>
-          @if (selectedSectionIds().length > 1) {
-            <span class="selection-kicker">{{ selectedSectionIds().length }} sections selected · editing {{ sectionLabel(section.type) }}</span>
-          }
           <label class="quick-field">Section type
             <vc-select [options]="sectionSelectOptions()" selectDefault="VERSE1" [value]="section.type" (valueChange)="updateSectionType($event)"></vc-select>
           </label>

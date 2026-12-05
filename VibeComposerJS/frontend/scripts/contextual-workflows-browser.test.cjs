@@ -1088,6 +1088,38 @@ for (const width of [1440, 780]) test(`production contextual workflows with 30 t
     })()` });
     assert.equal(placementResult.exceptionDetails,undefined,JSON.stringify(placementResult));
     for(const [key,value] of Object.entries(placementResult.result.value)) assert.equal(value,true,'placement '+key);
+    const sectionRangeResult = await command('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      const read = () => JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));
+      const before = read().arrangement;
+      const canvas = document.querySelector('vc-arrangement-overview canvas[tabindex]');
+      const select = (section, shiftKey = false) => {
+        const { x, y } = (${arrangementPoint})(canvas, 'heading:' + section.id);
+        canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y, shiftKey }));
+      };
+      const wait = async (check, label) => {
+        for (let i = 0; i < 200; i++) {
+          if (check()) return;
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new Error(label);
+      };
+      canvas.scrollIntoView({ block: 'nearest' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      select(before[1]);
+      select(before[0], true);
+      const title = () => document.querySelector('#part-inspector h2').textContent.trim();
+      await wait(() => title() === 'Sections #1-2', 'range inspector title');
+      const bpm = () => document.querySelector('#part-inspector input[min="30"]');
+      await wait(() => bpm()?.placeholder === 'Mixed' && bpm().value === '', 'mixed section BPM');
+      await changeControl(bpm(), '96');
+      await wait(() => read().arrangement.slice(0, 2).every(section => section.context?.tempoBpm === 96)
+        && bpm().placeholder !== 'Mixed' && bpm().value === '96', 'shared section BPM');
+      if (JSON.stringify(read().arrangement.slice(2)) !== JSON.stringify(before.slice(2))) throw new Error('section edit crossed range');
+      document.querySelector('[aria-label="Undo"]').click();
+      await wait(() => JSON.stringify(read().arrangement) === JSON.stringify(before) && bpm().placeholder === 'Mixed', 'one range undo');
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    })()` });
+    assert.equal(sectionRangeResult.exceptionDetails, undefined, JSON.stringify(sectionRangeResult));
     const arrangementControls = await command('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
       const wait=async(read)=>{for(let i=0;i<200;i++){if(await read())return;await new Promise(r=>setTimeout(r,20));}throw new Error('Arrangement control timed out');};
       const read=()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12'));

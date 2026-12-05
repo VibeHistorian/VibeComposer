@@ -10,7 +10,12 @@ import { arrangementTexture } from '../music/arrangement-texture';
 import { JavaRandom } from '../music/java-random';
 import { sectionGenerationHarmony } from '../music/project-harmony';
 
-export interface VariationScope { readonly sectionId?: string; readonly role?: ArrangedPart; readonly trackId?: string; }
+export interface VariationScope {
+  readonly sectionId?: string;
+  readonly sectionIds?: readonly string[];
+  readonly role?: ArrangedPart;
+  readonly trackId?: string;
+}
 export type VariationDraft = Readonly<Record<string, SectionVariations | undefined>>;
 export type VariationPresenceDraft = Readonly<Record<string, Readonly<Record<string, boolean>>>>;
 export interface VariationDraftOptions {
@@ -33,7 +38,7 @@ export function projectWithVariationPresence(project: CompositionProject, presen
 export const variationScopeTracks = (project: CompositionProject, scope: VariationScope): readonly CompositionTrack[] => project.tracks
   .filter(track => (!scope.trackId || track.id === scope.trackId) && (!scope.role || track.role === scope.role));
 export const variationScopeSections = (project: CompositionProject, scope: VariationScope): readonly ArrangementSection[] => project.arrangement
-  .filter(section => !scope.sectionId || section.id === scope.sectionId);
+  .filter(section => scope.sectionIds ? scope.sectionIds.includes(section.id) : !scope.sectionId || section.id === scope.sectionId);
 
 export function initialVariationDraft(project: CompositionProject, scope: VariationScope): VariationDraft {
   return Object.fromEntries(variationScopeSections(project, scope).map(section => [section.id,

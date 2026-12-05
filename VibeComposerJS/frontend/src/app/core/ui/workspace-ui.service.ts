@@ -3,18 +3,24 @@ import { resolveProjectTimeline } from '../music/project-timeline';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ARRANGED_PARTS, tracksInRoleOrder, type ArrangedPart } from '../music/part-role';
 import { ProjectService } from '../project/project.service';
+import type { ArrangementSection } from '../project/arrangement.model';
 
 export type SettingsTarget =
   | { readonly kind: 'arrangement' }
   | { readonly kind: 'global-role'; readonly role: ArrangedPart }
   | { readonly kind: 'global-track'; readonly trackId: string }
-  | { readonly kind: 'section'; readonly sectionId: string }
+  | { readonly kind: 'section'; readonly sectionId: string; readonly sectionIds?: readonly string[] }
   | { readonly kind: 'section-role'; readonly sectionId: string; readonly role: ArrangedPart }
   | { readonly kind: 'section-track'; readonly sectionId: string; readonly trackId: string };
 
 export interface SettingsSelection {
   readonly target: SettingsTarget;
   readonly trackId: string;
+}
+
+function contiguousSectionIds(sections: readonly ArrangementSection[], selected: readonly string[]): readonly string[] {
+  const indices = sections.flatMap((section, index) => selected.includes(section.id) ? [index] : []);
+  return indices.length ? sections.slice(indices[0], indices.at(-1)! + 1).map(section => section.id) : [];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -26,6 +32,15 @@ export class WorkspaceUiService {
   readonly settingsTarget = computed<SettingsTarget>(() => {
     const target = this.target();
     const project = this.projects.project();
+    if (target.kind === 'section' && target.sectionIds) {
+      const previous = target.sectionIds;
+      const sectionIds = contiguousSectionIds(project.arrangement, previous);
+      if (sectionIds.length === previous.length && sectionIds.every((id, index) => id === previous[index])) return target;
+      if (sectionIds.length) {
+        const sectionId = sectionIds.includes(target.sectionId) ? target.sectionId : sectionIds[0];
+        return sectionIds.length > 1 ? { kind: 'section', sectionId, sectionIds } : { kind: 'section', sectionId };
+      }
+    }
     const validSection = !('sectionId' in target) || project.arrangement.some((section) => section.id === target.sectionId);
     const validTrack = !('trackId' in target) || project.tracks.some((track) => track.id === target.trackId);
     if (validSection && validTrack) return target;
@@ -42,11 +57,8 @@ export class WorkspaceUiService {
   private readonly sectionAnchor = signal<string | null>(null);
   private readonly focusedSection = signal<string | null>(null);
   readonly selectedSectionIds = computed(() => {
-    const sections = this.projects.project().arrangement;
-    const selected = this.sectionSelection();
-    const indices = sections.flatMap((section, index) => selected.includes(section.id) ? [index] : []);
     // Imports, reordering, undo, and deletion must also preserve a contiguous selection.
-    return indices.length ? sections.slice(indices[0], indices.at(-1)! + 1).map((section) => section.id) : [];
+    return contiguousSectionIds(this.projects.project().arrangement, this.sectionSelection());
   }, { equal: (left, right) => left.length === right.length && left.every((id, index) => id === right[index]) });
   readonly selectedSectionId = computed(() => {
     const selected = this.selectedSectionIds();
@@ -179,7 +191,9 @@ export class WorkspaceUiService {
     this.sectionSelection.set(next);
     this.focusedSection.set(next.includes(sectionId) ? sectionId : next.at(-1) ?? null);
     if (!next.includes(this.sectionAnchor() ?? '')) this.sectionAnchor.set(next[0] ?? null);
-    if (next.length) this.target.set({ kind: 'section', sectionId: this.focusedSection()! });
+    if (next.length) this.target.set({
+      kind: 'section', sectionId: this.focusedSection()!, ...(next.length > 1 ? { sectionIds: next } : {}),
+    });
     else this.selectTrack(this.selectedTrackId());
   }
 }

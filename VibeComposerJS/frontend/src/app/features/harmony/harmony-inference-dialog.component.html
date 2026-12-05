@@ -4,7 +4,7 @@
     <button type="button" class="vc-button" aria-label="Close harmony suggestions" (click)="closed.emit(undefined)">×</button>
   </header>
   @if (data().reroll) {
-    @if (data().allSections) { <p>Audition the first section. Apply generates harmony for all editable sections.</p> }
+    @if (data().multipleSections) { <p>Audition the first editable section. Apply generates harmony for each editable section in scope.</p> }
     <div class="reroll-controls">
       <div class="reroll-control-group">
         <label>Start

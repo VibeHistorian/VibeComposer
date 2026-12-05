@@ -135,7 +135,8 @@ export class WorkspaceCanvasComponent {
   }
   openArrangementVariations(all = false): void {
     const target = this.settingsTarget();
-    const scope: VariationScope = all || !('sectionId' in target) ? {} : {
+    const scope: VariationScope = all || !('sectionId' in target) ? {} : target.kind === 'section' && target.sectionIds
+      ? { sectionIds: target.sectionIds } : {
       sectionId: target.sectionId, ...('role' in target ? { role: target.role } : {}),
       ...('trackId' in target ? { trackId: target.trackId } : {}),
     };
@@ -814,6 +815,17 @@ export class WorkspaceCanvasComponent {
   readonly selectedSection = computed(() => {
     const target = this.settingsTarget();
     return target.kind === 'section' ? this.project().arrangement.find((section) => section.id === target.sectionId) ?? null : null;
+  });
+  readonly bulkSectionIds = computed(() => {
+    const target = this.settingsTarget();
+    if (target.kind === 'arrangement') return this.project().arrangement.map(section => section.id);
+    return target.kind === 'section' ? target.sectionIds : undefined;
+  });
+  readonly sectionRangeTitle = computed(() => {
+    const target = this.settingsTarget();
+    if (target.kind !== 'section' || !target.sectionIds) return null;
+    const first = this.project().arrangement.findIndex(section => section.id === target.sectionIds![0]) + 1;
+    return `Sections #${first}-${first + target.sectionIds.length - 1}`;
   });
   readonly selectedSectionIndex = computed(() => this.project().arrangement.findIndex((section) => section.id === this.selectedSectionId()));
   readonly sectionChordDegrees = computed(() => {

@@ -23,7 +23,7 @@ export interface HarmonyInferenceDialogData {
   readonly transpose: number;
   readonly suggestions: readonly HarmonySuggestion[];
   readonly reroll?: (roots: ProgressionRoots, previous: readonly (readonly HarmonySlot[])[]) => readonly HarmonySuggestion[];
-  readonly allSections?: boolean;
+  readonly multipleSections?: boolean;
 }
 
 @Component({

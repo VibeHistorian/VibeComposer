@@ -1358,6 +1358,34 @@ test('arrangement combined section controls and chord edits update all destinati
   service.undo(); assert.equal(service.exportProjectJson(), before);
 });
 
+test('section range chord edits and rerolls target only the inspector selection', () => {
+  const { service, load, ui } = multiSectionFixture();
+  const [outside, first, last] = service.project().arrangement;
+  ui.selectSection(last.id);
+  ui.selectSection(first.id, { shiftKey: true });
+  ui.setSectionSelection(outside.id, true);
+  assert.deepEqual(ui.selectedSectionIds(), [outside.id]);
+  assert.deepEqual(ui.settingsTarget().sectionIds, [first.id, last.id]);
+
+  const editor = new (load('features/harmony/chordlet-editor.component.ts').ChordletEditorComponent)();
+  editor.section.set(first);
+  editor.sectionIds.set(ui.settingsTarget().sectionIds);
+  const otherSections = () => service.project().arrangement.filter(section => !editor.sectionIds().includes(section.id));
+  const untouched = structuredClone(otherSections());
+  const before = service.exportProjectJson();
+  editor.setChord(0, { root: 2, spice: 'm', inversion: 0 });
+  assert.ok(service.project().arrangement.slice(1, 3).every(section => section.customChords[0].root === 2));
+  assert.deepEqual(otherSections(), untouched);
+  service.undo();
+  assert.equal(service.exportProjectJson(), before);
+
+  editor.generate({ shiftKey: true });
+  assert.ok(service.project().arrangement.slice(1, 3).every(section => section.chordDegrees?.length));
+  assert.deepEqual(otherSections(), untouched);
+  service.undo();
+  assert.equal(service.exportProjectJson(), before);
+});
+
 
 test('section velocity knobs reset the last override to 0 dB with RMB in single and all-section scopes', () => {
   for (const all of [false, true]) {
