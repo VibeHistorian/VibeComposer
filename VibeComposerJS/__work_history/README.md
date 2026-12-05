@@ -2,7 +2,7 @@
 
 Completed implementation narratives and detailed provenance moved here on 2026-10-11 to keep the live plans small. These records preserve the pre-cleanup documents, including original planning context; old “remaining” statements and limitations reflect their checkpoint dates and are not a current backlog.
 
-Use the [active plan](../CONTEXTUAL_CONTROLS_PLAN.md), [remaining control inventory](../CONTROL_PLACEMENT_MAP.md), [workspace contracts](../DAW_REDESIGN_PLAN.md) and [translation rules](../TRANSLATION_RULES.md) for current work. Read individual records only when their detailed implementation evidence is needed.
+Use the [active plan](../CONTEXTUAL_CONTROLS_PLAN.md), [remaining control inventory](../CONTROL_PLACEMENT_MAP.md), [workspace contracts](../WORKSPACE_CONTRACTS.md) and [translation rules](../TRANSLATION_RULES.md) for current work. Read individual records only when their detailed implementation evidence is needed.
 
 Historical references to mobile layouts and 390px browser checks record past work, not current requirements. Current UI scope is desktop and landscape layouts at viewport widths of at least 700 CSS pixels; portrait mobile compatibility is out of scope.
 

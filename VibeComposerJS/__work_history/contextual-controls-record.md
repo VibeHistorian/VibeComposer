@@ -667,3 +667,17 @@ Paths below are relative to `frontend/src/app/`:
 | Existing validation | `frontend/scripts/section-selection.test.cjs`, `arrangement-overview.test.cjs`, `audio-playback.test.cjs` (project-relative) | Update interaction expectations and protect existing behavior |
 
 Implementation stages carry their own validation gates above; completed checkpoint evidence is recorded at the top of this document.
+
+## Angular backlog audit (2026-12-05)
+
+- **Harmony spiciness.** The transport control saves the per-slot spice chance in project harmony settings. Global Compose and global/section rerolls share the seeded generator. The independent spice stream preserves progression draws; realized Chordlets feed the shared harmony consumers. See [the spiciness checks](../frontend/scripts/harmony-spiciness.test.cjs).
+
+- **Starting and ending roots.** The Chordlet **Select** popup filters seeded progression candidates by optional starting and ending roots, auditions them, and applies the selected progression at global, section or all-section scope. These constraints belong to the picker session. The tests cover transposition, short progressions and the generation strategies. See [the progression picker](../frontend/src/app/core/project/project-progression-reroll.ts).
+
+- **Section chord durations and phrase chord inference.** The phrase inspector edits the selected section’s Chordlets and beat durations as a draft. It expands effective harmony across the section and preserves total beats. Infer uses the open draft’s pitched notes, including imported MIDI, and the current section key and scale. The popup auditions alternatives at section tempo. Popup Apply updates the chord draft. Apply to Section commits once within the open editor’s history boundary. Reset restores the opening draft. See [the phrase harmony checks](../frontend/scripts/phrase-harmony.test.cjs).
+
+- **Arrangement orchestration and variations.** Procedural anticipation and release cycles use contextual track presence. Variation planning, selection indicators, inspection, explicit insertion/replacement, typed strengths and detached Apply/Cancel are wired through the shared project and phrase paths. See [the variation checks](../frontend/scripts/arrangement-variations.test.cjs).
+
+- **Per-control locks.** Global musical controls expose an accessible lock in quick settings and the inspector. Shift+RMB toggles the individual global parameter lock or releases an existing section override. Combined fields support individual members and a dashed partial-lock state. Locks are track-owned, persist through history and JSON, and retain settings during reroll and Compose while allowing manual edits. Array-valued settings can be locked as a field. Instrument identity retains a separate lock. See [the scoped settings checks](../frontend/scripts/parts/scoped-settings.cjs) and [the history checks](../frontend/scripts/parts/history.cjs).
+
+- **External soundfonts.** Settings and transport can load local SF2 files for internal playback, audition and export. Projects save the selected filename, with bank data held in the current session. See [the instrument guide](../frontend/src/app/core/audio/README.md).

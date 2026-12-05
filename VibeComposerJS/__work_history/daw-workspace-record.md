@@ -74,3 +74,13 @@ The next buildout phase is specified in [CONTEXTUAL_CONTROLS_PLAN.md](contextual
 - Keep full parameter sets in the inspector and the song canvas as the visual anchor. Avoid rebuilding the legacy Java control wall as one large form.
 - Keep the all-notes score useful for arrangement context, and use the selected track's piano roll or drum grid for precise edits.
 - Use semantic theme variables from `frontend/src/styles.css`; add shared tokens there when a reusable value is missing.
+
+## Delivered workspace and enduring contracts (2026-12-05)
+
+The redesign delivered a single workspace with persistent Tracks and transport, contextual editors, in-canvas phrase editing, and shared score/output. Live layout, interaction and state contracts are maintained in [the workspace guide](../WORKSPACE_CONTRACTS.md).
+
+The original workspace plan also referenced the [legacy Java screenshot](../frontend/LEGACY_java_vibecomposer26.png) and a split-parts moodboard. The Java UI served as a functional reference for the rewrite.
+
+### Individual track quick settings
+
+Global and section role groups expose a `?` toggle for individual track quick settings. This view replaces the shared quick controls with numbered track rows and thin separators, using each track's global or section scope. Numbers sit vertically centered to the left of the controls in a one-character-wide column, wrapping multi-digit orders without adding row height. It keeps the panel above the score even on shorter windows and allows more panel height while retaining a usable score.

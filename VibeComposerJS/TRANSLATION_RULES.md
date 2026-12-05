@@ -1,6 +1,6 @@
 # VibeComposerJS Translation Rules
 
-These rules define translation constraints and implementation conventions. Workspace behavior lives in [DAW_REDESIGN_PLAN.md](DAW_REDESIGN_PLAN.md); remaining migration work lives in [CONTEXTUAL_CONTROLS_PLAN.md](CONTEXTUAL_CONTROLS_PLAN.md).
+These rules define translation constraints and implementation conventions. Workspace behavior lives in [workspace contracts](WORKSPACE_CONTRACTS.md); remaining migration work lives in [CONTEXTUAL_CONTROLS_PLAN.md](CONTEXTUAL_CONTROLS_PLAN.md).
 
 0. **The Angular translation project is in a buildout stage.** Breaking changes and replacing existing TypeScript, HTML, or CSS are acceptable when needed to meet the project goals.
 
@@ -18,7 +18,7 @@ These rules define translation constraints and implementation conventions. Works
 
    Melody parameter creation/rerolls intentionally broaden Java's GUI defaults: Speed spans −100–100, secondary Pause spans 0–65%, and Direction, Ending, Style and Form vary. These choices use a separate seeded stream keyed by stable Melody order; retain the original creation draws so pattern seeds and unrelated settings keep their existing sequence. Fixed-setting phrase generation and Java algorithm fixtures remain unchanged.
 
-3. **Port generation behavior, not the legacy control layout.** Follow [DAW_REDESIGN_PLAN.md](DAW_REDESIGN_PLAN.md) for workspace layout and interaction, the [project ownership guide](frontend/src/app/core/project/README.md) for settings and state ownership, [CONTEXTUAL_CONTROLS_PLAN.md](CONTEXTUAL_CONTROLS_PLAN.md) for future implementation scope, and [CONTROL_PLACEMENT_MAP.md](CONTROL_PLACEMENT_MAP.md) for Melody scopes, role exceptions, exclusions and Java lookups.
+3. **Port generation behavior, not the legacy control layout.** Follow [workspace contracts](WORKSPACE_CONTRACTS.md) for workspace layout and interaction, the [project ownership guide](frontend/src/app/core/project/README.md) for settings scopes and state ownership, [CONTEXTUAL_CONTROLS_PLAN.md](CONTEXTUAL_CONTROLS_PLAN.md) for future implementation scope, and [CONTROL_PLACEMENT_MAP.md](CONTROL_PLACEMENT_MAP.md) for role exceptions, exclusions and Java lookups.
 
 4. **Use historical project commands; commit each gesture once.**
 

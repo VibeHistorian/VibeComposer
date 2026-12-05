@@ -272,3 +272,32 @@ Main rerolls and count increases also choose Arpeggio note direction from all su
 ## Implemented P6d drum kit rerolls (2026-10-10)
 
 Drums now follows `createRandomDrumPanels` for sorted pitch sampling, kick/snare coverage with at least three eligible reroll targets, duplicate thinning and the distinct add-track candidate pool. Untouched/locked drums count toward coverage. `setupBlueprintedDrum` uses the final pitch's `DrumDefaults` family, multiplier, velocity bounds, shift/swing/offset, blueprint resets, dense-kit FULL→ALT adjustment, baked pauses and 5% one-hit growth. Count increases reuse existing non-straight swing. Patterns/Fills/instrument opt-outs remain supported; Ghosts/Dynamic, MELODY1 and Overrandomize remain P5-dependent exclusions. See contextual P6d and `core/music/drum-reroll.ts`; the Java oracle extracts the production pitch block verbatim for 480 comparisons. This supersedes older notes deferring drum GUI pause baking/growth.
+
+## Placement entries retired from the active map (2026-12-05)
+
+### Melody setting scopes
+
+Project-wide melody controls live in **Project Settings → Melody** and are saved in the project's `melodyGlobal`, alongside Contextual Melody (enabled by default). **Settings → New Project Defaults → Melody** supplies defaults when creating a project.
+
+| Project-wide settings | Melody track settings in the inspector |
+| --- | --- |
+| Target mode, Target variation, Directions from progression, Force first outline | Target direction; Melody Low MIDI, Melody High MIDI, Melody Tension |
+| Avoid | Chord, Tonic and Mode target percentages; Emphasize key |
+| Pattern effect | Max direction changes |
+| Seven catalogue block-type weights; Change preference | New blocks |
+| — | Fill pauses per chord |
+| Phrase bars, beats per bar, chromatic approaches and Compose range randomization | Ending, Style and Form (one stack of three compact selectors) |
+
+Track settings use the normal track base → section role → section track resolution, mixed selection, inherited reset, copy/freeze, history and project persistence. Automatic target preparation reads each track's base Target direction on Compose and enabled Regenerate, retaining explicit section target arrays. Contextual Melody reads the resolved direction for each phrase. The removed project-wide Melody pattern flip does not affect a track's custom-duration/grid Pattern flip.
+
+Global Melody controls use a plain settings layout with centered knob labels. Melody pattern flip and its published-onset inversion are removed. Compose range randomization writes eligible Melody track ranges; Regenerate retains them.
+
+### Java lookups for delivered controls
+
+| Work | Java reference | Angular placement |
+| --- | --- | --- |
+| Arrangement variations | `gui/ArrangementGUI.java`: `arrangementVariationChance`, `arrangementPartVariationChance`; `Popups/ArrangementPartInclusionPopup.java`; `Section` variation data | Canvas indicators and variation popup. Choices are saved separately from chances and presence. |
+| Global humanization | `gui/ExtraSettingsGUI.java`: `humanizeNotes` and its generation consumer | Project Settings → General. Seeded timing and duration offsets run in the shared note layout. |
+| MIDI padding | `gui/ExtraSettingsGUI.java`: `padGeneratedMidi`, `padGeneratedMidiValues`, `MidiGenerator.OutputOptions` | Project Settings → MIDI. Per-role minimum track counts apply during composition MIDI export. |
+| Section velocity scaling | `gui/ArrangementGUI.java`: `arrangementScaleMidiVelocity`; saved `scaleMidiVelocityInArrangement` | Section inspector per-role dB knobs with explicit MIDI velocity mapping, separate from mixer gain. |
+| Compose BPM bounds | `gui/ExtraSettingsGUI.java`: `bpmLow`, `bpmHigh` | Project Settings → General sets the range for tempo randomization on Compose. |

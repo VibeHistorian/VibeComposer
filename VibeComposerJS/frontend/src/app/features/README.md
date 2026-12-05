@@ -9,7 +9,7 @@ Keep translated music behavior in focused feature components, embedded where the
 
 ## Angular ownership
 
-Current layout and state contracts are defined in [the workspace guide](../../../../DAW_REDESIGN_PLAN.md). Follow [the active backlog](../../../../CONTEXTUAL_CONTROLS_PLAN.md) for remaining translation work; completed delivery evidence lives in [the work history](../../../../__work_history/README.md).
+Current layout and state contracts are defined in [the workspace guide](../../../../WORKSPACE_CONTRACTS.md). Follow [the active backlog](../../../../CONTEXTUAL_CONTROLS_PLAN.md) for remaining translation work; completed delivery evidence lives in [the work history](../../../../__work_history/README.md).
 
 - Keep app-wide project/session services and the Wails bridge in `core/`.
 - Keep music-domain behavior with the feature component that owns the interaction, even when that component is embedded in the workspace canvas.

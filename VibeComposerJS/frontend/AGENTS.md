@@ -1,6 +1,6 @@
 # Frontend entry map
 
-Product contracts are authoritative in [translation rules](../TRANSLATION_RULES.md), [workspace contracts](../DAW_REDESIGN_PLAN.md) and the [contextual controls backlog](../CONTEXTUAL_CONTROLS_PLAN.md). Use the [control placement map](../CONTROL_PLACEMENT_MAP.md) for Java lookups. This file is a navigation aid; keep detailed rules with their existing owners.
+Product contracts are authoritative in [translation rules](../TRANSLATION_RULES.md), [workspace contracts](../WORKSPACE_CONTRACTS.md) and the [contextual controls backlog](../CONTEXTUAL_CONTROLS_PLAN.md). Use the [control placement map](../CONTROL_PLACEMENT_MAP.md) for Java lookups. This file is a navigation aid; keep detailed rules with their existing owners.
 
 ## Find the owner
 

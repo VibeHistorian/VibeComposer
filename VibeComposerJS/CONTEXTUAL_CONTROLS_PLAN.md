@@ -1,18 +1,19 @@
 # Contextual controls: future work
 
-Scope revised 2026-10-28; far-future audio-track candidate recorded 2026-11-10. Only the items under Planned work are implementation commitments. Other Java differences below are outside this plan and must not be promoted into work without a new scope decision.
+[Completed contextual controls](__work_history/contextual-controls-record.md)
 
-Use [translation rules](TRANSLATION_RULES.md), [workspace contracts](DAW_REDESIGN_PLAN.md), the [frontend entry map](frontend/AGENTS.md), and the [project ownership guide](frontend/src/app/core/project/README.md) for enduring implementation contracts. [CONTROL_PLACEMENT_MAP.md](CONTROL_PLACEMENT_MAP.md) owns Java symbol lookups, Melody setting scopes and exclusions. Do not duplicate those rules or completed checkpoint narratives here.
+Scope reviewed 2026-12-05. Only the items under Planned work are implementation commitments. Other Java differences below are outside this plan and must not be promoted into work without a new scope decision.
+
+Use [translation rules](TRANSLATION_RULES.md), [workspace contracts](WORKSPACE_CONTRACTS.md), the [frontend entry map](frontend/AGENTS.md), and the [project ownership guide](frontend/src/app/core/project/README.md) for enduring implementation contracts. [CONTROL_PLACEMENT_MAP.md](CONTROL_PLACEMENT_MAP.md) owns Java symbol lookups and exclusions. Do not duplicate those rules or completed checkpoint narratives here.
 
 ## Planned work
 
 The following groups describe scope, not a mandatory delivery order. Define interactions between timing, variations, section instruments, locks and links before implementing their shared resolution paths.
 
-### Harmony: spice policies and first/last chord
+### Harmony spice options and persistent progression constraints
 
-- Add spice chance, allowed spice families, parallel spice chance, force-to-scale behavior and slash-chord chance, following their actual Java harmony consumers.
-- Add first- and last-chord constraints to progression generation. Define how constraints interact with the selected harmony strategy, short progressions and explicit Chordlet edits.
-- Store these as project harmony-generation settings, separate from track reroll policies. Explicit chord editing must remain an intentional user action.
+- Add controls for allowed spice families, parallel spice chance, force-to-scale behavior and slash-chord chance. Trace the relevant Java consumers and integrate the options with the project’s existing spiciness setting.
+- Extend first/last-chord constraints beyond the Chordlet picker session. Define saved project settings for automatic progression generation and decide whether a constraint specifies a root or a chord quality as well. Define how constraints interact with progression strategy, short progressions and explicit Chordlet edits.
 - Validate seeded generation, saved policy values, history and the resulting shared harmony used by dependent parts and exports.
 
 ### Global custom chord durations
@@ -20,15 +21,12 @@ The following groups describe scope, not a mandatory delivery order. Define inte
 - Add editable project-level durations alongside the primary Chordlets, with validated positive beat values and explicit reset to default timing.
 - Define how durations follow chord add/remove/reorder and progression generation, and how section duration overrides inherit or replace them.
 - Resolve chord boundaries once for all roles, phrase dependencies, score, playback, loops and MIDI/audio export. Persist durations with project history and JSON/session state.
-- Show a compact width-based display of the durations as a proportion of the total (i.e. 2 beats resulting in a 2x shorter line than a 4 beat chord) 
+- Show each slot’s duration as a proportion of the total width. A two-beat slot is half as wide as a four-beat slot.
 
-### Scale and chord inference from an open phrase
+### Scale inference from an open phrase
 
-- The phrase inspector's Harmony section edits the selected section's chordlets and beat durations as a draft. It expands the effective harmony across the section and preserves its total beats when committing the chord slots.
-- Infer uses the open draft's pitched notes and the section's current key and scale. The popup auditions alternative progressions and durations with the phrase's instrument at section tempo. Popup Apply updates the chord draft. Apply to Section commits one project history step within the open editor's history boundary. Reset restores the editor's opening harmony draft.
-- Add candidate scale inference and explicit application to a project or section context. Keep note pitch changes under the phrase editor's own Apply actions.
-- Use the phrase editor's MIDI import workflow as the entry point for imported material. This replaces the dedicated MIDI drop area and Melody-specific imported-source inference proposal; do not introduce a second import/source system.
-- Validate representative generated/manual/imported phrases, candidate stability, scoped application, persistence and shared harmony consumers.
+- Infer candidate scales from the open phrase draft, including material imported through the phrase editor’s MIDI import workflow. Offer explicit application to project or section context. Keep note pitch changes under the phrase editor’s own Apply actions.
+- Validate representative generated, manual and imported phrases, candidate stability, scoped application, persistence and shared harmony consumers.
 
 ### Global swing, swing unit and beat duration multiplier
 
@@ -47,17 +45,11 @@ The following groups describe scope, not a mandatory delivery order. Define inte
 
 ### Arrangement variations
 
-Implementation slices and musical design live in [the arrangement variations plan](ARRANGEMENT_VARIATIONS_PLAN.md). The engine, inspection/draft workflow, behavior preferences, contextual planning, static adapters, boundary cuts, Arp fills and velocity envelopes are implemented. Follow-ups include subdivision/register ramps and editing/replacement of existing popup choices and further typed strengths. Explicit insertion is available through the section header + picker. Project Settings → Variations sets reroll eligibility and strength for future choices. Settings → New Project Defaults supplies the initial values for blank projects. Continue with automated output checks and musical principles; soundfont/synth audition is optional feedback. The plan defines future policy-versus-realization and authored-choice ownership contracts.
-
-- Define supported section-wide and section-part variations and their actual musical consumers. Keep variation-generation chances separate from realized choices and track presence.
-- Add indicators in the arrangement canvas and a popup for inspecting, enabling, disabling and rerolling variations in the selected context.
-- Distinguish variation state from selection, presence, customized settings and manual phrases. Give indicators accessible labels and keyboard/device alternatives without changing cell/track selection behavior.
-- Define precedence against explicit musical overrides and manual phrases, and the effect of Compose, role reseeding, presence rerolls, duplication and reset.
-- Persist realized choices and policies; use deterministic streams and shared resolved output for score, dependencies, playback and export. Popup Apply commits once; Cancel publishes nothing.
+The [arrangement variations plan](ARRANGEMENT_VARIATIONS_PLAN.md) tracks shared harmony and timing, additional fills and ramps, Melody-source events and interactions with locks and links.
 
 ### Instrument pool presets
 
-- Add named, configurable instrument pools that users can select for instrument choices and rerolls. Pool presets contain instrument membership, not track settings or manual phrases.
+- Extend the built-in instrument pool selector with named, user-configurable pools for instrument choices and rerolls. Pool presets contain instrument membership, not track settings or manual phrases.
 - Support creating, editing, deleting, importing and exporting pools, plus resetting to app defaults. Define reset behavior for custom pools and current selections before implementation.
 - Validate instruments and percussion compatibility, empty/duplicate entries, name collisions, deleted presets and invalid imports. Specify how current track instruments outside a selected pool are displayed and treated on the next reroll.
 - Separate the reusable preset library from project references or snapshots so exported projects have explicit, reproducible pool membership on another installation. Define history for project selection and independent persistence for the library.
@@ -71,12 +63,10 @@ Implementation slices and musical design live in [the arrangement variations pla
 - Resolve instruments at section boundaries for playback and export. Handle overlapping notes and pickup/tail notes by their owning section; avoid program changes retimbreing another active voice on a shared MIDI channel.
 - Define channel allocation/export strategy, percussion compatibility, source deletion and interaction with pool presets, parameter links and randomization locks.
 
-### Per-control randomization locks
+### Instrument and linked-value locks
 
-- Implemented for global musical track controls: compact **🔒︎** buttons sit on the bottom border of the shared control frames in both quick settings and the inspector. Inspector categories use border-crossing legends. Settings → Shortcuts → General provides Toggle parameter lock / unfreeze (Shift+RMB by default): it toggles an individual global parameter lock or releases an existing section override without creating one. Combined members are targeted separately; partial locks use the shared dashed accent. Combined controls share their key set; lock state is track-owned and survives history and project persistence. Reroll and Compose retain locked values; manual edits, including role-group edits, remain effective. Instrument identity and future linked-value semantics remain separate work.
-- Persist lock state with project history and provide keyboard activation and accessible state labels. Keep whole-track locks and section inheritance/customization distinct.
-- Replace dedicated instrument-lock buttons with the instrument parameter's lock while preserving clear semantics.
-- Define lock granularity for combined controls and arrays, copy/duplication behavior, and precedence with linked values. Locking a linked destination must have an explicit meaning rather than silently breaking or freezing its link.
+- Replace dedicated instrument-lock buttons with the instrument parameter’s lock while preserving existing lock behavior and accessibility.
+- Define how the unified instrument lock behaves during copy and duplication. Specify how individual and combined parameter locks interact with linked values.
 
 ### General parameter linking
 
@@ -107,10 +97,10 @@ These are scope boundaries, not a deferred delivery queue. Existing exclusions a
 | Harmony generation | Java repeat policy, chord formula and long-progression similarity controls; Java N/S/Dd shortcuts; copy-generated-chords preference. |
 | Melody custom durations | Optional non-strict duration reassignment and MIDI transfer inside the duration popup. Dedicated Java duration-oracle evidence remains a validation gap, not a claim of full parity. |
 | Drum-driven Melody accents | `melodyRhythmAccents`, mode and pocket postprocessing. Do not fold these into part Accent or implicitly add them to sidechaining. |
-| Imported Melody source | Java's dedicated imported-Melody source/scale policy and separate drop area stay excluded; use the planned phrase-editor inference and explicit Apply workflow. |
+| Imported Melody source | Java's dedicated imported-Melody source/scale policy and separate drop area stay excluded; use the phrase editor’s MIDI import and the scale inference proposed above. |
 | Other global musical/output rules | Arpeggio-affects-BPM, global note-length multiplier, MIDI stretch, and Java global force-scale rules. |
 | Automatic/batch behavior | Compose timing randomization, ordered transpose generation, automatic sidechaining, pattern-pause policy, transpose batch actions and automatic reset of customized settings on Compose. Dedicated section recompose/replace actions are also outside scope. |
-| Other preferences | Java playback-position/pause/start/snap/preview options, configurable MIDI CC/channel-copy behavior, external soundbank loading, velocity-value/pattern presentation options, regeneration-history policy, timestamp preference and permissive out-of-range values. |
+| Other preferences | Java playback-position/pause/start/snap/preview options, configurable MIDI CC/channel-copy behavior, velocity-value/pattern presentation options, regeneration-history policy, timestamp preference and permissive out-of-range values. |
 | Instrument policy beyond presets | Java-specific banned-instrument/all-instrument/reinitialization switches need not be reproduced as separate controls. Design preset membership and reset behavior directly. |
 
 ## Validation for future changes
@@ -118,5 +108,3 @@ These are scope boundaries, not a deferred delivery queue. Existing exclusions a
 For each slice, trace UI → saved model → effective resolver → musical/output consumer. Define defaults, scope precedence, manual ownership, reset/copy behavior, validation, history and JSON/session persistence before exposing an active control. Keep random streams explicit and distinguish Java comparisons from intentional Angular behavior.
 
 Run the relevant checks from the [frontend test guide](frontend/scripts/README.md). Build production assets before affected browser suites. Review both editors, expanded/collapsed headers, mixed scopes, section ranges, keyboard/device alternatives and history/persistence. Include 30-track layouts at 1440/780px and the arrangement zoom/device-scale matrix when changes affect workspace layout. Record fresh evidence for each delivered slice; do not treat old test counts as acceptance.
-
-Arrangement prerequisite delivered: Angular now uses procedural anticipation/release cycles and contextual orchestration instead of Java templates and independent presence rolls. See the project ownership guide's Arrangement intent and orchestration section for preference semantics, streams and derived intent. Static variations and their inspection/draft controls are implemented; remaining policy and musical slices are tracked in the arrangement variations plan.
