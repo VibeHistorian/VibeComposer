@@ -1,10 +1,12 @@
 export interface AppInfo {
   name: string;
   version: string;
+  midiFileDrag: boolean;
 }
 
 interface WailsApp {
   GetAppInfo(): Promise<AppInfo>;
+  DragMidiFile(name: string, midiBase64: string): Promise<boolean>;
 }
 
 declare global {
@@ -25,6 +27,16 @@ export async function getAppInfo(): Promise<AppInfo | null> {
   }
 
   return app.GetAppInfo();
+}
+
+export async function dragMidiFile(name: string, bytes: Uint8Array): Promise<boolean> {
+  const app = window.go?.main?.App;
+  if (!app?.DragMidiFile) return false;
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
+  }
+  return app.DragMidiFile(name, btoa(chunks.join('')));
 }
 
 export function openInSystemBrowser(url: string): boolean {

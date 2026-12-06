@@ -77,10 +77,6 @@ func runDesktop(appOptions *options.App) error {
 		return err
 	}
 
-	if appOptions.Menu != nil {
-		return wails.Run(appOptions)
-	}
-
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -104,12 +100,16 @@ func runDesktop(appOptions *options.App) error {
 	defSubclassProc := comctl32.NewProc("DefSubclassProc")
 	var subclass uintptr
 	subclass = windows.NewCallback(func(hwnd uintptr, message uint32, wParam, lParam, id, _ uintptr) uintptr {
+		if message == wmMidiFileDrag && handleMidiFileDrag(windows.HWND(hwnd)) {
+			return 0
+		}
 		// Bare Alt and F10 can ask Windows to focus the menu even in a
 		// window with no menu bar. Leave character commands such as Alt+Space alone.
-		if message == wmSysCommand && wParam&systemCommandMask == scKeyMenu && lParam == 0 {
+		if appOptions.Menu == nil && message == wmSysCommand && wParam&systemCommandMask == scKeyMenu && lParam == 0 {
 			return 0
 		}
 		if message == wmNCDestroy {
+			midiDragWindow.CompareAndSwap(hwnd, 0)
 			removeWindowSubclass.Call(hwnd, subclass, id)
 		}
 		result, _, _ := defSubclassProc.Call(hwnd, uintptr(message), wParam, lParam)
@@ -132,7 +132,9 @@ func runDesktop(appOptions *options.App) error {
 			count, _ := windows.GetClassName(windows.HWND(wParam), &className[0], int32(len(className)))
 			if windows.UTF16ToString(className[:count]) == windowClass {
 				if installed, _, _ := setWindowSubclass.Call(wParam, subclass, altMenuSubclassID, 0); installed == 0 {
-					log.Print("Could not install Windows Alt menu filter")
+					log.Print("Could not install Windows window subclass")
+				} else {
+					midiDragWindow.Store(wParam)
 				}
 				stopWatching()
 			}
@@ -143,7 +145,7 @@ func runDesktop(appOptions *options.App) error {
 	hookHandle, _, err := setWindowsHook.Call(whCBT, watchActivation, 0, uintptr(windows.GetCurrentThreadId()))
 	hook = hookHandle
 	if hook == 0 {
-		log.Printf("Could not watch for the Wails window to install the Windows Alt menu filter: %v", err)
+		log.Printf("Could not watch for the Wails window to install its Windows subclass: %v", err)
 	}
 	defer stopWatching()
 	return wails.Run(appOptions)

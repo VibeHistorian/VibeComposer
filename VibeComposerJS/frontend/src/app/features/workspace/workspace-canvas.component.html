@@ -397,6 +397,10 @@
           <footer class="score-display-header" aria-label="Score edit actions">
             <vc-select id="phrase-lane" aria-label="Phrase lane" [options]="edit.laneOptions"
               [value]="edit.lane()" (valueChange)="edit.setLane($event)" />
+            @if (midiDragAvailable()) {
+              <vc-midi-drag-tile label="Drag phrase MIDI, including unapplied edits, to another app" [disabled]="!edit.draftReady()"
+                (startDrag)="edit.exportPhrase('project', true)" (download)="edit.exportPhrase()" />
+            }
             <button type="button" class="vc-button" [disabled]="!edit.draftReady()"
               vcTooltip="Download the current phrase as a MIDI file, including unapplied edits."
               (click)="edit.exportPhrase()">Export Phrase</button>

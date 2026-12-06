@@ -1,4 +1,5 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
+import { MIDI_DRAG_AVAILABLE, MidiDragTileComponent } from '../../shared/midi-drag-tile.component';
 import { LiveRecordingService } from '../../core/audio/live-recording.service';
 import { ProjectTabsComponent } from '../project-tabs/project-tabs.component';
 import { drumSelectionSlot, projectDrumPitches, resolvedDrumSlots } from '../../core/project/project-drum-kit';
@@ -92,13 +93,14 @@ const ROLE_NAMES: Readonly<Record<ArrangedPart, string>> = {
 
 @Component({
   selector: 'vc-workspace-canvas',
-  imports: [TooltipDirective, ProjectTabsComponent, MenuSelectComponent, ContextMenuComponent, NgTemplateOutlet, SectionContextEditorComponent, ArrangementOverviewComponent, PartSettingsEditorComponent, PartScopeActionsComponent, EditWorkspaceComponent, ScoreCanvasComponent, ScoreChordLabelsDirective, CompactKnobComponent, CompactToggleComponent, MixButtonsComponent, SelectComponent, TrackGenerationPolicyComponent, CdkScrollable],
+  imports: [TooltipDirective, MidiDragTileComponent, ProjectTabsComponent, MenuSelectComponent, ContextMenuComponent, NgTemplateOutlet, SectionContextEditorComponent, ArrangementOverviewComponent, PartSettingsEditorComponent, PartScopeActionsComponent, EditWorkspaceComponent, ScoreCanvasComponent, ScoreChordLabelsDirective, CompactKnobComponent, CompactToggleComponent, MixButtonsComponent, SelectComponent, TrackGenerationPolicyComponent, CdkScrollable],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:resize)': 'updatePartSettingsLayout()' },
   templateUrl: './workspace-canvas.component.html',
   styleUrl: './workspace-canvas.component.css',
 })
 export class WorkspaceCanvasComponent {
+  protected readonly midiDragAvailable = inject(MIDI_DRAG_AVAILABLE);
   private readonly contextOverlay = inject(Overlay);
   readonly trackMenus = computed(() => {
     const tracks = this.projectTracks();

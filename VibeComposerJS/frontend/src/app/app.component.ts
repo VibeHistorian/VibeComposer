@@ -21,10 +21,12 @@ import { WorkspaceCanvasComponent } from './features/workspace/workspace-canvas.
 import { WorkspaceUiService } from './core/ui/workspace-ui.service';
 import { translateJavaConfig } from './core/project/java-config-translator';
 import { isEditingText, usesArrowKeys, usesSpaceKey } from './shared/keyboard-shortcuts';
+import { MIDI_DRAG_AVAILABLE, MidiDragTileComponent } from './shared/midi-drag-tile.component';
+import { dragMidiFile } from './core/wails/wails-api';
 
 @Component({
   selector: 'vc-root',
-  imports: [TooltipDirective, DialogModule, CdkMenuModule, TransportDockComponent, WorkspaceCanvasComponent],
+  imports: [TooltipDirective, DialogModule, CdkMenuModule, TransportDockComponent, WorkspaceCanvasComponent, MidiDragTileComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
@@ -64,6 +66,7 @@ export class AppComponent {
     { letter: 'I', target: 'part-inspector', label: 'Scroll to inspector' },
   ];
   readonly projectMessage = signal('');
+  protected readonly midiDragAvailable = inject(MIDI_DRAG_AVAILABLE);
   readonly multipleTabsWarning = signal(false);
   readonly openingProject = signal(false);
   readonly hosted = inject(HostedContentService);
@@ -173,14 +176,20 @@ export class AppComponent {
     this.projectMessage.set('Project settings exported.');
   }
 
-  exportMidi(routing: MidiExportRouting = 'project'): void {
+  async exportMidi(routing: MidiExportRouting = 'project', drag = false): Promise<void> {
     try {
       const project = this.project();
       const { bytes, warning } = exportCompositionMidi(project, this.midi.drumMapping(), this.preferences.midiPpq(), routing);
-      downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), exportFilename(project, this.preferences.exportNameFields()), 'mid');
-      this.projectMessage.set(warning ? `MIDI exported. ${warning}` : 'MIDI exported.');
+      const name = exportFilename(project, this.preferences.exportNameFields());
+      if (drag) {
+        if (await dragMidiFile(name, bytes)) this.projectMessage.set(warning ? `MIDI dropped. ${warning}` : 'MIDI dropped.');
+      } else {
+        downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), name, 'mid');
+        this.projectMessage.set(warning ? `MIDI exported. ${warning}` : 'MIDI exported.');
+      }
     } catch (error) {
-      this.projectMessage.set(error instanceof Error ? `Could not export MIDI: ${error.message}` : 'Could not export MIDI.');
+      const action = drag ? 'drag' : 'export';
+      this.projectMessage.set(`Could not ${action} MIDI${error ? `: ${error instanceof Error ? error.message : String(error)}` : '.'}`);
     }
   }
 

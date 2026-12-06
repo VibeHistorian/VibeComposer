@@ -3,6 +3,7 @@ export namespace main {
 	export class AppInfo {
 	    name: string;
 	    version: string;
+	    midiFileDrag: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppInfo(source);
@@ -12,6 +13,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
 	        this.version = source["version"];
+	        this.midiFileDrag = source["midiFileDrag"];
 	    }
 	}
 

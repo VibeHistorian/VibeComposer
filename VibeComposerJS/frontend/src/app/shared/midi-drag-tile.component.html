@@ -1,0 +1,4 @@
+<button type="button" class="midi-drag-tile" [attr.aria-label]="label()" [vcTooltip]="label() + '. Press Enter to download.'"
+  [disabled]="disabled()" (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)"
+  (pointerup)="endGesture($event)" (pointercancel)="endGesture($event)" (lostpointercapture)="endGesture($event)"
+  (click)="$event.detail === 0 && download.emit()">✥</button>

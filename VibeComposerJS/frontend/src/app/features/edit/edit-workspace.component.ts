@@ -36,6 +36,7 @@ import { MAX_MIDI_IMPORT_BYTES } from '../../core/music/midi-import-limits';
 import { exportPhraseMidi, type MidiExportResult } from '../../core/music/midi-export';
 import type { MidiExportRouting } from '../../core/music/midi-export-routing';
 import { downloadProjectFile } from '../../core/project/download-file';
+import { dragMidiFile } from '../../core/wails/wails-api';
 import { exportFilename, safeExportName } from '../../core/project/export-filename';
 import { includeNoteBounds, sectionPhraseBounds } from '../../core/music/phrase-bounds';
 import { sectionChordDurations, sectionDurationBeats, sectionProject, sectionTranspose } from '../../core/music/section-context';
@@ -255,15 +256,20 @@ export class EditWorkspaceComponent {
       this.midi.drumMapping(), this.preferences.midiPpq(), slots, routing) };
   }
 
-  exportPhrase(routing: MidiExportRouting = 'project'): void {
+  async exportPhrase(routing: MidiExportRouting = 'project', drag = false): Promise<void> {
     this.phraseMidiWarning.set(null);
     try {
       const { bytes, name, warning } = this.phraseExport(routing);
-      downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), name, 'mid');
+      if (drag) {
+        if (!await dragMidiFile(name, bytes)) return;
+      } else {
+        downloadProjectFile(new Blob([bytes], { type: 'audio/midi' }), name, 'mid');
+      }
       this.applyError.set(null);
       if (warning) this.phraseMidiWarning.set({ text: warning, retry: routing === 'project' });
     } catch (error) {
-      this.applyError.set(error instanceof Error ? `Could not export phrase: ${error.message}` : 'Could not export phrase.');
+      const action = drag ? 'drag' : 'export';
+      this.applyError.set(`Could not ${action} phrase${error ? `: ${error instanceof Error ? error.message : String(error)}` : '.'}`);
     }
   }
 

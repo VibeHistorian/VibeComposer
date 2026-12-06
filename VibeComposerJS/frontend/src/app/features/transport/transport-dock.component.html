@@ -80,12 +80,11 @@
 
   <div class="transport-tools project-tools" role="group" aria-label="Project actions">
     <div class="transport-project">
-
-    <label class="seed-control"><input aria-label="Generation seed" inputmode="numeric" [value]="seedInput()"
-      vcTooltip="Generation seed (0 chooses a random seed on Compose). Right-click: reset to 0. Middle-click: randomize."
-      (contextmenu)="resetSeed($event)" (mousedown)="seedMouseDown($event)" (auxclick)="randomizeSeed($event)"
-      (change)="updateSeed($event)" (keydown.enter)="$any($event.target).blur()" /></label>
-
+      <ng-content select="[transportMidiDrag]" />
+      <label class="seed-control"><input aria-label="Generation seed" inputmode="numeric" [value]="seedInput()"
+        vcTooltip="Generation seed (0 chooses a random seed on Compose). Right-click: reset to 0. Middle-click: randomize."
+        (contextmenu)="resetSeed($event)" (mousedown)="seedMouseDown($event)" (auxclick)="randomizeSeed($event)"
+        (change)="updateSeed($event)" (keydown.enter)="$any($event.target).blur()" /></label>
       <span [vcTooltip]="key() + ' ' + scaleDefinitions[project().scale].label.toUpperCase() + ' | ' + project().tempoBpm + ' BPM | SEED ' + project().seed" vcTooltipInstant>SEED {{ project().seed }}</span>
     </div>
     <ng-content select="[transportHistory]" />
