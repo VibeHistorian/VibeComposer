@@ -855,23 +855,42 @@ test('wheel selects remember values without DOM writes or synthetic change event
     set value(value) { assert.fail('wheel must not set DOM value'); },
     dispatchEvent() { assert.fail('wheel must not dispatch a synthetic DOM event'); } };
   component.element = { nativeElement: select };
-  component.options.set([{ value: '', label: 'Mixed', disabled: true }, 'A', 'B']);
+  component.options.set([{ value: '', label: 'Mixed', disabled: true }, 'A', 'B', 'C']);
   component.value.set('A');
   component.valueChange.emit = value => changes.push(value);
   const event = (deltaY, extra = {}) => ({ deltaY, preventDefault() {}, stopPropagation() {}, ...extra });
   component.onWheel(event(1)); assert.equal(component.selectedValue(), 'B');
+  component.onWheel(event(1)); assert.equal(component.selectedValue(), 'C');
   component.onWheel(event(1)); assert.equal(component.selectedValue(), 'A');
-  component.onWheel(event(-1)); assert.equal(component.selectedValue(), 'B');
-  assert.deepEqual(changes, ['B', 'A', 'B']);
+  component.onWheel(event(-1)); assert.equal(component.selectedValue(), 'C');
+  assert.deepEqual(changes, ['B', 'C', 'A', 'C']);
   component.onWheel(event(1, { ctrlKey: true }));
   component.onWheel(event(1, { metaKey: true }));
   component.onWheel(event(0));
   component.combobox.disabled.set(true); component.onWheel(event(1));
-  assert.equal(changes.length, 3);
+  assert.equal(changes.length, 4);
   component.value.set('A'); // Same bound value does not overwrite a remembered gesture.
-  assert.equal(component.selectedValue(), 'B');
+  assert.equal(component.selectedValue(), 'C');
   component.value.set('B'); component.value.set('A');
   component.restoreValue(); assert.equal(component.selectedValue(), 'A');
+});
+
+test('numeric wheel selects increase upward, skip disabled choices, and stop at both bounds', () => {
+  const { load } = fixture();
+  const { SelectComponent } = load('shared/select.component.ts');
+  const component = new SelectComponent();
+  component.numericWheel.set(true);
+  component.options.set([0, '1/2', { value: 1, label: '1', disabled: true }, '3/2']);
+  component.value.set(0);
+  const scroll = (deltaY) => component.onWheel({ deltaY, preventDefault() {}, stopPropagation() {} });
+  scroll(1);
+  scroll(-1);
+  scroll(-1);
+  scroll(-1);
+  scroll(1);
+  scroll(1);
+  scroll(1);
+  assert.deepEqual(component.valueChange.values, ['1/2', '3/2', '1/2', '0']);
 });
 
 test('combobox selection commits a remembered draft once and restores one-shot values without DOM writes', () => {

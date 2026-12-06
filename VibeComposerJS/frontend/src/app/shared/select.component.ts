@@ -1,5 +1,5 @@
 import { UiPreferencesService } from '../core/ui/ui-preferences.service';
-import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, booleanAttribute, ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { Combobox, ComboboxPopup, ComboboxWidget } from '@angular/aria/combobox';
 import { Listbox, Option } from '@angular/aria/listbox';
 import { CdkConnectedOverlay, type ConnectedPosition } from '@angular/cdk/overlay';
@@ -30,6 +30,8 @@ export class SelectComponent {
   private readonly preferences = inject(UiPreferencesService);
   readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
   readonly options = input<readonly (string | number | SelectOption)[] | undefined>([]);
+  /** Step through ascending numeric options without wrapping at the bounds. */
+  readonly numericWheel = input(false, { transform: booleanAttribute });
   // Match native value coercion, including values read from heterogeneous settings records.
   readonly value = input<unknown>();
   readonly mixed = input(false);
@@ -143,7 +145,14 @@ export class SelectComponent {
     event.preventDefault();
     event.stopPropagation();
     const current = enabled.findIndex(option => option.value === this.selectedValue());
-    const next = current < 0 ? 0 : (current + (event.deltaY > 0 ? 1 : -1) + enabled.length) % enabled.length;
+    if (current < 0) {
+      this.choose(enabled[0].value);
+      return;
+    }
+    const direction = event.deltaY < 0 ? 1 : -1;
+    const next = this.numericWheel()
+      ? Math.min(enabled.length - 1, Math.max(0, current + direction))
+      : (current - direction + enabled.length) % enabled.length;
     this.choose(enabled[next].value);
   }
 }

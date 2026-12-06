@@ -190,8 +190,13 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
           }
         }
         ensure(delay.querySelector('[aria-label="FB duration"]'),'delay time shares count panel');
-        delaySelect.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}));
-        await wait(()=>delaySelect.getAttribute("value")==='1','scroll delay count');
+        const scroll = (select, deltaY) => select.dispatchEvent(new WheelEvent('wheel',{deltaY,bubbles:true,cancelable:true}));
+        scroll(delaySelect, -1);
+        await wait(()=>delaySelect.getAttribute("value")==='1','scroll delay count up');
+        scroll(delaySelect, -1);
+        await wait(()=>delaySelect.getAttribute("value")==='2','scroll delay count up again');
+        scroll(delaySelect, 1);
+        await wait(()=>delaySelect.getAttribute("value")==='1','scroll delay count down');
         delaySelect.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true}));
         await wait(()=>delaySelect.getAttribute("value")==='0','reset delay count');
         ensure(delayChanges===0,'wheel and reset update bindings without synthetic DOM change events');
@@ -203,8 +208,8 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         await changeControl(rhythmSelect, 'full');
         const shift=await wait(()=>rhythm.querySelector('[aria-label="Shift"]'),'combined pattern shift');
         ensure((await selectOptions(shift)).map(o=>o.value).join(',')==='0,1,2,3,4,5,6,7,8','shift choices');
-        shift.dispatchEvent(new WheelEvent('wheel',{deltaY:1,bubbles:true,cancelable:true}));
-        await wait(()=>shift.getAttribute("value")==='1','scroll shift');
+        scroll(shift, -1);
+        await wait(()=>shift.getAttribute("value")==='1','scroll shift up');
         shift.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true}));
         await changeControl(rhythmSelect, 'bass1');
         await wait(()=>JSON.parse(sessionStorage.getItem('vibecomposer.project.v12')).tracks.find(t=>t.role==='bass').generatorSettings.rhythm==='bass1','restore bass rhythm');

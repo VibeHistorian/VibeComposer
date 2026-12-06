@@ -266,6 +266,12 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       };
       const durationButton=label=>[...durations.querySelectorAll('button')].find(button=>button.textContent.trim()===label);
       await wait(()=>durations.querySelectorAll('.duration-row').length===10,'ten duration lanes');
+      const durationGrid = durations.querySelector('[aria-label="Duration grid"]');
+      const scrollGrid = (deltaY) => durationGrid.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+      scrollGrid(-1);
+      await wait(()=>durationGrid.getAttribute('value')===String(1 / 3),'duration grid steps up from ¼ to ⅓ beat');
+      scrollGrid(1);
+      await wait(()=>durationGrid.getAttribute('value')==='0.25','duration grid steps down from ⅓ to ¼ beat');
       const drawingLane = durations.querySelector('[aria-label="Lane 1 duration drawing area"]');
       const laneInput = durations.querySelector('[aria-label="Lane 1 durations"]');
       // Synthetic pointer events have no active pointer for the browser to capture.

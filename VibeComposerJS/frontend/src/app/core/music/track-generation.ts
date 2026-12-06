@@ -90,7 +90,7 @@ export const TRACK_POLICY_CONTROLS: Readonly<Record<ArrangedPart, readonly Polic
     { key: 'patterns', label: 'Patterns' }, { key: 'fills', label: 'Fills' },
     { key: 'maxSwing', label: 'Max swing ±', minimum: 0, maximum: 50 },
     { key: 'randomOffset', label: 'Random offset' },
-    { key: 'hitsMultiplier', label: 'On reroll hits ×', options: ['1', '1/2', '3/4', '3/2', '2'] },
+    { key: 'hitsMultiplier', label: 'On reroll hits ×', options: ['1/2', '3/4', '1', '3/2', '2'] },
     { key: 'dynamicChance', label: 'Dynamic / Ghosts %', minimum: 0, maximum: 100, advanced: true },
     { key: 'overrandomizeChance', label: 'Overrandomize %', minimum: 0, maximum: 100, advanced: true },
     { key: 'melodyChance', label: 'Follow Melody %', minimum: 0, maximum: 100, advanced: true },

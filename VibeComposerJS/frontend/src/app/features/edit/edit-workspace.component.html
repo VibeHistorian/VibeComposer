@@ -27,9 +27,9 @@
   <fieldset class="phrase-timing">
     <legend>Timing</legend>
     <label class="field-label" for="phrase-grid">Time grid (beats)</label>
-    <vc-select [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
+    <vc-select numericWheel [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
     <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
-    <vc-select [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
+    <vc-select numericWheel [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
     <div class="phrase-timing-controls">
       <div>
         <vc-compact-knob label="Swing" description="Offbeat position as a percentage of each pair of grid subdivisions"
