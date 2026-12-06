@@ -21,7 +21,7 @@ func NewApp() *App {
 func (a *App) GetAppInfo() AppInfo {
 	return AppInfo{
 		Name:         "VibeComposer",
-		Version:      "0.4.0",
+		Version:      "0.5.0",
 		MidiFileDrag: midiFileDragSupported,
 	}
 }
