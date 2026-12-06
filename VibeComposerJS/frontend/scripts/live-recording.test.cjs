@@ -136,7 +136,8 @@ function recordingFixture(countIn = true) {
  const dependencies={ElementRef:{nativeElement:{}},ProjectService:{project:()=>({tempoBpm:120})},UiPreferencesService:prefs,MidiInputService:{ listen(listener){this.listener=listener;return()=>{this.listener=undefined;};}, ownsInput(listener){return this.listener===listener;} },LiveRecordingService:session};
  const angular={ Component:()=>t=>t,ElementRef:{name:'ElementRef'},input:signal,output:()=>({values:[],emit(v){this.values.push(v);}}),computed:read=>read,ChangeDetectionStrategy:{},signal,
   EventEmitter:class { values=[];emit(v){this.values.push(v);} },inject:token=>dependencies[token?.name] };
- const modules={'@angular/core':angular,'../../core/audio/live-recording':helpers,'../../shared/keyboard-shortcuts':{isEditingText:()=>false}};
+ const modules={'@angular/core':angular,'../../core/audio/live-recording':helpers,
+  '../../core/audio/metronome-click':load('core/audio/metronome-click.ts'),'../../shared/keyboard-shortcuts':{isEditingText:()=>false}};
  for(const [name,file] of [['ProjectService','../../core/project/project.service'],['UiPreferencesService','../../core/ui/ui-preferences.service'],['MidiInputService','../../core/audio/midi-input.service'],['LiveRecordingService','../../core/audio/live-recording.service']])modules[file]={[name]:{name}};
  const globals={performance:{now:()=>now},window:{addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)},
   requestAnimationFrame:()=>1,cancelAnimationFrame(){},setInterval:()=>1,clearInterval(){},AudioContext:class{resume(){return Promise.resolve();}close(){return Promise.resolve();}}};

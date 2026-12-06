@@ -114,6 +114,7 @@ export const PART_CONTROLS: Readonly<Record<ArrangedPart, readonly PartControl[]
     { ...choice('patternJoinMode', 'Pattern Join', ['NOJOIN', 'EXPAND', 'JOIN']), defaultValue: 'NOJOIN',
       description: 'NOJOIN keeps one step per hit. EXPAND sustains into following rests. JOIN ties consecutive hits into one attack. Each chord starts a new grid.' },
     ...durationControls,
+    { key: 'customDurationInOrder', label: 'Durations in chord order', kind: 'boolean', defaultValue: false },
     { ...choice('targetDirection', 'DIRECTION', ['ANY', 'ASC', 'DESC']), defaultValue: 'ASC', advanced: true,
       description: 'Direction for this track’s prepared targets and contextual contour. Applies on Compose and Reseed.' },
     { ...number('tonicNoteTarget', 'TONIC%', 0, 100, 0), advanced: true,

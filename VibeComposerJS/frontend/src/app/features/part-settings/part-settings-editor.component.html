@@ -107,7 +107,7 @@
                   <ng-container [ngTemplateOutlet]="sequencePreview" [ngTemplateOutletContext]="{ $implicit: 'pattern', label: 'Edit arpeggio pattern' }" />
                 }
                 @if (control.key === 'rhythm' && usesDurations()) {
-                  <button type="button" class="mini-preview duration-preview" [class.custom-member]="frozenKeys().has('customDurations') || frozenKeys().has('customDurationChances') || frozenKeys().has('customDurationRandomWeighting')" [attr.aria-label]="'Edit custom ' + role() + ' durations'" aria-haspopup="dialog"
+                  <button type="button" class="mini-preview duration-preview" [class.custom-member]="frozenKeys().has('customDurations') || frozenKeys().has('customDurationChances') || frozenKeys().has('customDurationRandomWeighting') || frozenKeys().has('customDurationInOrder')" [attr.aria-label]="'Edit custom ' + role() + ' durations'" aria-haspopup="dialog"
                     vcTooltip="First active lane. Edit note lengths and pauses." (click)="openSequencer()">
                     @if (durationPreview(); as slots) {
                       @for (slot of slots; track $index) {

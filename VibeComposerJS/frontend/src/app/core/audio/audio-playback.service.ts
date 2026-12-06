@@ -1,4 +1,5 @@
 import { protectedAudioOutput } from './output-limiter';
+import { scheduleMetronomeClick } from './metronome-click';
 import { resolvedDrumSlots } from '../project/project-drum-kit';
 import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { withMasterVolume, mixEnabled, drumChannelPan, withDrumChannelPan } from './mix-values';
@@ -344,12 +345,12 @@ export class AudioPlaybackService {
 
   /** Play a pitched draft and its accompaniment on the same instrument, off the song timeline. */
   auditionPassage(track: CompositionTrack, notes: readonly PhraseNote[], tempoBpm: number,
-    project: CompositionProject, ended: (error?: string) => void): () => void {
+    project: CompositionProject, ended: (error?: string) => void, metronomeBeats = 0): () => void {
     this.stop();
     const queue = [...notes].sort((a, b) => a.startBeat - b.startBeat);
     const voices = new Set<InstrumentVoice>();
     let timer: ReturnType<typeof setInterval> | undefined;
-    let destination: GainNode | undefined, pan: StereoPannerNode | undefined;
+    let destination: GainNode | undefined, pan: StereoPannerNode | undefined, metronome: GainNode | undefined;
     let usedMidi = false;
     const finish = (error?: string) => {
       if (this.stopPassageAudition !== finish) return;
@@ -358,12 +359,13 @@ export class AudioPlaybackService {
       if (usedMidi) this.midi.silence();
       destination?.disconnect();
       pan?.disconnect();
+      metronome?.disconnect();
       for (const voice of voices) {
         try { voice.stop(); } catch { /* The voice has already ended. */ }
       }
       ended(error);
     };
-    const failed = (error: unknown) => finish(error instanceof Error ? error.message : 'Harmony preview could not play.');
+    const failed = (error: unknown) => finish(error instanceof Error ? error.message : 'Preview could not play.');
     this.stopPassageAudition = finish;
     void (async () => {
       const context = this.getContext();
@@ -374,7 +376,10 @@ export class AudioPlaybackService {
       if (this.stopPassageAudition !== finish) return;
       usedMidi = !!output;
       // Always allow the simultaneous chord tones, including for a mono lead patch.
+      const drums = track.role === 'drums';
       const previewTrack = withMasterVolume({ ...track, voiceMode: 'poly' }, project.masterVolumePercent);
+      const drumSlots = output && drums
+        ? this.drumSlotsFor(project, track.drumSlotPitch === undefined ? queue.map(note => note.midi) : []) : undefined;
       const tone = instrumentToneForBank(track.instrumentTone, this.engineKind, project.soundbankName);
       if (!output) {
         destination = context.createGain();
@@ -384,11 +389,16 @@ export class AudioPlaybackService {
         destination.connect(pan);
         pan.connect(protectedAudioOutput(context));
       }
+      if (metronomeBeats > 0) {
+        metronome = context.createGain();
+        metronome.gain.value = (project.masterVolumePercent ?? 100) / 100;
+        metronome.connect(protectedAudioOutput(context));
+      }
       const secondsPerBeat = 60 / tempoBpm;
       const origin = context.currentTime + Math.max(0.015, output ? this.midi.resetDelaySeconds() : 0)
         - Math.min(0, queue[0]?.startBeat ?? 0) * secondsPerBeat;
-      const end = queue.reduce((latest, note) => Math.max(latest, note.startBeat + note.durationBeats), 0);
-      let next = 0;
+      const end = queue.reduce((latest, note) => Math.max(latest, note.startBeat + note.durationBeats), metronomeBeats);
+      let next = 0, nextClick = 0;
       const tick = () => {
         try {
           if (context.state !== 'running') {
@@ -397,14 +407,19 @@ export class AudioPlaybackService {
           }
           const now = context.currentTime;
           const midiOffset = performance.now() - now * 1000;
+          while (metronome && nextClick < metronomeBeats && origin + nextClick * secondsPerBeat <= now + SCHEDULE_AHEAD_SECONDS) {
+            const at = origin + nextClick * secondsPerBeat;
+            if (at >= now) scheduleMetronomeClick(context, metronome, at, nextClick % 4 === 0);
+            nextClick++;
+          }
           while (next < queue.length && origin + queue[next].startBeat * secondsPerBeat <= now + SCHEDULE_AHEAD_SECONDS) {
             const note = queue[next++];
             const start = Math.max(now + 0.003, origin + note.startBeat * secondsPerBeat);
             const duration = origin + (note.startBeat + note.durationBeats) * secondsPerBeat - start;
             if (duration <= 0 || note.velocity <= 0) continue;
-            if (output) this.midi.schedule(previewTrack, note.midi, note.velocity, start * 1000 + midiOffset, duration);
+            if (output) this.midi.schedule(previewTrack, note.midi, note.velocity, start * 1000 + midiOffset, duration, drumSlots);
             else for (const voice of scheduleInstrumentNote(this.synth!, destination!, track.mix.program,
-              false, note.midi, note.velocity, start, duration, undefined, tone)) {
+              drums, note.midi, note.velocity, start, duration, undefined, tone)) {
               voices.add(voice);
               voice.onEnded(() => { voices.delete(voice); voice.dispose(); });
             }

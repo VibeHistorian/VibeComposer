@@ -142,6 +142,7 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       checkPositions('.step', [0,8,16,24]);
 
       // Synthetic pointer events do not own browser pointer capture.
+      lane.scrollIntoView({ block: 'center', inline: 'nearest' });
       lane.setPointerCapture = () => {};
       const pointer = (type, index, value, options = {}) => {
         const target = cell(index);
@@ -266,6 +267,31 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       };
       const durationButton=label=>[...durations.querySelectorAll('button')].find(button=>button.textContent.trim()===label);
       await wait(()=>durations.querySelectorAll('.duration-row').length===10,'ten duration lanes');
+      const laneText = lane => durations.querySelector('[aria-label="Lane '+lane+' durations"]').value;
+      check(durations.querySelector('[aria-label="Play duration lane 2"]').disabled,'empty lanes cannot play');
+      durationButton('Suggest set').click();
+      await wait(()=>laneText(2),'duration set populates a second lane');
+      check(!durations.querySelector('[aria-label="Play duration lane 2"]').disabled && !durationButton('Play lanes in order').disabled,'filled lanes can play');
+      const firstLane = laneText(1);
+      durations.querySelector('[aria-label="Reroll duration lane 2"]').click();
+      await wait(()=>durationButton('Reroll set'),'duration set can be rerolled');
+      check(laneText(1)===firstLane && !laneText(3),'lane reroll leaves other lanes alone');
+      check(sessionStorage.getItem('vibecomposer.project.v12')===beforeDraft,'suggestions stay in the draft');
+      const clicks = [];
+      const startOscillator = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        if ([800, 1200].includes(this.frequency.value)) clicks.push(this.frequency.value);
+        return startOscillator.apply(this, args);
+      };
+      durationButton('Play lanes in order').click();
+      await wait(()=>clicks.length>=5 || durations.querySelector('.error'),'audition reaches the second lane');
+      check(clicks.slice(0,5).join(',')==='1200,800,800,800,1200','audition clicks mark each beat and each lane');
+      durationButton('Stop playback').click();
+      durations.querySelector('[aria-label="Play duration lane 2"]').click();
+      await wait(()=>clicks.length>=6 || durations.querySelector('.error'),'individual lane starts audio');
+      durations.querySelector('[aria-label="Stop duration lane 2"]').click();
+      OscillatorNode.prototype.start = startOscillator;
+      durations.querySelector('[aria-label="Clear duration lane 2"]').click();
       const durationGrid = durations.querySelector('[aria-label="Duration grid"]');
       const scrollGrid = (deltaY) => durationGrid.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
       scrollGrid(-1);
@@ -319,13 +345,17 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       durationsPreview.click();
       durations=await wait(()=>document.querySelector('vc-durations-dialog'),'reopen durations');
       await wait(()=>durations.querySelector('[aria-label="Lane 1 durations"]'),'reopened duration input');
+      durationButton('Suggest set').click();
+      await wait(()=>laneText(2),'ordered duration set before commit');
       edit('Lane 1 durations','1, -1, 1, -1');
+      edit('Lane 2 durations','1, -0.5, 0.5, -2');
       durationButton('Validate durations').click();
       await wait(()=>!durationButton('Save durations').disabled,'check before commit');
       durationButton('Save durations').click();
       await wait(()=>!document.querySelector('vc-durations-dialog'),'save closes durations');
       await wait(()=>!!melodySettings().customDurations,'durations persisted');
       check(JSON.stringify(melodySettings().customDurations[0])==='[1,-1,1,-1]','durations saved');
+      check(melodySettings().customDurationInOrder===true && melodySettings().customDurations[1].length===4,'duration set saves in chord order');
       document.querySelector('.project-tools button[aria-label="Undo"]').click();
       await wait(()=>!melodySettings().customDurations,'one undo for duration save');
       await wait(()=>!document.querySelector('.project-tools button[aria-label="Redo"]').disabled,'redo enabled');
@@ -359,6 +389,14 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       check(melodySteps.value==='8' && melodyGrid.querySelectorAll('.step').length===8,'rejected subdivision count restored');
       melodyGrid.querySelector('.step.active').click();
       await wait(()=>melodySettings().rhythm==='custom','grid editing saves custom Melody hits');
+      const beforeSuggestion=sessionStorage.getItem('vibecomposer.project.v12');
+      melodyGrid.querySelector('.pattern-row-actions button[aria-label^="Suggest "]').click();
+      const applyHits=await wait(()=>melodyGrid.querySelector('button[aria-label^="Apply "]'),'hit suggestion preview');
+      check(sessionStorage.getItem('vibecomposer.project.v12')===beforeSuggestion,'hit suggestion stays in the popup');
+      const previewHits=[...melodyGrid.querySelectorAll('.step')].map(step=>Number(step.classList.contains('active')));
+      applyHits.click();
+      await wait(()=>!melodyGrid.querySelector('.suggested') && sessionStorage.getItem('vibecomposer.project.v12')!==beforeSuggestion,'apply saves suggested hits');
+      check(JSON.stringify([...melodyGrid.querySelectorAll('.step')].map(step=>Number(step.classList.contains('active'))))===JSON.stringify(previewHits),'apply keeps the preview mask');
       melodyGrid.querySelector('button[aria-label="Close pattern sequencer"]').click();
       await wait(()=>!document.querySelector('vc-pattern-sequencer'),'Melody grid closed');
       for (const role of ['bass','arpeggio']) {
@@ -467,7 +505,7 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
   await listen(server);
   const profile = fs.mkdtempSync(path.resolve(__dirname, '../.angular/pattern-sequencer-browser-'));
   const child = launchBrowser(browser, ['--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--no-default-browser-check',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required',
     '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + '/'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const watchdog = watchBrowser(child, reject, 30000);
   try {

@@ -22,6 +22,7 @@ export interface CommonPartSettings {
   readonly customDurations?: import('./durations').Durations;
   readonly customDurationChances?: readonly number[];
   readonly customDurationRandomWeighting?: boolean;
+  readonly customDurationInOrder?: boolean;
   readonly patternSeed?: number;
   /** Thousandths of a beat, matching Java's noteMultiplier units at normal stretch. */
   readonly offset?: number;

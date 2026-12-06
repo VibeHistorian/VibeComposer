@@ -1,17 +1,29 @@
 <header>
   <div><h2>Custom {{ role === 'arpeggio' ? 'arp' : role }} durations</h2><span>{{ trackCount }} {{ role === 'arpeggio' ? 'arp' : role }} track{{ trackCount === 1 ? '' : 's' }} · four beats per chord</span></div>
   <div class="dialog-header-actions">
+    <button type="button" [disabled]="!availableLanes().length || stale() || recording.running()" (click)="play('all')">{{ playing() === 'all' ? 'Stop playback' : 'Play lanes in order' }}</button>
     <button type="button" aria-label="Duration editor help" [vcTooltip]="helpText" vcTooltipInstant><span class="dialog-info-icon" aria-hidden="true">ⓘ</span></button>
     <button type="button" cdkFocusInitial [attr.aria-label]="'Close ' + role + ' durations'" (click)="dialog.close()">×</button>
   </div>
 </header>
-<vc-live-recording [disabled]="stale()" (began)="beginRecording()" (cursor)="recordCursor($event)" (ended)="recordingBeat.set(null)" />
+<vc-live-recording #recording [disabled]="stale() || playing() !== null" (began)="beginRecording()" (cursor)="recordCursor($event)" (ended)="recordingBeat.set(null)" />
 <label>Recording lane <vc-select numericWheel aria-label="Recording duration lane" [disabled]="recordingBeat() !== null" [options]="recordingLaneOptions" [value]="recordingLane()" (valueChange)="recordingLane.set(+$event)" /></label>
 <div class="duration-toolbar">
   <label>Grid <vc-select numericWheel [options]="[{ value: 0.125, label: '⅛ beat' }, { value: 1 / 6, label: '⅙ beat' }, { value: 0.25, label: '¼ beat' }, { value: 1 / 3, label: '⅓ beat' }, { value: 0.5, label: '½ beat' }]" aria-label="Duration grid" [selectDefault]="0.5" [value]="grid()" (valueChange)="grid.set(+$event)"></vc-select></label>
-  <label><input type="checkbox" aria-label="Flip custom durations" [checked]="flipped()" (change)="flipped.set($any($event.target).checked)" /> Flip</label>
+  <label><input type="checkbox" aria-label="Flip custom durations" [checked]="flipped()" (change)="flip($any($event.target).checked)" /> Flip</label>
   <label><input type="checkbox" aria-label="Weighted duration selection" [checked]="weighted()" (change)="weighted.set($any($event.target).checked)" /> Weighted selection</label>
+  @if (role === 'melody' && !weighted()) {
+    <label><input type="checkbox" [checked]="inOrder()" (change)="inOrder.set($any($event.target).checked)" /> Play in chord order</label>
+  }
 </div>
+<div class="duration-toolbar suggestions" role="group" aria-label="Duration suggestions">
+  <label vcTooltip="How many notes each lane plays">Density <input type="range" min="0" max="100" [value]="density()" (input)="density.set($any($event.target).valueAsNumber)" /></label>
+  <label vcTooltip="How much time to leave for rests">Space <input type="range" min="0" max="100" [value]="space()" (input)="space.set($any($event.target).valueAsNumber)" /></label>
+  <label vcTooltip="How often notes begin away from the beat">Syncopation <input type="range" min="0" max="100" [value]="syncopation()" (input)="syncopation.set($any($event.target).valueAsNumber)" /></label>
+  <label>Lanes <vc-select numericWheel aria-label="Suggested lane count" [options]="laneOptions" [value]="suggestionCount()" (valueChange)="suggestionCount.set(+$event)" /></label>
+  <button type="button" vcTooltip="Replace the draft with this many related lanes in chord order" [disabled]="stale() || recording.running()" (click)="suggest()">{{ suggestedSet() ? 'Reroll set' : 'Suggest set' }}</button>
+</div>
+@if (auditionError(); as message) { <p class="error" role="alert">{{ message }}</p> }
 <div class="duration-scroll">
   <div class="duration-ruler"><span>Lane / chance</span><div><span>1</span><span>2</span><span>3</span><span>4</span></div><span>Durations in beats</span></div>
   @for (row of displayedNotes(); track $index; let lane = $index) {
@@ -28,7 +40,11 @@
         }
       </div>
       <label class="duration-text"><span class="sr-only">Lane {{ lane + 1 }} durations</span><input type="text" [attr.aria-label]="'Lane ' + (lane + 1) + ' durations'" [value]="texts()[lane]" placeholder="Unused" (input)="editRow(lane, $any($event.target).value)" (blur)="finishTextEdit(lane)" /></label>
-      <button type="button" [attr.aria-label]="'Clear duration lane ' + (lane + 1)" (click)="editRow(lane, '')">×</button>
+      <div class="lane-actions">
+        <button type="button" [attr.aria-label]="(playing() === lane ? 'Stop' : 'Play') + ' duration lane ' + (lane + 1)" [disabled]="!availableLanes().includes(lane) || stale() || recording.running()" (click)="play(lane)">{{ playing() === lane ? '■' : '▶' }}</button>
+        <button type="button" [attr.aria-label]="'Reroll duration lane ' + (lane + 1)" [disabled]="stale() || recording.running()" (click)="suggest(lane)">↻</button>
+        <button type="button" [attr.aria-label]="'Clear duration lane ' + (lane + 1)" (click)="editRow(lane, '')">×</button>
+      </div>
     </div>
   }
 </div>

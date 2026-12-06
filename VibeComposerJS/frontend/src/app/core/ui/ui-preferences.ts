@@ -25,7 +25,8 @@ export function combinedControlKeys(key: string, role?: ArrangedPart): readonly 
     if (keys.includes(key)) return keys;
   }
   const gridKeys = ['hitsPerPattern', 'patternShift'];
-  const durationKeys = ['rhythm', 'patternFlip', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting'];
+  const durationKeys = ['rhythm', 'patternFlip', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting',
+    ...(role === 'melody' ? ['customDurationInOrder'] : [])];
   if ((role === 'melody' || role === 'bass' || role === 'arpeggio') && [...durationKeys, 'customPattern', ...gridKeys].includes(key)) return [...durationKeys, 'customPattern', ...gridKeys];
   if (['rhythm', 'patternFlip', 'customPattern', ...gridKeys].includes(key)) return ['rhythm', 'patternFlip', 'customPattern', ...gridKeys];
   if (key === 'chordSpanFill' || key === 'fillFlip') return ['chordSpanFill', 'fillFlip'];
@@ -67,7 +68,7 @@ export function defaultQuickSettings(): QuickSettings {
   const selected: QuickSettings = {
     melody: [...Object.keys(MANUAL_PARAMETER_TARGETS),
       'chordSpanFill', 'fillFlip', 'tension', 'ending', 'style', 'form', 'rhythm', 'hitsPerPattern', 'patternShift',
-      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting',
+      'patternFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'customDurationInOrder',
       'targetDirection', 'speed', 'chordNoteChoices', 'melodyPatternOffsets', 'patternFlexible', 'splitChance', 'pauseChance',
       'swingPercent', 'transpose', 'velocityMin', 'velocityMax', 'patternSeed', 'feedbackCount', 'feedbackDuration',
     ],

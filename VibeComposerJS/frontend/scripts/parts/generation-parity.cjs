@@ -1040,12 +1040,40 @@ test('custom melody lanes pad, cycle by block identity, weight deterministically
   assert.deepEqual(durationBlocks(settings, 42, 0, 0).flat(), [1, -3]);
   assert.deepEqual(durationBlocks({ ...settings, patternFlip: true }, 42, 0, 0).flat(), [-1, 3]);
   assert.deepEqual(durationBlocks(settings, 42, 0, 1).flat(), rows[2]);
+  assert.deepEqual(durationBlocks({ ...settings, customDurationInOrder: true }, 42, 1, 0).flat(), rows[2]);
+  assert.deepEqual(durationBlocks({ ...settings, customDurationInOrder: true }, 42, 2, 1).flat(), [1, -3]);
   const chances = [0, 0, 100, ...Array(7).fill(0)];
   for (let seed = 0; seed < 20; seed++) assert.deepEqual(durationBlocks({ ...settings, customDurationRandomWeighting: true, customDurationChances: chances }, seed, 0).flat(), rows[2]);
   assert.match(durationError({ ...settings, customDurationRandomWeighting: true, customDurationChances: Array(10).fill(0) }), /positive chance/);
   assert.match(durationError({ ...settings, customDurations: [[-4], ...rows.slice(1)] }), /Lane 1.*only pauses/);
   assert.equal(durationError({ ...settings, customDurationRandomWeighting: true, customDurationChances: chances, customDurations: [[-4], ...rows.slice(1)] }), null);
   assert.match(durationError({ ...settings, customDurations: [[4], ...Array.from({ length: 9 }, () => [])], patternFlip: true }), /after Flip/);
+});
+
+test('duration suggestions fill their selected grid and hit suggestions respect Melody Join', () => {
+  const { load } = fixture();
+  const { suggestDurationRows, suggestHitPattern } = load('core/music/rhythm-suggestions.ts');
+  const { durationError } = load('core/music/durations.ts');
+  const { melodyGridSteps } = load('core/music/melody-grid.ts');
+  const { JavaRandom } = load('core/music/java-random.ts');
+  const random = new JavaRandom(42);
+  for (const grid of [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2]) for (const flipped of [false, true]) {
+    for (const density of [0, 40, 100]) for (const space of [0, 50, 100]) {
+      const rows = suggestDurationRows(random, { grid, flipped, density, space, syncopation: 50 }, 10);
+      assert.equal(durationError({ customDurations: rows, patternFlip: flipped }), null);
+      for (const row of rows) {
+        assert.ok(Math.abs(row.reduce((total, value) => total + Math.abs(value), 0) - 4) < 1e-7);
+        assert.ok(row.every(value => Math.abs(value / grid - Math.round(value / grid)) < 1e-7));
+      }
+    }
+  }
+  for (const feel of ['even', 'beat-led', 'offbeat']) for (const density of [0, 50, 100]) {
+    for (let steps = 3; steps <= 32; steps++) {
+      const mask = suggestHitPattern(random, steps, density, feel, 'melody', 'JOIN');
+      assert.equal(mask.length, steps);
+      assert.ok(melodyGridSteps(mask, 'JOIN').filter(value => value > 0).length >= 2);
+    }
+  }
 });
 
 test('all fill masks match the actual Java enum, including odd halves, flipped silence and repeated slots', () => {

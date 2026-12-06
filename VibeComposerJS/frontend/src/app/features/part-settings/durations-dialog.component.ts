@@ -1,5 +1,6 @@
 import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, type RecordedSpan } from '../../core/audio/live-recording';
+import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
 import { SelectComponent } from '../../shared/select.component';
 import { TooltipDirective } from '../../shared/tooltip.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -10,6 +11,8 @@ import { ProjectService } from '../../core/project/project.service';
 import { resolvePartTrack } from '../../core/music/part-settings';
 import { DEFAULT_DURATION_CHANCES, DEFAULT_DURATIONS, durationError, isDurationRow, joinDurationPauses, paddedDurations } from '../../core/music/durations';
 import { validateDurationDraft } from '../../core/music/duration-validation';
+import { suggestDurationRows } from '../../core/music/rhythm-suggestions';
+import { JavaRandom } from '../../core/music/java-random';
 
 const TICKS_PER_BEAT = 960;
 
@@ -31,6 +34,7 @@ export class DurationsDialogComponent {
   readonly data = inject<{ scope: PartSettingsScope; flipped?: boolean }>(DIALOG_DATA);
   readonly dialog = inject(DialogRef);
   readonly projects = inject(ProjectService);
+  private readonly playback = inject(AudioPlaybackService);
   private readonly initialProject = this.projects.project();
   private readonly section = 'sectionId' in this.data.scope ? this.initialProject.arrangement.find(section => section.id === (this.data.scope as { sectionId: string }).sectionId) : undefined;
   readonly role = 'role' in this.data.scope ? this.data.scope.role : this.initialProject.tracks.find(track => track.id === (this.data.scope as { trackId: string }).trackId)!.role;
@@ -39,20 +43,31 @@ export class DurationsDialogComponent {
   readonly trackCount = this.tracks.length;
   readonly helpText = [
     'Left-click for notes or right-click for pauses. Click a cell or drag to set the length. Separate notes keep their own boundaries.',
-    `Empty lanes are skipped. The other lanes follow ${this.role === 'melody' ? 'block identities' : 'chord order'}, or their chances when weighted selection is on. Durations stretch with the chord.`,
+    'Empty lanes are skipped. In order cycles through the filled lanes by chord. Melody can also follow motif identities. Weighted selection uses the lane chances. Durations stretch with the chord.',
     'Enter comma-separated beats to edit a lane by keyboard (for example 1, -0.5, 0.5, 2). Positive values are notes. Negative values are pauses. Touching pauses and unused time merge. Flip swaps notes and pauses.',
     this.trackCount > 1 ? 'The first track supplies the starting draft. Saving applies the rhythms to all selected tracks.' : '',
   ].filter(Boolean).join('\n\n');
   readonly texts = signal((this.initial.customDurations ?? DEFAULT_DURATIONS).map(row => joinDurationPauses(row).join(', ')));
   readonly chances = signal([...(this.initial.customDurationChances ?? DEFAULT_DURATION_CHANCES)]);
   readonly weighted = signal(this.initial.customDurationRandomWeighting ?? false);
+  readonly inOrder = signal(this.initial.customDurationInOrder ?? false);
   readonly flipped = signal(this.data.flipped ?? this.initial.patternFlip ?? false);
+  readonly density = signal(35);
+  readonly space = signal(30);
+  readonly syncopation = signal(30);
+  readonly suggestionCount = signal(2);
+  readonly laneOptions = Array.from({ length: 10 }, (_, index) => ({ value: index + 1, label: String(index + 1) }));
+  readonly suggestedSet = signal(false);
+  readonly playing = signal<number | 'all' | null>(null);
+  readonly auditionError = signal('');
+  private stopPreview?: () => void;
   readonly recordingLaneOptions = Array.from({ length: 10 }, (_, value) => ({ value, label: String(value + 1) }));
   readonly recordingLane = signal(0);
   readonly recordingBeat = signal<number | null>(null);
   private recordingBaseline: readonly number[] = [];
   private recordingIntervals: { start: number; end: number; sounded: boolean }[] = [];
   beginRecording(): void {
+    this.stopPreview?.();
     this.recordingBaseline = [...this.rows()[this.recordingLane()]];
     this.recordingIntervals = [{ start: 0, end: 0, sounded: false }];
   }
@@ -89,7 +104,8 @@ export class DurationsDialogComponent {
   private readonly enteredRows = computed(() => this.texts().map(text => text.trim() ? text.split(',').map(value => value.trim() ? Number(value) : NaN) : []));
   readonly rows = computed(() => this.enteredRows().map(row => isDurationRow(row) ? joinDurationPauses(row) : row));
   readonly patch = computed<PartSettingsPatch>(() => ({ rhythm: 'durations', customDurations: this.rows(),
-    customDurationChances: this.chances(), customDurationRandomWeighting: this.weighted(), patternFlip: this.flipped() }));
+    customDurationChances: this.chances(), customDurationRandomWeighting: this.weighted(), patternFlip: this.flipped(),
+    ...(this.role === 'melody' ? { customDurationInOrder: this.inOrder() } : {}) }));
   readonly error = computed(() => durationError({ ...this.initial, ...this.patch() }));
   readonly stale = computed(() => this.projects.project() !== this.initialProject);
   readonly checked = signal<{ draft: string; error: string | null } | null>(null);
@@ -110,8 +126,59 @@ export class DurationsDialogComponent {
     });
   }));
   private gesture: (DurationStroke & { pointer: number; sounded: boolean }) | null = null;
+  readonly availableLanes = computed(() => this.rows().flatMap((row, index) => row.length && isDurationRow(row) ? [index] : []));
 
-  editRow(row: number, text: string): void { this.texts.update(rows => rows.map((value, index) => index === row ? text : value)); }
+  suggest(lane?: number): void {
+    if (this.stale() || this.gesture || this.recordingBeat() !== null) return;
+    this.stopPreview?.();
+    const random = new JavaRandom(crypto.getRandomValues(new Int32Array(1))[0]);
+    const options = { grid: this.grid(), density: this.density(), space: this.space(),
+      syncopation: this.syncopation(), flipped: this.flipped() };
+    const count = lane === undefined ? this.suggestionCount() : 1;
+    const previous = lane === undefined ? this.rows().slice(0, count) : [this.rows()[lane]];
+    let rows = suggestDurationRows(random, options, count);
+    for (let attempt = 0; attempt < 8 && JSON.stringify(rows) === JSON.stringify(previous); attempt++) {
+      rows = suggestDurationRows(random, options, count);
+    }
+    if (lane !== undefined) {
+      this.editRow(lane, rows[0].join(', '));
+      return;
+    }
+    this.texts.set(this.laneOptions.map(({ value }) => rows[value - 1]?.join(', ') ?? ''));
+    this.weighted.set(false);
+    this.inOrder.set(true);
+    this.suggestedSet.set(true);
+  }
+
+  play(target: number | 'all'): void {
+    const wasPlaying = this.playing() === target;
+    this.stopPreview?.();
+    if (wasPlaying || this.stale() || this.recordingBeat() !== null) return;
+    const lanes = target === 'all' ? this.availableLanes() : this.availableLanes().filter(lane => lane === target);
+    if (!lanes.length) return;
+    const pitch = this.role === 'bass' ? 43 : 60;
+    const notes = lanes.flatMap((lane, index) => this.displayedNotes()[lane].map(({ start, duration }, note) => ({
+      id: `duration-${lane}-${note}`, midi: pitch, startBeat: index * 4 + start, durationBeats: duration, velocity: 88,
+    })));
+    this.auditionError.set('');
+    this.playing.set(target);
+    this.stopPreview = this.playback.auditionPassage(this.tracks[0], notes, this.section?.context?.tempoBpm ?? this.initialProject.tempoBpm,
+      this.initialProject, error => {
+        this.playing.set(null);
+        this.auditionError.set(error ?? '');
+        this.stopPreview = undefined;
+      }, lanes.length * 4);
+  }
+
+  flip(value: boolean): void {
+    this.stopPreview?.();
+    this.flipped.set(value);
+  }
+
+  editRow(row: number, text: string): void {
+    this.stopPreview?.();
+    this.texts.update(rows => rows.map((value, index) => index === row ? text : value));
+  }
   finishTextEdit(row: number): void {
     const joined = this.rows()[row];
     if (joined.length < this.enteredRows()[row].length) this.editRow(row, joined.join(', '));
@@ -184,4 +251,5 @@ export class DurationsDialogComponent {
     this.projects.updatePartSettings(this.data.scope, this.patch());
     this.dialog.close();
   }
+  ngOnDestroy(): void { this.stopPreview?.(); }
 }

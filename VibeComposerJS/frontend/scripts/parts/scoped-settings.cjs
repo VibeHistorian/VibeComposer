@@ -2841,6 +2841,42 @@ test('drum pattern popup resolves every row in the selected section and edits on
   assert.equal(service.project().arrangement[1].trackPartOverrides[tracks[1].id]?.customVelocities, undefined);
 });
 
+test('hit suggestions give active cells a midpoint velocity when their saved velocity is zero or missing', () => {
+  for (const saved of [undefined, [0, 42, 0, ...Array(29).fill(60)]]) {
+    const { service, load } = fixture({ contextualMelody: false });
+    const trackId = 'track-chords-1';
+    const scope = { kind: 'global-track', trackId };
+    service.updatePartSettings(scope, {
+      rhythm: 'half', hitsPerPattern: 4, velocityMin: 70, velocityMax: 90, useCustomVelocities: true,
+      ...(saved ? { customVelocities: saved } : {}),
+    });
+    const settings = () => service.project().tracks.find(track => track.id === trackId).generatorSettings;
+    assert.deepEqual(settings().customVelocities, saved);
+    const { PatternSequencerComponent } = load('features/part-settings/pattern-sequencer.component.ts');
+    const popup = new PatternSequencerComponent();
+    popup.density.set(100);
+    const before = service.project();
+    popup.suggest(trackId);
+    const expected = saved ? [80, 42, 80, 60] : [80, 80, 80, 80];
+    assert.deepEqual(popup.rows()[0].velocities.slice(0, 4), expected);
+    assert.equal(service.project(), before);
+    popup.density.set(0);
+    popup.suggest(trackId);
+    const row = popup.rows()[0];
+    assert.deepEqual(row.velocities.slice(0, 4), row.pattern.map((hit, index) =>
+      hit ? expected[index] : saved?.[index] ?? 79));
+    popup.density.set(100);
+    popup.suggest(trackId);
+    popup.applySuggestion(trackId);
+    assert.deepEqual(settings().customVelocities.slice(0, 4), expected);
+    assert.deepEqual(settings().customVelocities.slice(4), saved?.slice(4) ?? Array(28).fill(79));
+    assert.deepEqual(settings().customPattern.slice(0, 4), [1, 1, 1, 1]);
+    service.undo();
+    assert.deepEqual(settings().customVelocities, saved);
+    assert.equal(settings().rhythm, 'half');
+  }
+});
+
 test('role sequencer skips non-grid rhythms and keeps the dedicated velocity editor available', () => {
   const { service, load } = fixture({ contextualMelody: false });
   const track = service.project().tracks.find(track => track.role === 'arpeggio');

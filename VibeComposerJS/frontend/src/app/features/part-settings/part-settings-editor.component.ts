@@ -241,7 +241,7 @@ export class PartSettingsEditorComponent {
     (this.preferences.editingQuickSettings() || (control.key in MANUAL_PARAMETER_TARGETS
       ? this.phraseModes().some(Boolean) && (control.key !== 'manualTranspose' || this.role() !== 'drums')
       : this.phraseModes().some(manual => !manual))) &&
-    !['patternFlip', 'fillFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'arpPatternCustom'].includes(control.key) &&
+    !['patternFlip', 'fillFlip', 'customPattern', 'customDurations', 'customDurationChances', 'customDurationRandomWeighting', 'customDurationInOrder', 'arpPatternCustom'].includes(control.key) &&
     (this.inspectorOnly() ? !this.isQuick(control.key)
       : this.advanced() || this.isQuick(control.key)) &&
     (this.preferences.editingQuickSettings() || (

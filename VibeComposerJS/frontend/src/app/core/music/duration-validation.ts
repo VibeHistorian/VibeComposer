@@ -23,7 +23,7 @@ export function validateDurationDraft(project: CompositionProject, scope: PartSe
     let effective = resolvePartTrack(base, section, project.melodyGlobal);
     if (scope.kind === 'section-track') effective = { ...effective, generatorSettings: { ...effective.generatorSettings, ...patch } } as CompositionTrack;
     if (scope.kind === 'section-role') effective = { ...effective, generatorSettings: {
-      ...track.generatorSettings, ...section?.rolePartOverrides?.[track.role], ...patch, ...section?.trackPartOverrides?.[track.id],
+      ...track.generatorSettings, ...section?.rolePartOverrides?.[track.role], ...section?.trackPartOverrides?.[track.id], ...patch,
     } } as CompositionTrack;
     if (effective.role === 'chords' || effective.role === 'drums'
       || effective.generatorSettings.rhythm !== 'durations') continue;

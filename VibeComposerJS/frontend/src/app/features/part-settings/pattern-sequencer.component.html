@@ -5,15 +5,23 @@
   }
   <button type="button" aria-label="Close pattern sequencer" (click)="dialog.close()">×</button>
 </header>
-<vc-live-recording [disabled]="!recordingOptions().length" (began)="beginRecording()" (cursor)="recordCursor($event)" (span)="recordSpan($event)" (ended)="endRecording()" />
+<vc-live-recording #recording [disabled]="!recordingOptions().length || playing() !== null" (began)="beginRecording()" (cursor)="recordCursor($event)" (span)="recordSpan($event)" (ended)="endRecording()" />
 <label>Recording track <vc-select aria-label="Recording pattern track" [disabled]="recordingBeat() !== null" [options]="recordingOptions()" [value]="recordingTrack() || recordingOptions()[0]?.value || ''" (valueChange)="recordingTrack.set($event)" /></label>
 <p>Tap or hold the rhythm shortcut or MIDI notes to add hits. Stop recording saves one undo step.</p>
+@if (!data.velocities && recordingOptions().length) {
+  <div class="pattern-suggestions" role="group" aria-label="Hit pattern suggestions">
+    <label vcTooltip="How many steps are enabled">Density <input type="range" min="0" max="100" [value]="density()" (input)="density.set($any($event.target).valueAsNumber)" /></label>
+    <label>Feel <vc-select aria-label="Hit pattern feel" [options]="feels" [value]="feel()" (valueChange)="feel.set($any($event))" /></label>
+  </div>
+}
 @if (error(); as message) { <p role="alert" class="pattern-error">{{ message }}</p> }
+@if (auditionError(); as message) { <p role="alert" class="pattern-error">{{ message }}</p> }
 <div class="sequencer-scroll">
   <div class="sequencer" [style.--steps]="steps().length">
     <div class="ruler"><span class="identity">Track / steps</span><div class="cells">@for (step of steps(); track step) { <span>{{ step + 1 }}</span> }</div></div>
     @for (row of rows(); track row.id) {
-      <section class="track" [class.selected]="row.active" [attr.data-track-id]="row.id">
+      @let previewing = suggestion()?.id === row.id;
+      <section class="track" [class.selected]="row.active" [class.suggested]="previewing" [attr.data-track-id]="row.id">
         <div class="pattern-row" [class.wrapped]="row.bars.length > 1">
           <div class="identity"><strong>{{ row.name }}</strong><span>{{ row.instrument }}</span>
             @if (row.supported) { <input type="number" [min]="minimumHits" max="32" [value]="row.hits" [attr.aria-label]="row.name + ' steps'" (change)="changeHits(row.id, $event)" /> }
@@ -24,6 +32,18 @@
             }
             @if (row.velocityEditing && !row.supported) { <span class="rhythm-source">Follows melody blocks</span> }
             @if ('sectionId' in data.scope) { <button type="button" class="inherit" [attr.aria-label]="'Inherit ' + row.name + ' pattern'" (click)="inherit(row.id, 'customPattern')">Inherit rhythm</button> }
+            @if (row.supported) {
+              <div class="pattern-row-actions">
+                <button type="button" [attr.aria-label]="(playing() === row.id ? 'Stop ' : 'Play ') + row.name + ' rhythm'" [disabled]="recording.running()" (click)="play(row.id)">{{ playing() === row.id ? '■' : '▶' }}</button>
+                @if (!data.velocities) {
+                  <button type="button" [attr.aria-label]="(previewing ? 'Reroll ' : 'Suggest ') + row.name + ' hits'" [disabled]="recording.running() || !canSuggest(row.hits, row.values['patternJoinMode'])" (click)="suggest(row.id)">{{ previewing ? 'Reroll' : 'Suggest' }}</button>
+                }
+                @if (previewing) {
+                  <button type="button" [attr.aria-label]="'Apply ' + row.name + ' suggestion'" [disabled]="recording.running()" (click)="applySuggestion(row.id)">Apply</button>
+                  <button type="button" [attr.aria-label]="'Discard ' + row.name + ' suggestion'" (click)="discardSuggestion()">×</button>
+                }
+              </div>
+            }
           </div>
           @if (row.supported || row.velocityEditing) {
             <div class="pattern-bars"
@@ -37,6 +57,7 @@
                     @let velocityCell = row.velocityEditing && slot > 0;
                     @let velocity = row.velocities[step];
                     <button type="button" class="step custom-pattern-slot" [style.--step-index]="$index" [class.active]="slot > 0"
+                      [disabled]="previewing"
                       [style.--velocity-fill.%]="velocityCell ? velocity * 100 / 127 : null"
                       [class.recording-step]="recordingBeat() !== null && row.id === (recordingTrack() || recordingOptions()[0]?.value) && step === recordingCell(recordingBeat()!, 4, row.hits)"
                       [class.beat]="$index * 4 % bar.slots.length === 0" [attr.data-step]="step" [attr.data-rhythm-slot]="step"
@@ -63,7 +84,9 @@
   </div>
 </div>
 <footer>
-  @if (velocityEditing()) {
+  @if (suggestion()) {
+    Apply saves the suggested hits as one edit.
+  } @else if (velocityEditing()) {
     Shift+click or drag for hits · Left drag adjusts one velocity · Middle drag or Ctrl+move draws velocities · Scroll to nudge · Right-click to reset
   } @else {
     Click or drag steps · Edits save immediately · Escape to close

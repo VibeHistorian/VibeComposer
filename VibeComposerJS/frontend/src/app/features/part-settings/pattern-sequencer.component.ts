@@ -1,18 +1,22 @@
 import { TooltipDirective } from '../../shared/tooltip.directive';
 import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, recordingCell, type RecordedSpan } from '../../core/audio/live-recording';
+import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
 import { SelectComponent } from '../../shared/select.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { combinedControlKeys } from '../../core/ui/ui-preferences';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import type { ArrangedPart } from '../../core/music/part-role';
-import type { PartSettingsPatch } from '../../core/music/part-settings.model';
+import type { PartSettingsPatch, PatternJoinMode } from '../../core/music/part-settings.model';
 import type { PartSettingsScope } from '../../core/project/part-settings-scope';
 import { ProjectService } from '../../core/project/project.service';
 import { resolvePartTrack, settingsValues } from '../../core/music/part-settings';
 import { chordRhythmMask } from '../../core/music/rhythm-pattern';
-import { isMelodyGrid, MIN_MELODY_GRID_ATTACKS } from '../../core/music/melody-grid';
+import { isMelodyGrid, melodyGridSteps, MIN_MELODY_GRID_ATTACKS } from '../../core/music/melody-grid';
+import { drumProfile } from '../../core/music/drum-kit-pattern';
+import { JavaRandom } from '../../core/music/java-random';
+import { HIT_FEELS, suggestHitPattern, type HitFeel } from '../../core/music/rhythm-suggestions';
 import { DEFAULT_CUSTOM_VELOCITIES } from '../../core/music/velocity-pattern';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 
@@ -50,6 +54,18 @@ export class PatternSequencerComponent {
   readonly projects = inject(ProjectService);
   private readonly preferences = inject(UiPreferencesService);
   private readonly midi = inject(MidiOutputService);
+  private readonly playback = inject(AudioPlaybackService);
+  readonly density = signal(50);
+  readonly feels = HIT_FEELS;
+  readonly feel = signal<HitFeel>('beat-led');
+  private readonly candidate = signal<{ id: string; pattern: number[]; velocities?: number[]; project: ReturnType<ProjectService['project']> } | null>(null);
+  readonly suggestion = computed(() => {
+    const candidate = this.candidate();
+    return candidate?.project === this.projects.project() ? candidate : null;
+  });
+  readonly playing = signal<string | null>(null);
+  readonly auditionError = signal('');
+  private stopPreview?: () => void;
   readonly recordingCell = recordingCell;
   readonly recordingTrack = signal('');
   readonly recordingBeat = signal<number | null>(null);
@@ -58,6 +74,7 @@ export class PatternSequencerComponent {
   private recordingId = '';
   private recordedHits = false;
   beginRecording(): void {
+    this.discardSuggestion();
     this.recordedHits = false; this.cancel(); this.recordingProject = this.projects.project();
     this.recordingId = this.recordingTrack() || this.recordingOptions()[0]?.value || '';
     const row = this.rows().find(row => row.id === this.recordingId);
@@ -109,11 +126,14 @@ export class PatternSequencerComponent {
       const supported = validHits && isMelodyGrid(rhythm);
       const velocitySupported = track.role !== 'melody' && validHits && (supported || followsMelody);
       if (!supported && !(this.data.velocities && velocitySupported)) return [];
-      const pattern = draft?.id === track.id && draft.pattern ? draft.pattern : supported ? chordRhythmMask({
+      const suggestion = this.suggestion();
+      const pattern = draft?.id === track.id && draft.pattern ? draft.pattern
+        : suggestion?.id === track.id ? suggestion.pattern : supported ? chordRhythmMask({
         rhythm, hitsPerPattern: hits, patternShift: Number(values['patternShift'] ?? 0),
         patternFlip: values['patternFlip'] === true, euclideanPulses: Number(values['euclideanPulses'] ?? 4),
         customPattern: values['customPattern'] as readonly number[] | undefined }) : [];
       const velocities = draft?.id === track.id && draft.velocities ? draft.velocities
+        : suggestion?.id === track.id && suggestion.velocities ? suggestion.velocities
         : values['customVelocities'] as readonly number[] ?? DEFAULT_CUSTOM_VELOCITIES;
       const slots = supported ? pattern : Array.from({ length: Math.min(32, hits) }, () => 1);
       const span = rowsPerBar && supported ? values['chordSpan'] : undefined;
@@ -124,7 +144,8 @@ export class PatternSequencerComponent {
         return { start, slots: slots.slice(start, start + barSteps) };
       });
       return [{ id: track.id, name: track.name, instrument: effective.role === 'drums' ? this.midi.drumLabel(effective.generatorSettings.pitch, project.drumSlots) : effective.role,
-        values, supported, hits, pattern, velocities, velocitySupported,
+        values, supported, hits, pattern, velocities, velocitySupported, effective,
+        middleVelocity: Math.floor((Number(values['velocityMin']) + Number(values['velocityMax'])) / 2),
         velocityEditing: velocitySupported && values['useCustomVelocities'] === true,
         slots, bars, barSteps,
         active: 'trackId' in scope && track.id === scope.trackId }];
@@ -142,6 +163,7 @@ export class PatternSequencerComponent {
   });
   multiplyHits(value: string): void {
     if (value && this.canMultiplyHits()) {
+      this.discardSuggestion();
       this.cancel();
       this.projects.multiplyDrumHits(this.data.scope, Number(value));
     }
@@ -153,6 +175,7 @@ export class PatternSequencerComponent {
   });
 
   patch(id: string, patch: PartSettingsPatch): void {
+    this.discardSuggestion();
     const scope = this.data.scope;
     if (this.data.role === 'melody') this.projects.dismissGenerationError();
     this.projects.updatePartSettings('sectionId' in scope ? { kind: 'section-track', sectionId: scope.sectionId, trackId: id }
@@ -173,7 +196,7 @@ export class PatternSequencerComponent {
 
   toggle(id: string, index: number, shift: boolean): void {
     const row = this.rows().find(row => row.id === id);
-    if (!row?.supported || (row.velocityEditing && !shift) || this.recordingProject) return;
+    if (!row?.supported || (row.velocityEditing && !shift) || this.recordingProject || this.suggestion()?.id === id) return;
     const pattern = [...row.pattern]; pattern[index] = 1 - pattern[index];
     this.storePattern(id, pattern);
   }
@@ -184,15 +207,79 @@ export class PatternSequencerComponent {
     const custom = [...(row.values['customPattern'] as readonly number[] ?? Array(32).fill(1))];
     const shift = row.values['rhythm'] === 'custom' ? Number(row.values['patternShift'] ?? 0) : 0;
     const flip = row.values['rhythm'] === 'custom' && row.values['patternFlip'] === true;
+    const savedVelocities = row.effective.generatorSettings.customVelocities ?? DEFAULT_CUSTOM_VELOCITIES;
     pattern.forEach((value, i) => custom[(i - shift + 32) % 32] = flip ? 1 - value : value);
     this.patch(id, { rhythm: 'custom', customPattern: custom,
-      ...(velocities?.some((value, index) => value !== row.velocities[index]) ? { customVelocities: velocities } : {}),
+      ...(velocities?.some((value, index) => value !== savedVelocities[index]) ? { customVelocities: velocities } : {}),
       ...(row.values['rhythm'] === 'custom' ? {} : { patternShift: 0, patternFlip: false }) });
+  }
+
+  canSuggest(hits: number, join: unknown): boolean {
+    return this.data.role !== 'melody' || hits >= MIN_MELODY_GRID_ATTACKS + Number(join === 'JOIN');
+  }
+
+  suggest(id: string): void {
+    this.finishHover();
+    const row = this.rows().find(row => row.id === id);
+    if (!row?.supported || this.gesture || this.recordingProject || !this.canSuggest(row.hits, row.values['patternJoinMode'])) return;
+    this.stopPreview?.();
+    this.error.set(null);
+    const random = new JavaRandom(crypto.getRandomValues(new Int32Array(1))[0]);
+    const drumJob = row.effective.role === 'drums' ? drumProfile(row.effective.generatorSettings.pitch).job : undefined;
+    const roll = () => suggestHitPattern(random, row.hits, this.density(), this.feel(), row.effective.role,
+      row.values['patternJoinMode'] as PatternJoinMode, drumJob);
+    let pattern = roll();
+    for (let attempt = 0; attempt < 8 && pattern.every((slot, index) => slot === row.pattern[index]); attempt++) pattern = roll();
+    const saved = row.effective.generatorSettings.customVelocities;
+    const velocities = row.velocityEditing ? (saved ?? DEFAULT_CUSTOM_VELOCITIES).map((velocity, index) =>
+      pattern[index] && !saved?.[index] ? row.middleVelocity : velocity) : undefined;
+    this.candidate.set({ id, pattern, velocities, project: this.projects.project() });
+  }
+
+  applySuggestion(id: string): void {
+    const suggestion = this.suggestion();
+    if (suggestion?.id === id && !this.recordingProject && !this.gesture) this.storePattern(id, suggestion.pattern, suggestion.velocities);
+  }
+
+  discardSuggestion(): void {
+    this.stopPreview?.();
+    this.candidate.set(null);
+  }
+
+  play(id: string): void {
+    this.finishHover();
+    const wasPlaying = this.playing() === id;
+    this.stopPreview?.();
+    const row = this.rows().find(row => row.id === id);
+    if (wasPlaying || !row?.supported || this.gesture || this.recordingProject) return;
+    const project = this.projects.project(), scope = this.data.scope;
+    const section = 'sectionId' in scope ? project.arrangement.find(section => section.id === scope.sectionId) : undefined;
+    const track = row.effective;
+    const span = track.role === 'melody' ? 1 : Number(row.values['chordSpan'] ?? 1);
+    const step = 4 * span / row.hits;
+    const repeat = track.role === 'arpeggio' ? Number(row.values['patternRepeat'] ?? 1) : 1;
+    const pattern = track.role === 'melody' ? melodyGridSteps(row.pattern, row.values['patternJoinMode'] as PatternJoinMode)
+      : Array.from({ length: repeat }, () => row.pattern.map(slot => slot ? 1 : -1)).flat();
+    const midi = track.role === 'drums' ? track.generatorSettings.pitch : track.role === 'bass' ? 43 : 60;
+    let beat = 0;
+    const notes = pattern.flatMap((slot, index) => {
+      const startBeat = beat, duration = Math.abs(slot) * step / repeat;
+      beat += duration;
+      return slot > 0 ? [{ id: `hit-${index}`, midi, startBeat, durationBeats: duration * 0.8,
+        velocity: row.velocityEditing ? row.velocities[index % row.hits] : 88 }] : [];
+    });
+    this.auditionError.set('');
+    this.playing.set(id);
+    this.stopPreview = this.playback.auditionPassage(track, notes, section?.context?.tempoBpm ?? project.tempoBpm, project, error => {
+      this.playing.set(null);
+      this.auditionError.set(error ?? '');
+      this.stopPreview = undefined;
+    }, 4 * span);
   }
 
   start(event: PointerEvent, id: string, index: number): void {
     this.finishHover();
-    if (this.gesture || this.recordingProject) return;
+    if (this.gesture || this.recordingProject || this.suggestion()?.id === id) return;
     const row = this.rows().find(row => row.id === id)!;
     const cell = event.currentTarget as HTMLElement;
     const stroke = { pointer: event.pointerId, id, last: index, project: this.projects.project() };
@@ -225,7 +312,7 @@ export class PatternSequencerComponent {
 
   move(event: PointerEvent, id: string): void {
     const gesture = this.gesture;
-    const hover = event.ctrlKey && event.buttons === 0 && !this.recordingProject;
+    const hover = event.ctrlKey && event.buttons === 0 && !this.recordingProject && this.suggestion()?.id !== id;
     if (gesture?.pointer === null && !hover) { this.finishHover(); return; }
     if (gesture ? gesture.id !== id || (gesture.pointer !== null && gesture.pointer !== event.pointerId) : !hover) return;
     if (gesture && gesture.project !== this.projects.project()) { this.cancel(); return; }
@@ -334,7 +421,7 @@ export class PatternSequencerComponent {
     const row = this.rows().find(row => row.id === id)!;
     if (!row.velocityEditing || row.slots[index] === 0) return;
     const velocities = [...row.velocities];
-    velocities[index] = Math.floor((Number(row.values['velocityMin']) + Number(row.values['velocityMax'])) / 2);
+    velocities[index] = row.middleVelocity;
     this.storeVelocities(id, velocities);
   }
 
@@ -362,9 +449,11 @@ export class PatternSequencerComponent {
   inherit(id: string, field: string): void {
     const scope = this.data.scope;
     if (!('sectionId' in scope)) return;
+    this.discardSuggestion();
     if (this.data.role === 'melody') this.projects.dismissGenerationError();
     this.projects.resetPartSettings({ kind: 'section-track', sectionId: scope.sectionId, trackId: id },
       combinedControlKeys(field, this.data.role === 'melody' ? 'melody' : undefined));
     if (this.data.role === 'melody') this.error.set(this.projects.generationError());
   }
+  ngOnDestroy(): void { this.stopPreview?.(); }
 }

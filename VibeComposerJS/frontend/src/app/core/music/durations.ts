@@ -62,7 +62,9 @@ export function durationBlocks(settings: CommonPartSettings, seed: number, chord
   if (error) throw new RangeError(error);
   const rows = settings.customDurations ?? DEFAULT_DURATIONS;
   const active = rows.flatMap((row, index) => row.length ? [index] : []);
-  let index = ((blockOffset >= 0 ? blockOffset : chord) % active.length + active.length) % active.length;
+  const inOrder = settings.customDurationInOrder && !settings.customDurationRandomWeighting;
+  const position = blockOffset >= 0 && !inOrder ? blockOffset : chord;
+  let index = (position % active.length + active.length) % active.length;
   const random = new JavaRandom((seed + 12 + index) | 0);
   if (settings.customDurationRandomWeighting) {
     const chances = settings.customDurationChances ?? DEFAULT_DURATION_CHANCES;

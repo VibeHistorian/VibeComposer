@@ -15,13 +15,17 @@ vc-select:focus-visible { outline-offset: 2px; }
 /* Drawing tools */
 .duration-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .duration-toolbar label { display: flex; align-items: center; gap: 5px; }
+.suggestions input[type="range"] { width: 66px; accent-color: var(--parameter-rhythm); }
 input[type="checkbox"] { accent-color: var(--parameter-rhythm); }
 
 /* Rhythm lanes and beat ruler */
 .duration-scroll { overflow: auto; min-height: 0; }
-.duration-ruler { display: grid; grid-template-columns: 115px minmax(240px, 1fr) 220px 30px; gap: 8px; padding-block: 0 8px; color: var(--text-secondary); font-size: 10px; }
+.duration-ruler, .duration-row { display: grid; grid-template-columns: 105px minmax(210px, 1fr) minmax(100px, 220px) 85px; gap: 8px; }
+.duration-ruler { padding-block: 0 8px; color: var(--text-secondary); font-size: 10px; }
 .duration-ruler > div { display: grid; grid-template-columns: repeat(4, 1fr); }
-.duration-row { display: grid; grid-template-columns: 115px minmax(240px, 1fr) 220px 30px; align-items: center; gap: 8px; margin-bottom: 6px; }
+.duration-row { align-items: center; margin-bottom: 6px; }
+.lane-actions { display: flex; gap: 3px; }
+.lane-actions button { width: 26px; padding-inline: 0; }
 .lane-identity { display: flex; align-items: center; gap: 5px; }
 .lane-identity strong { width: 16px; text-align: right; }
 .lane-identity input { width: 58px; padding: 4px; }

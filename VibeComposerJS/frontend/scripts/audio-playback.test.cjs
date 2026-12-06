@@ -76,6 +76,7 @@ function fixture({ loop = false, clock } = {}) {
     '@angular/core': angular,
     './create-instrument-engine': {},
     './output-limiter': require('./music-loader.cjs').loadMusic('../audio/output-limiter.ts'),
+    './metronome-click': require('./music-loader.cjs').loadMusic('../audio/metronome-click.ts'),
     './instrument-settings.service': { InstrumentSettingsService: class InstrumentSettingsService {} },
     './midi-output.service': { MidiOutputService: class {} },
     '../music/phrase': { layOutTrackPhrase: (project, track) =>
@@ -105,6 +106,30 @@ function fixture({ loop = false, clock } = {}) {
     ], mix: { program: 32, volumePercent: 80, panPercent: 0, muted: false, solo: false } }] };
   return { playback, context, sources, project, angular, load, midi, instruments, timelineModule, tickWindow: () => intervalTick?.() };
 }
+
+test('passage audition schedules an offbeat note and beat clicks on the same clock through trailing rests', () => {
+  const times = [];
+  let ended = false;
+  // Use a clock whose wall time advances with the audio context, as real MIDI scheduling does.
+  const audition = fixture({ clock: { now: () => audition.context.currentTime * 1000 } });
+  audition.midi.selectedOutput.set({});
+  audition.midi.schedule = (_track, _pitch, _velocity, start) => times.push(start);
+  audition.playback.auditionPassage(audition.project.tracks[0], [
+    { id: 'offbeat', midi: 48, velocity: 90, startBeat: 0.5, durationBeats: 0.25 },
+  ], 120, audition.project, () => { ended = true; }, 4);
+  for (const time of [0.2, 0.45, 0.95, 1.45]) {
+    audition.context.currentTime = time;
+    audition.tickWindow();
+  }
+  assert.deepEqual(audition.sources.map(source => source.frequency.value), [1200, 800, 800, 800]);
+  const start = audition.sources[0].startTime;
+  assert.ok(Math.abs(times[0] - (start + 0.25) * 1000) < 1e-6);
+  assert.ok(audition.sources.every((source, beat) => Math.abs(source.startTime - start - beat * 0.5) < 1e-6));
+  assert.equal(ended, false);
+  audition.context.currentTime = 2.1;
+  audition.tickWindow();
+  assert.equal(ended, true);
+});
 
 test('legato keeps a single transport voice through overlaps while mono retriggers and resumes held notes', async () => {
   const { playback, context, sources, project } = fixture();

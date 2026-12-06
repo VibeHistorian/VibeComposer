@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output, computed, ElementRef, inject, signal } from '@angular/core';
 import { AudioPlaybackService, type RecordingBackingContext, type RecordingBackingSession } from '../../core/audio/audio-playback.service';
+import { scheduleMetronomeClick } from '../../core/audio/metronome-click';
 import { DOCUMENT } from '@angular/common';
 import { ProjectService } from '../../core/project/project.service';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
@@ -168,13 +169,11 @@ export class LiveRecordingComponent {
     while (this.nextTick <= beat + ahead) {
       if (this.nextTick >= 0 && !this.waiting() && !this.preferences.preferences().recordingTick) { this.nextTick = this.followingTick(this.nextTick, tickOrigin, tickLength); continue; }
       const at = this.audio.currentTime + Math.max(0, (this.nextTick - beat) * 60 / bpm);
-      const osc = this.audio.createOscillator(), gain = this.audio.createGain();
       const phase = !this.started && Math.abs(this.nextTick) < 1e-7 ? 0
         : recordingPosition(this.nextTick + (this.started ? 0 : this.countInBeats()), tickLength);
-      osc.frequency.value = Math.min(phase, tickLength - phase) < 1e-7 ? 1200 : 800;
-      gain.gain.setValueAtTime(0.12, at); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
       if (this.notes() && !this.started) this.countInPulses.push(at);
-      osc.connect(gain); gain.connect(this.audio.destination); osc.start(at); osc.stop(at + 0.05); this.nextTick = this.followingTick(this.nextTick, tickOrigin, tickLength);
+      scheduleMetronomeClick(this.audio, this.audio.destination, at, Math.min(phase, tickLength - phase) < 1e-7);
+      this.nextTick = this.followingTick(this.nextTick, tickOrigin, tickLength);
     }
   };
   private followingTick(beat: number, origin: number, length: number): number {
