@@ -345,13 +345,16 @@ export class AudioPlaybackService {
 
   /** Play a pitched draft and its accompaniment on the same instrument, off the song timeline. */
   auditionPassage(track: CompositionTrack, notes: readonly PhraseNote[], tempoBpm: number,
-    project: CompositionProject, ended: (error?: string) => void, metronomeBeats = 0): () => void {
+    project: CompositionProject, ended: (error?: string) => void,
+    { metronomeBeats = 0, onSoundingNote }: { metronomeBeats?: number; onSoundingNote?: (id: string | null) => void } = {}): () => void {
     this.stop();
     const queue = [...notes].sort((a, b) => a.startBeat - b.startBeat);
     const voices = new Set<InstrumentVoice>();
     let timer: ReturnType<typeof setInterval> | undefined;
     let destination: GainNode | undefined, pan: StereoPannerNode | undefined, metronome: GainNode | undefined;
     let usedMidi = false;
+    let audible: { id: string; start: number; end: number }[] = [];
+    let sounding: string | null = null;
     const finish = (error?: string) => {
       if (this.stopPassageAudition !== finish) return;
       this.stopPassageAudition = undefined;
@@ -363,6 +366,7 @@ export class AudioPlaybackService {
       for (const voice of voices) {
         try { voice.stop(); } catch { /* The voice has already ended. */ }
       }
+      if (sounding !== null) onSoundingNote?.(null);
       ended(error);
     };
     const failed = (error: unknown) => finish(error instanceof Error ? error.message : 'Preview could not play.');
@@ -417,11 +421,20 @@ export class AudioPlaybackService {
             const start = Math.max(now + 0.003, origin + note.startBeat * secondsPerBeat);
             const duration = origin + (note.startBeat + note.durationBeats) * secondsPerBeat - start;
             if (duration <= 0 || note.velocity <= 0) continue;
+            if (onSoundingNote) audible.push({ id: note.id, start, end: start + duration });
             if (output) this.midi.schedule(previewTrack, note.midi, note.velocity, start * 1000 + midiOffset, duration, drumSlots);
             else for (const voice of scheduleInstrumentNote(this.synth!, destination!, track.mix.program,
               drums, note.midi, note.velocity, start, duration, undefined, tone)) {
               voices.add(voice);
               voice.onEnded(() => { voices.delete(voice); voice.dispose(); });
+            }
+          }
+          if (onSoundingNote) {
+            audible = audible.filter(note => now < note.end);
+            const current = audible.find(note => now >= note.start)?.id ?? null;
+            if (current !== sounding) {
+              sounding = current;
+              onSoundingNote(current);
             }
           }
           if (now >= origin + end * secondsPerBeat && !voices.size) finish();

@@ -57,6 +57,7 @@
                     @let velocityCell = row.velocityEditing && slot > 0;
                     @let velocity = row.velocities[step];
                     <button type="button" class="step custom-pattern-slot" [style.--step-index]="$index" [class.active]="slot > 0"
+                      [class.sounding]="row.id === playing() && step === soundingStep()"
                       [disabled]="previewing"
                       [style.--velocity-fill.%]="velocityCell ? velocity * 100 / 127 : null"
                       [class.recording-step]="recordingBeat() !== null && row.id === (recordingTrack() || recordingOptions()[0]?.value) && step === recordingCell(recordingBeat()!, 4, row.hits)"

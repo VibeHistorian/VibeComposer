@@ -4,7 +4,6 @@ import type { JavaRandom } from './java-random';
 import { melodyGridSteps, MIN_MELODY_GRID_ATTACKS } from './melody-grid';
 import type { ArrangedPart } from './part-role';
 import type { PatternJoinMode } from './part-settings.model';
-import { euclideanPatternMask } from './rhythm-pattern';
 
 export interface DurationSuggestionOptions {
   readonly grid: number;
@@ -67,7 +66,7 @@ export function suggestDurationRows(random: JavaRandom, options: DurationSuggest
 }
 
 export const HIT_FEELS = [
-  { value: 'even', label: 'Even' }, { value: 'beat-led', label: 'Beat-led' }, { value: 'offbeat', label: 'Offbeat' },
+  { value: 'beat-led', label: 'Beat-led' }, { value: 'offbeat', label: 'Offbeat' },
 ] as const;
 export type HitFeel = typeof HIT_FEELS[number]['value'];
 
@@ -78,22 +77,15 @@ export function suggestHitPattern(random: JavaRandom, steps: number, density: nu
   // Join needs room for a rest between runs, even at full density.
   const maximum = melody && join === 'JOIN' ? steps - 1 : steps;
   const count = Math.min(maximum, Math.max(minimum, Math.round(steps * density / 100)));
-  let pattern: number[];
-  if (feel === 'even') {
-    const pulse = euclideanPatternMask(steps, count);
-    const phase = random.nextInt(steps);
-    pattern = pulse.map((_, index) => pulse[(index + phase) % steps]);
-  } else {
-    const anchors = drumJob === 'answer' ? [1, 3] : drumJob === 'pulse' ? [0, 2] : [];
-    const anchorSteps = anchors.map(beat => Math.round(beat * steps / 4) % steps);
-    const ranked = Array.from({ length: steps }, (_, step) => ({
-      step, score: random.nextDouble() + (feel === 'beat-led'
-        ? 1.15 * beatStrength(step, steps) + (anchorSteps.includes(step) ? 1 : 0)
-        : 1.15 * (1 - beatStrength(step, steps))),
-    })).sort((a, b) => b.score - a.score);
-    pattern = Array(steps).fill(0);
-    for (const { step } of ranked.slice(0, count)) pattern[step] = 1;
-  }
+  const anchors = drumJob === 'answer' ? [1, 3] : drumJob === 'pulse' ? [0, 2] : [];
+  const anchorSteps = anchors.map(beat => Math.round(beat * steps / 4) % steps);
+  const ranked = Array.from({ length: steps }, (_, step) => ({
+    step, score: random.nextDouble() + (feel === 'beat-led'
+      ? 1.15 * beatStrength(step, steps) + (anchorSteps.includes(step) ? 1 : 0)
+      : 1.15 * (1 - beatStrength(step, steps))),
+  })).sort((a, b) => b.score - a.score);
+  const pattern: number[] = Array(steps).fill(0);
+  for (const { step } of ranked.slice(0, count)) pattern[step] = 1;
   if (melody && join === 'JOIN' && melodyGridSteps(pattern, join).filter(value => value > 0).length < minimum) {
     const first = pattern.indexOf(1), last = pattern.lastIndexOf(1);
     if (last < steps - 1) { pattern[last] = 0; pattern[last + 1] = 1; }

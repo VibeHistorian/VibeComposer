@@ -1067,7 +1067,7 @@ test('duration suggestions fill their selected grid and hit suggestions respect 
       }
     }
   }
-  for (const feel of ['even', 'beat-led', 'offbeat']) for (const density of [0, 50, 100]) {
+  for (const feel of ['beat-led', 'offbeat']) for (const density of [0, 50, 100]) {
     for (let steps = 3; steps <= 32; steps++) {
       const mask = suggestHitPattern(random, steps, density, feel, 'melody', 'JOIN');
       assert.equal(mask.length, steps);

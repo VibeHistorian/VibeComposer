@@ -109,6 +109,7 @@ function fixture({ loop = false, clock } = {}) {
 
 test('passage audition schedules an offbeat note and beat clicks on the same clock through trailing rests', () => {
   const times = [];
+  const sounding = [];
   let ended = false;
   // Use a clock whose wall time advances with the audio context, as real MIDI scheduling does.
   const audition = fixture({ clock: { now: () => audition.context.currentTime * 1000 } });
@@ -116,11 +117,20 @@ test('passage audition schedules an offbeat note and beat clicks on the same clo
   audition.midi.schedule = (_track, _pitch, _velocity, start) => times.push(start);
   audition.playback.auditionPassage(audition.project.tracks[0], [
     { id: 'offbeat', midi: 48, velocity: 90, startBeat: 0.5, durationBeats: 0.25 },
-  ], 120, audition.project, () => { ended = true; }, 4);
-  for (const time of [0.2, 0.45, 0.95, 1.45]) {
+    { id: 'silent', midi: 48, velocity: 0, startBeat: 1, durationBeats: 0.25 },
+  ], 120, audition.project, () => { ended = true; },
+  { metronomeBeats: 4, onSoundingNote: id => sounding.push(id) });
+  audition.context.currentTime = 0.2;
+  audition.tickWindow();
+  assert.deepEqual(sounding, [], 'queued notes do not highlight before onset');
+  audition.context.currentTime = 0.3;
+  audition.tickWindow();
+  assert.deepEqual(sounding, ['offbeat']);
+  for (const time of [0.45, 0.55, 0.95, 1.45]) {
     audition.context.currentTime = time;
     audition.tickWindow();
   }
+  assert.deepEqual(sounding, ['offbeat', null], 'rests and zero-velocity notes do not highlight');
   assert.deepEqual(audition.sources.map(source => source.frequency.value), [1200, 800, 800, 800]);
   const start = audition.sources[0].startTime;
   assert.ok(Math.abs(times[0] - (start + 0.25) * 1000) < 1e-6);

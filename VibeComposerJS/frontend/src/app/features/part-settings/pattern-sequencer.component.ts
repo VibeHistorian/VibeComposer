@@ -64,6 +64,7 @@ export class PatternSequencerComponent {
     return candidate?.project === this.projects.project() ? candidate : null;
   });
   readonly playing = signal<string | null>(null);
+  readonly soundingStep = signal<number | null>(null);
   readonly auditionError = signal('');
   private stopPreview?: () => void;
   readonly recordingCell = recordingCell;
@@ -261,12 +262,13 @@ export class PatternSequencerComponent {
     const pattern = track.role === 'melody' ? melodyGridSteps(row.pattern, row.values['patternJoinMode'] as PatternJoinMode)
       : Array.from({ length: repeat }, () => row.pattern.map(slot => slot ? 1 : -1)).flat();
     const midi = track.role === 'drums' ? track.generatorSettings.pitch : track.role === 'bass' ? 43 : 60;
-    let beat = 0;
-    const notes = pattern.flatMap((slot, index) => {
-      const startBeat = beat, duration = Math.abs(slot) * step / repeat;
-      beat += duration;
-      return slot > 0 ? [{ id: `hit-${index}`, midi, startBeat, durationBeats: duration * 0.8,
-        velocity: row.velocityEditing ? row.velocities[index % row.hits] : 88 }] : [];
+    let position = 0;
+    const notes = pattern.flatMap(slot => {
+      const startBeat = position * step / repeat, duration = Math.abs(slot) * step / repeat;
+      const cell = position % row.hits;
+      position += Math.abs(slot);
+      return slot > 0 ? [{ id: String(cell), midi, startBeat, durationBeats: duration * 0.8,
+        velocity: row.velocityEditing ? row.velocities[cell] : 88 }] : [];
     });
     this.auditionError.set('');
     this.playing.set(id);
@@ -274,7 +276,7 @@ export class PatternSequencerComponent {
       this.playing.set(null);
       this.auditionError.set(error ?? '');
       this.stopPreview = undefined;
-    }, 4 * span);
+    }, { metronomeBeats: 4 * span, onSoundingNote: note => this.soundingStep.set(note === null ? null : Number(note)) });
   }
 
   start(event: PointerEvent, id: string, index: number): void {

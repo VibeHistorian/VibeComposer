@@ -36,7 +36,8 @@
         (lostpointercapture)="finish($event)" (contextmenu)="$event.preventDefault()">
         @if (recordingBeat() !== null && recordingLane() === lane) { <span class="recording-cursor" [style.left.%]="recordingBeat()! / 4 * 100" aria-hidden="true"></span> }
         @for (note of row; track $index) {
-          <span class="duration-event" [style.left.%]="note.start / 4 * 100" [style.width.%]="note.duration / 4 * 100" aria-hidden="true"></span>
+          <span class="duration-event" [class.sounding]="soundingNote() === 'duration-' + lane + '-' + $index"
+            [style.left.%]="note.start / 4 * 100" [style.width.%]="note.duration / 4 * 100" aria-hidden="true"></span>
         }
       </div>
       <label class="duration-text"><span class="sr-only">Lane {{ lane + 1 }} durations</span><input type="text" [attr.aria-label]="'Lane ' + (lane + 1) + ' durations'" [value]="texts()[lane]" placeholder="Unused" (input)="editRow(lane, $any($event.target).value)" (blur)="finishTextEdit(lane)" /></label>

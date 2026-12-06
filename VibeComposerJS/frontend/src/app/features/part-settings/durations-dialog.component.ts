@@ -59,6 +59,7 @@ export class DurationsDialogComponent {
   readonly laneOptions = Array.from({ length: 10 }, (_, index) => ({ value: index + 1, label: String(index + 1) }));
   readonly suggestedSet = signal(false);
   readonly playing = signal<number | 'all' | null>(null);
+  readonly soundingNote = signal<string | null>(null);
   readonly auditionError = signal('');
   private stopPreview?: () => void;
   readonly recordingLaneOptions = Array.from({ length: 10 }, (_, value) => ({ value, label: String(value + 1) }));
@@ -167,7 +168,7 @@ export class DurationsDialogComponent {
         this.playing.set(null);
         this.auditionError.set(error ?? '');
         this.stopPreview = undefined;
-      }, lanes.length * 4);
+      }, { metronomeBeats: lanes.length * 4, onSoundingNote: id => this.soundingNote.set(id) });
   }
 
   flip(value: boolean): void {

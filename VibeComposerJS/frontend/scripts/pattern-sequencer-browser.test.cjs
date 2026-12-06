@@ -286,7 +286,9 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       durationButton('Play lanes in order').click();
       await wait(()=>clicks.length>=5 || durations.querySelector('.error'),'audition reaches the second lane');
       check(clicks.slice(0,5).join(',')==='1200,800,800,800,1200','audition clicks mark each beat and each lane');
+      await wait(()=>durations.querySelectorAll('.duration-row')[1].querySelector('.duration-event.sounding'),'ordered audition highlights a sounding note in lane two');
       durationButton('Stop playback').click();
+      await wait(()=>!durations.querySelector('.duration-event.sounding'),'stopping clears the highlighted duration');
       durations.querySelector('[aria-label="Play duration lane 2"]').click();
       await wait(()=>clicks.length>=6 || durations.querySelector('.error'),'individual lane starts audio');
       durations.querySelector('[aria-label="Stop duration lane 2"]').click();
@@ -394,6 +396,11 @@ test('compact pattern editors commit drum velocities and validate Melody grids',
       const applyHits=await wait(()=>melodyGrid.querySelector('button[aria-label^="Apply "]'),'hit suggestion preview');
       check(sessionStorage.getItem('vibecomposer.project.v12')===beforeSuggestion,'hit suggestion stays in the popup');
       const previewHits=[...melodyGrid.querySelectorAll('.step')].map(step=>Number(step.classList.contains('active')));
+      melodyGrid.querySelector('.pattern-row-actions button[aria-label^="Play "]').click();
+      const soundingHit=await wait(()=>melodyGrid.querySelector('.step.sounding'),'audition highlights a sounding hit');
+      check(soundingHit.classList.contains('active'),'sounding hit is on the preview grid');
+      melodyGrid.querySelector('.pattern-row-actions button[aria-label^="Stop "]').click();
+      await wait(()=>!melodyGrid.querySelector('.step.sounding'),'stopping clears the highlighted hit');
       applyHits.click();
       await wait(()=>!melodyGrid.querySelector('.suggested') && sessionStorage.getItem('vibecomposer.project.v12')!==beforeSuggestion,'apply saves suggested hits');
       check(JSON.stringify([...melodyGrid.querySelectorAll('.step')].map(step=>Number(step.classList.contains('active'))))===JSON.stringify(previewHits),'apply keeps the preview mask');
