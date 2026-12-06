@@ -7,6 +7,7 @@ export interface AppInfo {
 interface WailsApp {
   GetAppInfo(): Promise<AppInfo>;
   DragMidiFile(name: string, midiBase64: string): Promise<boolean>;
+  SavePortableProject(name: string, exportName: string, projectJson: string): Promise<boolean>;
 }
 
 declare global {
@@ -37,6 +38,12 @@ export async function dragMidiFile(name: string, bytes: Uint8Array): Promise<boo
     chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
   }
   return app.DragMidiFile(name, btoa(chunks.join('')));
+}
+
+export function savePortableProjectFile(name: string, exportName: string, projectJson: () => string): Promise<boolean> | undefined {
+  const app = globalThis.window?.go?.main?.App;
+  if (!app?.SavePortableProject) return undefined;
+  return Promise.resolve().then(() => app.SavePortableProject(name, exportName, projectJson()));
 }
 
 export function openInSystemBrowser(url: string): boolean {

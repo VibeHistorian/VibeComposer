@@ -42,7 +42,7 @@ function Get-SafePath([string]$Root, [string]$Relative) {
 
 $files = [Collections.Generic.Dictionary[string, byte[]]]::new([StringComparer]::Ordinal)
 $tracked = @(Invoke-Git $repo @('ls-files', '--', 'VibeComposerJS'))
-$rootFiles = @('.gitattributes', 'App.go', 'desktop.go', 'desktop_windows.go', 'main.go', 'midi_drag_stub.go', 'midi_drag_windows.go', 'go.mod', 'go.sum', 'wails.json', 'build-portable.ps1')
+$rootFiles = @('.gitattributes', 'App.go', 'desktop.go', 'desktop_windows.go', 'main.go', 'midi_drag_stub.go', 'midi_drag_windows.go', 'portable_project_windows.go', 'go.mod', 'go.sum', 'wails.json', 'build-portable.ps1')
 $frontendFiles = @('angular.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.app.json')
 foreach ($trackedPath in $tracked) {
     $relative = $trackedPath.Substring('VibeComposerJS/'.Length)

@@ -3,7 +3,9 @@ package main
 import "encoding/base64"
 
 // App exposes the Go methods that the Angular frontend can call through Wails.
-type App struct{}
+type App struct {
+	portableRoot string
+}
 
 // AppInfo is the small handshake used by the starter UI to detect the desktop host.
 type AppInfo struct {

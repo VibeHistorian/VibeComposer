@@ -26,7 +26,7 @@ const (
 	altMenuSubclassID = 1
 )
 
-func configurePortableStorage(appOptions *options.App, executableDir string) error {
+func configurePortableStorage(appOptions *options.App, app *App, executableDir string) error {
 	markerPath := filepath.Join(executableDir, "portable.flag")
 	marker, err := os.Stat(markerPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -61,15 +61,16 @@ func configurePortableStorage(appOptions *options.App, executableDir string) err
 		appOptions.Windows = &wailswindows.Options{}
 	}
 	appOptions.Windows.WebviewUserDataPath = webviewDir
+	app.portableRoot = executableDir
 	return nil
 }
 
-func runDesktop(appOptions *options.App) error {
+func runDesktop(appOptions *options.App, app *App) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("locate VibeComposer executable: %w", err)
 	}
-	if err := configurePortableStorage(appOptions, filepath.Dir(executable)); err != nil {
+	if err := configurePortableStorage(appOptions, app, filepath.Dir(executable)); err != nil {
 		message, _ := windows.UTF16PtrFromString(fmt.Sprintf(
 			"Could not start portable mode. Extract VibeComposer to a writable folder and try again.\n\n%v", err))
 		title, _ := windows.UTF16PtrFromString("VibeComposer")

@@ -59,6 +59,11 @@ copy, and close the app before moving it. Windows needs the WebView2 Runtime.
 The standalone executable uses Wails' usual profile location when there is no
 `portable.flag` beside it.
 
+The first rename from `Untitled vibe` saves a project export under
+`projects/<project name>/`. The filename uses the configured export name fields
+and ends in `.vibe.json`. If that filename already exists, the autosave adds a
+number to preserve the existing file.
+
 ## Hosted startup and shared links
 
 `frontend/public/startup.json` configures optional runtime defaults. Both paths

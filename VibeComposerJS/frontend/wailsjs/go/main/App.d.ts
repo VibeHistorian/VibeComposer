@@ -5,3 +5,5 @@ import {main} from '../models';
 export function DragMidiFile(arg1:string,arg2:string):Promise<boolean>;
 
 export function GetAppInfo():Promise<main.AppInfo>;
+
+export function SavePortableProject(arg1:string,arg2:string,arg3:string):Promise<boolean>;

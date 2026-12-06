@@ -9,3 +9,7 @@ export function DragMidiFile(arg1, arg2) {
 export function GetAppInfo() {
   return window['go']['main']['App']['GetAppInfo']();
 }
+
+export function SavePortableProject(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SavePortableProject'](arg1, arg2, arg3);
+}

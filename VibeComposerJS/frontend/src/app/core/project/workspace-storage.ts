@@ -13,6 +13,7 @@ interface WorkspaceTab<T> {
   readonly past: readonly T[];
   readonly future: readonly T[];
   readonly automaticSeed: boolean;
+  readonly portableSaved?: true;
 }
 interface Workspace<T> {
   readonly activeId: string;

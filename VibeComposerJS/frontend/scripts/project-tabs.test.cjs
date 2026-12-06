@@ -2,6 +2,42 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { fixture, projectData } = require('./support/project-fixture.cjs');
 
+test('first portable rename saves the renamed snapshot with the selected export fields only once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 1, 7, 5).getTime() });
+  const { service, uiPreferences, load } = fixture();
+  const writes = [];
+  global.window = { go: { main: { App: {
+    async SavePortableProject(...args) { writes.push(args); return true; },
+  } } } };
+  t.after(() => { delete global.window; });
+  for (const field of ['date', 'key', 'seed']) uiPreferences.toggleExportNameField(field);
+  const id = service.activeProjectTabId();
+  service.updateSettings({ tempoBpm: 142 });
+  service.renameProjectTab(id, ' ');
+  service.renameProjectTab(id, '   Portable Song   ');
+  service.renameProjectTab(id, 'Second Name');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes.length, 1);
+  const [name, filename, json] = writes[0];
+  assert.equal(name, 'Portable Song');
+  assert.equal(filename, '07-05_142_Portable Song');
+  assert.equal(JSON.parse(json).name, name);
+  assert.equal(JSON.parse(json).tempoBpm, 142);
+  await service.flushPersistence();
+
+  const restored = new (load('core/project/project.service.ts').ProjectService)();
+  restored.renameProjectTab(id, 'Untitled vibe');
+  restored.renameProjectTab(id, 'After Reload');
+  assert.equal(restored.project().name, 'After Reload');
+  restored.newEmptyProjectTab();
+  const inactive = restored.activeProjectTabId();
+  restored.switchProjectTab(id);
+  restored.renameProjectTab(inactive, 'Background Song');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes.map(([name]) => name), ['Portable Song', 'Background Song']);
+  assert.equal(restored.project().name, 'After Reload');
+});
+
 test('startup and new empty tabs use the four-bar starter with automatic seed and all tracks present', () => {
   const { service, uiPreferences } = fixture();
   const assertStarter = () => {

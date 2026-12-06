@@ -28,7 +28,7 @@ func main() {
 			Assets: webAssets,
 		},
 		Bind: []interface{}{app},
-	})
+	}, app)
 	if err != nil {
 		log.Fatal(err)
 	}

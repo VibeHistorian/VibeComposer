@@ -22,6 +22,8 @@ import { decodePhraseGlideEdits } from './project-glide-decoder';
 import { validTrackVoicing, type TrackVoicing } from '../music/track-voicing';
 import { decodeProject, isProject, validateMelodyGrids } from './project-codec';
 import { formatProjectJson } from './project-json';
+import { exportFilename } from './export-filename';
+import { savePortableProjectFile } from '../wails/wails-api';
 import { encodeProjectStorage } from './project-storage';
 import { MAX_LOCAL_PHRASE_END_BEAT, MAX_SECTION_MEASURES, MAX_TRACK_NAME_LENGTH } from './project-limits';
 import { ProjectPersistence } from './project-persistence';
@@ -73,10 +75,12 @@ interface ProjectTab {
   readonly past: readonly CompositionProject[];
   readonly future: readonly CompositionProject[];
   readonly automaticSeed: boolean;
+  readonly portableSaved?: true;
 }
 interface SessionRecovery {
   readonly tabId: string;
   readonly automaticSeed: boolean;
+  readonly portableSaved?: true;
   readonly projectSettingsVersion?: number;
   readonly workspaceRevision: string | null;
   readonly pendingWorkspaceRevisions?: readonly string[];
@@ -153,6 +157,7 @@ export class ProjectService {
   });
 
   private readonly tabs = signal<readonly ProjectTab[]>([]);
+  private readonly portableSaves = new Map<string, Promise<boolean>>();
   readonly activeProjectTabId = signal('');
   readonly projectActivation = signal(0);
   readonly openProjects = computed(() => this.tabs().map(tab => ({ id: tab.id,
@@ -202,7 +207,8 @@ export class ProjectService {
           if (!project) continue;
           const past = restoreHistory(tab.past, decode), future = restoreHistory(tab.future, decode);
           if (past.damaged || future.damaged) shortenedHistories++;
-          restored.push({ id: tab.id, project, past: past.stack, future: future.stack, automaticSeed: tab.automaticSeed === true });
+          restored.push({ id: tab.id, project, past: past.stack, future: future.stack, automaticSeed: tab.automaticSeed === true,
+            portableSaved: tab.portableSaved === true ? true : undefined });
           ids.add(tab.id);
         }
         active = typeof data.activeId === 'string' ? data.activeId : '';
@@ -220,7 +226,7 @@ export class ProjectService {
       const recovered: ProjectTab = { id: recovery.tabId, project: this.state(),
         past: restoreHistory(recovery.pastSnapshotKeys, lookup).stack,
         future: restoreHistory(recovery.futureSnapshotKeys, lookup).stack,
-        automaticSeed: recovery.automaticSeed };
+        automaticSeed: recovery.automaticSeed, portableSaved: recovery.portableSaved };
       const index = restored.findIndex(tab => tab.id === recovery.tabId);
       if (index < 0) restored.push(recovered);
       else restored[index] = recovered;
@@ -285,6 +291,7 @@ export class ProjectService {
   removeProjectTab(id: string): void {
     const index = this.tabs().findIndex(tab => tab.id === id);
     if (index < 0) return;
+    this.portableSaves.delete(id);
     const remaining = this.tabs().filter(tab => tab.id !== id);
     if (!remaining.length) remaining.push({ id: globalThis.crypto.randomUUID(),
       project: this.createDefaultProject(), past: [], future: [], automaticSeed: BigInt(DEFAULT_PROJECT.seed) === 0n });
@@ -298,13 +305,36 @@ export class ProjectService {
   }
 
   renameProjectTab(id: string, value: string): void {
-    const name = value.trim() || 'Untitled vibe';
-    if (id === this.activeProjectTabId()) { this.updateSettings({ name }); return; }
+    const name = value.trim() || DEFAULT_PROJECT.name;
     const tab = this.tabs().find(tab => tab.id === id);
     if (!tab || tab.project.name === name) return;
-    this.tabs.update(tabs => tabs.map(item => item.id === id ? { ...item,
-      project: { ...item.project, name }, past: [...item.past, item.project].slice(-MAX_HISTORY), future: [] } : item));
-    this.persist();
+    if (id === this.activeProjectTabId()) {
+      this.updateSettings({ name });
+    } else {
+      this.tabs.update(tabs => tabs.map(item => item.id === id ? { ...item,
+        project: { ...item.project, name }, past: [...item.past, item.project].slice(-MAX_HISTORY), future: [] } : item));
+      this.persist();
+    }
+    const renamed = this.projectForTab(id);
+    if (tab.project.name === DEFAULT_PROJECT.name && name !== DEFAULT_PROJECT.name && renamed?.name === name
+        && !tab.portableSaved && !this.portableSaves.has(id)) {
+      this.saveFirstPortableExport(id, renamed);
+    }
+  }
+
+  private saveFirstPortableExport(id: string, project: CompositionProject): void {
+    const write = savePortableProjectFile(project.name, exportFilename(project, this.uiPreferences.exportNameFields()),
+      () => formatProjectJson(project));
+    if (!write) return;
+    this.portableSaves.set(id, write);
+    void write.then(saved => {
+      if (!saved || this.portableSaves.get(id) !== write) return;
+      this.tabs.update(tabs => tabs.map(tab => tab.id === id ? { ...tab, portableSaved: true } : tab));
+      this.persist();
+      this.persistence.flush();
+    }).catch(error => console.warn('Could not save the initial portable project export.', error)).finally(() => {
+      if (this.portableSaves.get(id) === write) this.portableSaves.delete(id);
+    });
   }
 
   goToHistory(index: number): void {
@@ -1220,7 +1250,8 @@ export class ProjectService {
       const replace = destination === 'replace' || (destination === 'preference' && this.uiPreferences.replaceCurrentProjectTab());
       const tab: ProjectTab = { id: replace
         ? this.activeProjectTabId() : globalThis.crypto.randomUUID(), project, past: [], future: [], automaticSeed: BigInt(project.seed) === 0n };
-      if (!replace) this.tabs.update(tabs => [...tabs, tab]);
+      if (replace) this.portableSaves.delete(tab.id);
+      this.tabs.update(tabs => replace ? tabs.map(item => item.id === tab.id ? tab : item) : [...tabs, tab]);
       this.activateTab(tab);
       return true;
     } catch (error) {
@@ -2052,6 +2083,7 @@ export class ProjectService {
           if (recovery && typeof recovery.tabId === 'string' && typeof recovery.automaticSeed === 'boolean'
             && (recovery.workspaceRevision === null || typeof recovery.workspaceRevision === 'string')) {
             this.sessionRecovery = { tabId: recovery.tabId, automaticSeed: recovery.automaticSeed,
+              portableSaved: recovery.portableSaved === true ? true : undefined,
               workspaceRevision: recovery.workspaceRevision,
               pendingWorkspaceRevisions: Array.isArray(recovery.pendingWorkspaceRevisions)
                 ? recovery.pendingWorkspaceRevisions.filter(revision => typeof revision === 'string') : undefined,
@@ -2075,7 +2107,7 @@ export class ProjectService {
   private persist(): void {
     // Tab snapshots must follow every edit immediately, even before a save runs.
     const current = this.snapshotTab();
-    this.tabs.update(tabs => tabs.map(tab => tab.id === current.id ? current : tab));
+    this.tabs.update(tabs => tabs.map(tab => tab.id === current.id ? { ...tab, ...current } : tab));
     this.persistence.schedule();
   }
 
@@ -2094,6 +2126,7 @@ export class ProjectService {
       this.restoredSnapshots.get(project) ?? this.encodedSnapshots.get(project)) ?? null;
     const recovery: SessionRecovery = {
       tabId: activeId, automaticSeed: this.automaticSeed(), workspaceRevision: this.workspaceRevision,
+      portableSaved: this.tabs().find(tab => tab.id === activeId)?.portableSaved,
       projectSettingsVersion: PROJECT_SETTINGS_VERSION,
       pendingWorkspaceRevisions: [...this.pendingWorkspaceRevisions],
       pastSnapshotKeys: this.past.map(snapshotKey), futureSnapshotKeys: this.future.map(snapshotKey),
