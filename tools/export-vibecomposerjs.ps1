@@ -42,7 +42,7 @@ function Get-SafePath([string]$Root, [string]$Relative) {
 
 $files = [Collections.Generic.Dictionary[string, byte[]]]::new([StringComparer]::Ordinal)
 $tracked = @(Invoke-Git $repo @('ls-files', '--', 'VibeComposerJS'))
-$rootFiles = @('.gitattributes', 'App.go', 'desktop.go', 'desktop_windows.go', 'main.go', 'go.mod', 'go.sum', 'wails.json')
+$rootFiles = @('.gitattributes', 'App.go', 'desktop.go', 'desktop_windows.go', 'main.go', 'go.mod', 'go.sum', 'wails.json', 'build-portable.ps1')
 $frontendFiles = @('angular.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.app.json')
 foreach ($trackedPath in $tracked) {
     $relative = $trackedPath.Substring('VibeComposerJS/'.Length)
@@ -57,7 +57,8 @@ foreach ($trackedPath in $tracked) {
     if ($relative -match '(?i)(\.test\.|\.spec\.|\.(cjs|log|png|sf2|sf3|mid|midi|exe|dll|wasm|wav|mp3|zip|lnk|iml)$)') { continue }
     # Explicit extension allowlist prevents future samples/binaries entering even
     # when somebody adds them inside a source or public directory.
-    if ($relative -notmatch '(?i)(\.(go|mod|sum|json|yaml|ts|js|html|css|svg|patch|md)$|(^|/)(LICENSE|COPYING|NOTICE)(\.[^/]+)?$|/licenses/[^/]+\.txt$|\.gitattributes$)') { continue }
+    if ($relative -ne 'build-portable.ps1' -and
+        $relative -notmatch '(?i)(\.(go|mod|sum|json|yaml|ts|js|html|css|svg|patch|md)$|(^|/)(LICENSE|COPYING|NOTICE)(\.[^/]+)?$|/licenses/[^/]+\.txt$|\.gitattributes$)') { continue }
     $path = Get-SafePath $source $relative
     $files.Add($relative, [IO.File]::ReadAllBytes($path))
 }
@@ -133,6 +134,13 @@ Frontend (from frontend/)
 Desktop (from repository root, after installing frontend dependencies)
   wails dev
   wails build -f             production app in build/bin
+  pwsh -File ./build-portable.ps1
+                             Windows amd64 portable ZIP in build/bin
+
+Extract the portable ZIP to a writable folder and keep portable.flag beside the
+executable. The first launch creates settings/defaults, projects, and webview
+there. The webview directory holds the portable profile. WebView2 Runtime is
+required on Windows.
 
 Always run the frozen install after pulling dependency/patch changes.
 The pnpm workspace applies required library patches; see frontend/patches/.

@@ -44,6 +44,21 @@ Wails v2 caches installation using only `package.json.md5`, and writes that chec
 
 If migrating an existing npm or mixed npm/pnpm checkout, remove only `frontend/node_modules` and any untracked `frontend/package-lock.json`, then run the frozen pnpm install. The previous `npm install` Wails command could crash while traversing pnpm links (`Cannot read properties of null (reading 'children')`); using pnpm throughout fixes that failure.
 
+### Windows portable ZIP
+
+From this directory, run `pwsh -File ./build-portable.ps1` to build
+`build/bin/VibeComposerJS-windows-amd64-portable.zip`. Extract the ZIP into a
+writable directory and launch `VibeComposerJS.exe`. The included `portable.flag`
+enables portable mode. On first launch, the app creates `settings/defaults/`,
+`projects/`, and `webview/` beside the executable.
+
+The WebView2 profile in `webview/` contains the workspace, preferences,
+presets, and other browser storage. An existing Windows profile remains in its
+original location. Keep the extracted directory together when moving a portable
+copy, and close the app before moving it. Windows needs the WebView2 Runtime.
+The standalone executable uses Wails' usual profile location when there is no
+`portable.flag` beside it.
+
 ## Hosted startup and shared links
 
 `frontend/public/startup.json` configures optional runtime defaults. Both paths
