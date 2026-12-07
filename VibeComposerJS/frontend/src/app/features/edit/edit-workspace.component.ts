@@ -24,7 +24,7 @@ import { DEFAULT_MIDI_PPQ } from '../../core/music/midi-resolution';
 import { applyPhraseGlideEdits, clipGlideSegments, EMPTY_PHRASE_GLIDES, GLIDE_LANES, glideNeutral, glidesEqual,
   replaceGlideSegments, shiftGlideSegments, type GlideLane, type GlideSegment,
   type TrackGlides } from '../../core/music/phrase-glides';
-import { FREEHAND_GLIDE_PEN, type GlidePen } from '../score/score-glide-pen';
+import { FREEHAND_GLIDE_PEN, shapedPitchGlide, type GlidePen } from '../score/score-glide-pen';
 import { DEFAULT_PITCH_GLIDE_RANGE } from '../../core/music/pitch-glide-range';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import { PhraseEditHistory, phraseNotesEqual, snapMidiToScale, snapPhraseNoteStart, type PhraseEditSnapshot } from '../../core/music/phrase-edit';
@@ -622,10 +622,17 @@ export class EditWorkspaceComponent {
     const startBeat = selected.length ? Math.max(bounds.startBeat, Math.min(...selected.map(note => note.startBeat))) : 0;
     const endBeat = selected.length ? Math.min(bounds.endBeat, Math.max(...selected.map(note => note.startBeat + note.durationBeats))) : this.phraseBeats();
     if (endBeat <= startBeat) return;
-    this.drawGlide([{ startBeat, endBeat,
-      startValue: lane === 'pitch' || up ? 0 : 1,
-      endValue: lane === 'pitch' ? (up ? this.glidePitchRange() : -this.glidePitchRange()) : up ? 1 : 0,
-    }]);
+    if (lane === 'volume') {
+      this.drawGlide([{ startBeat, endBeat,
+        startValue: up ? 0 : 1,
+        endValue: up ? 1 : 0,
+      }]);
+      return;
+    }
+    const pen = this.glidePen();
+    const shape = pen.kind === 'semitone' ? pen.shape : 'linear';
+    this.drawGlide(shapedPitchGlide({ beat: startBeat, value: 0 },
+      { beat: endBeat, value: up ? this.glidePitchRange() : -this.glidePitchRange() }, shape));
   }
 
   clearGlideLane(): void {

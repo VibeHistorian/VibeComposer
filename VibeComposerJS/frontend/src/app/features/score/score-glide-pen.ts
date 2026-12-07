@@ -2,25 +2,44 @@ import { DEFAULT_MIDI_PPQ } from '../../core/music/midi-resolution';
 import type { GlideSegment } from '../../core/music/phrase-glides';
 
 type TremoloShape = 'sine' | 'triangle';
-type SemitoneShape = 's-curve' | 'linear' | 'convex' | 'concave';
+export type PitchGlideShape = 's-curve' | 'linear' | 'convex' | 'concave';
 
 export type GlidePen = { readonly kind: 'freehand' }
   | { readonly kind: 'tremolo'; readonly shape: TremoloShape; readonly ticks: number }
-  | { readonly kind: 'semitone'; readonly shape: SemitoneShape; readonly ticks: number };
+  | { readonly kind: 'semitone'; readonly shape: PitchGlideShape; readonly ticks: number };
 
 export interface GlidePoint { readonly beat: number; readonly value: number; }
 
 export const FREEHAND_GLIDE_PEN: GlidePen = { kind: 'freehand' };
 
-const SEMITONE_CURVES: Record<SemitoneShape, (t: number) => number> = {
+const SEMITONE_CURVES: Record<PitchGlideShape, (t: number) => number> = {
   's-curve': t => t * t * (3 - 2 * t),
   linear: t => t,
   convex: t => t * t,
   concave: t => t * (2 - t),
 };
 const CURVE_SUBDIVISIONS = 8;
+const RAMP_CURVE_SUBDIVISIONS = 32;
 // Leave space for other strokes and the other lane within the project segment budget.
 const TREMOLO_SEGMENT_LIMIT = 2048;
+
+/** Create one continuous pitch ramp over a selected time span, without semitone latch points. */
+export function shapedPitchGlide(start: GlidePoint, end: GlidePoint, shape: PitchGlideShape): GlideSegment[] {
+  if (end.beat <= start.beat) return [];
+  if (shape === 'linear') return [{ startBeat: start.beat, endBeat: end.beat, startValue: start.value, endValue: end.value }];
+  const segments: GlideSegment[] = [];
+  let previous = start;
+  for (let index = 1; index <= RAMP_CURVE_SUBDIVISIONS; index++) {
+    const progress = index / RAMP_CURVE_SUBDIVISIONS;
+    const point = index === RAMP_CURVE_SUBDIVISIONS ? end : {
+      beat: start.beat + (end.beat - start.beat) * progress,
+      value: start.value + (end.value - start.value) * SEMITONE_CURVES[shape](progress),
+    };
+    segments.push({ startBeat: previous.beat, endBeat: point.beat, startValue: previous.value, endValue: point.value });
+    previous = point;
+  }
+  return segments;
+}
 
 export function tremoloGlide(start: GlidePoint, end: GlidePoint, pen: Extract<GlidePen, { kind: 'tremolo' }>): GlideSegment[] {
   if (start.beat === end.beat) return [];
