@@ -151,7 +151,7 @@
         @case ('behavior') {
           <section aria-labelledby="behavior-title">
             <h2 id="behavior-title">Behavior</h2>
-            <div class="setting-row" vcSettingRow label="Limit instrument options to selected pool" scope="ui" descriptionId="instrument-pool-description" description="Show only instruments in each role's selected pool, plus each track's current instrument. Turn off to show all instruments. The automatic Chords pool includes both Chord and Pluck instruments. Saved in your UI preferences.">
+            <div class="setting-row" vcSettingRow label="Limit instrument options to selected pool" scope="ui" descriptionId="instrument-pool-description" description="Show instruments in each role's selected pool and each track's current instrument. Turn off to show all instruments. The automatic Chords pool includes both Chord and Pluck instruments.">
               <div class="setting-controls"><button type="button" aria-label="Limit instrument options to selected pool" class="appearance-toggle" [attr.aria-pressed]="preferences.limitInstrumentsToPool()"
               aria-describedby="instrument-pool-description" (click)="preferences.toggleLimitInstrumentsToPool()">{{ preferences.limitInstrumentsToPool() ? 'On' : 'Off' }}</button></div>
             </div>
@@ -222,10 +222,10 @@
         @case ('arrangement-appearance') {
           <section aria-labelledby="arrangement-appearance-title">
             <h2 id="arrangement-appearance-title">Arrangement</h2>
-            <div class="setting-row" vcSettingRow label="Cell Brightness" description="Adjust arrangement cell backgrounds relative to the default brightness. Saved in your UI preferences.">
+            <div class="setting-row" vcSettingRow label="Cell Brightness" description="Adjust arrangement cell backgrounds relative to the default brightness.">
               <div class="setting-controls"><vc-compact-knob label="Cell Brightness" [value]="preferences.appearance().arrangementCellBrightness" [minimum]="-50" [maximum]="50" [defaultValue]="0" unit="%" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setArrangementBrightness('arrangementCellBrightness', $event)" /></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Note Brightness" description="Adjust arrangement note previews relative to the default brightness. Saved in your UI preferences.">
+            <div class="setting-row" vcSettingRow label="Note Brightness" description="Adjust arrangement note previews relative to the default brightness.">
               <div class="setting-controls"><vc-compact-knob label="Note Brightness" [value]="preferences.appearance().arrangementNoteBrightness" [minimum]="-50" [maximum]="50" [defaultValue]="0" unit="%" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setArrangementBrightness('arrangementNoteBrightness', $event)" /></div>
             </div>
           </section>
@@ -233,14 +233,14 @@
         @case ('score') {
           <section aria-labelledby="score-settings-title">
             <h2 id="score-settings-title">Score</h2>
-            <div class="setting-row" vcSettingRow label="Note shape" descriptionId="score-note-shape-description" description="Instrument-based uses triangles for plucky sounds and classic shapes for sustained sounds. Log uses a thin concave taper for plucky sounds and a thick convex taper for sustained sounds. Does not apply to the phrase editor.">
+            <div class="setting-row" vcSettingRow label="Note shape" descriptionId="score-note-shape-description" description="Choose how notes look in the score. Instrument-based uses triangles for plucky sounds and classic shapes for sustained sounds. Log uses a thin concave taper for plucky sounds and a thick convex taper for sustained sounds.">
               <div class="setting-controls"><vc-select aria-label="Note shape" [options]="scoreNoteShapes" [value]="preferences.scoreNoteShape()"
                 (valueChange)="preferences.setScoreNoteShape($event)" aria-describedby="score-note-shape-description" /></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Piano roll / grid row brightness" description="Adjust the brightness of pitch and drum row shading. Saved in your UI preferences.">
+            <div class="setting-row" vcSettingRow label="Piano roll / grid row brightness" description="Adjust the brightness of pitch and drum row shading.">
               <div class="setting-controls"><vc-compact-knob label="Piano roll / grid row brightness" [value]="preferences.appearance().scoreRowBrightness" [minimum]="-50" [maximum]="50" [defaultValue]="0" unit="%" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setScoreBrightness('scoreRowBrightness', $event)" /></div>
             </div>
-            <div class="setting-row" vcSettingRow label="Grid subdivision brightness" description="Adjust the brightness of pitch and time subdivision lines. Saved in your UI preferences.">
+            <div class="setting-row" vcSettingRow label="Grid subdivision brightness" description="Adjust the brightness of pitch and time subdivision lines.">
               <div class="setting-controls"><vc-compact-knob label="Grid subdivision brightness" [value]="preferences.appearance().scoreGridBrightness" [minimum]="-50" [maximum]="50" [defaultValue]="0" unit="%" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setScoreBrightness('scoreGridBrightness', $event)" /></div>
             </div>
             <ng-container [ngTemplateOutlet]="checkboxRows" [ngTemplateOutletContext]="{ $implicit: checkboxSettings['score'] }" />
@@ -278,7 +278,7 @@
                 [checked]="behavior().normalizeInstrumentLoudness" (change)="updateBehavior({ normalizeInstrumentLoudness: $any($event.target).checked })" /></div>
             </div>
             @if (isProject && instruments.calibrationStatus()) { <p role="status">{{ instruments.calibrationStatus() }}</p> }
-            <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles. Existing tracks are retained."><div class="setting-controls">@for (role of roles; track role) {
+            <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles."><div class="setting-controls">@for (role of roles; track role) {
               <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
             }</div></div>
             <div class="setting-row" vcSettingRow label="Drum pitch mapping" scope="sound" descriptionId="drum-mapping-description" description="Applies to drum pitch labels, MIDI device playback, and MIDI file exports. Chromatic uses {{ maxDrumSounds }} saved slots on notes 36–51. An imported track with grouped percussion uses one slot for its sounds. Auto uses General MIDI with the internal synth and Chromatic with a MIDI device. The internal synth keeps its General MIDI drum sounds.{{ isProject ? ' Currently using ' + (midi.drumMapping() === 'chromatic' ? 'Chromatic (36–51).' : 'General MIDI.') : '' }}">

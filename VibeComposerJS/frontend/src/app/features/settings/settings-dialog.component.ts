@@ -180,7 +180,7 @@ export class SettingsDialogComponent {
       },
       {
         label: "Reroll presence too",
-        description: "Include track presence when rerolling whole-arrangement variations. Review both changes in the variations popup before Apply. Section order stays fixed.",
+        description: "Include track presence when rerolling whole-arrangement variations.",
         descriptionId: "variation-presence-description",
         scope: "compose",
         ariaLabel: "Reroll presence too",
@@ -199,7 +199,7 @@ export class SettingsDialogComponent {
       },
       {
         label: "Highlight audible",
-        description: "Show only tracks audible under the current Solo/Mute settings. Score role filters still apply. Saved in your UI preferences.",
+        description: "Filter the score to tracks audible under the current Solo/Mute settings.",
         descriptionId: "highlight-audible-description",
         ariaLabel: "Highlight audible",
         checked: () => this.preferences.syncScoreMix(),
@@ -207,7 +207,7 @@ export class SettingsDialogComponent {
       },
       {
         label: "Chord-based grid subdivisions",
-        description: "Show faint lines in each chord's color at its ending beat. Saved in your UI preferences.",
+        description: "Show faint lines in each chord's color at its ending beat.",
         descriptionId: "score-chord-grid-description",
         ariaLabel: "Chord-based grid subdivisions",
         checked: () => this.preferences.scoreChordGrid(),
@@ -215,7 +215,7 @@ export class SettingsDialogComponent {
       },
       {
         label: "Outline non-selected tracks",
-        description: "Show notes from all non-selected tracks as outlines in the score canvas. Saved in your UI preferences.",
+        description: "Show notes from unselected tracks as outlines in the score.",
         descriptionId: "score-outline-tracks-description",
         ariaLabel: "Outline non-selected tracks",
         checked: () => this.preferences.scoreOutlineOtherTracks(),
@@ -223,7 +223,7 @@ export class SettingsDialogComponent {
       },
       {
         label: "Ghost notes from other tracks",
-        description: "Show other tracks in the phrase editor as outlines at half opacity. Ghost notes are informational only. Saved in your UI preferences.",
+        description: "Show notes from other tracks as faint outlines in the phrase editor.",
         descriptionId: "score-ghost-notes-description",
         ariaLabel: "Ghost notes from other tracks",
         checked: () => this.preferences.scoreGhostNotes(),
@@ -240,14 +240,14 @@ export class SettingsDialogComponent {
       },
       {
         label: "Match keyboard scale/key",
-        description: "Match keyboard note recording to the selected harmony. Shift raises a mapped note by one semitone. MIDI input keeps its original pitches.",
+        description: "Map computer keyboard keys to scale degrees when recording. Hold Shift to raise a note by one semitone.",
         ariaLabel: "Match keyboard scale/key",
         checked: () => this.preferences.preferences().keyboardMatchScale,
         change: (checked: boolean) => this.preferences.setRecordingOption('keyboardMatchScale', checked)
       },
       {
         label: "Recording count-in",
-        description: "Wait one full phrase or section loop before capturing input. The recording tick remains optional after the count-in.",
+        description: "Wait one full phrase or section loop before capturing input.",
         ariaLabel: "Recording count-in",
         checked: () => this.preferences.preferences().recordingCountIn,
         change: (checked: boolean) => this.preferences.setRecordingOption('recordingCountIn', checked)

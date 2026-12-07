@@ -14,21 +14,21 @@
   </button>
   @if (group() && (hasOverrides() || hasExceptions())) {
     <button class="vc-button" type="button" (click)="resetCellRequested.emit()"
-      vcTooltip="Remove both this cell’s overrides and all its individual track overrides. Global settings and manual notes are preserved.">
+      vcTooltip="Remove this cell’s overrides and its individual track overrides to return to inherited settings.">
       Reset cell + track overrides
     </button>
   }
   <span class="action-separator" aria-hidden="true">|</span>
   <button class="vc-button" type="button" [disabled]="!destinationCount() || !canCopyOverrides()" (click)="applyRequested.emit('overrides')"
-    vcTooltip="Copy this cell or track’s explicit overrides to the other header-selected sections. Preserve their other settings and track exceptions; exclude the source section.">
+    vcTooltip="Merge this cell or track’s explicit overrides into the other sections selected by their headers.">
     Copy to {{ destinationCount() > 1 ? 'Sections' : 'Section' }} ({{ destinationCount() }})
   </button>
   <button class="vc-button" type="button" [disabled]="!destinationCount() || !canCopyEffective()" (click)="applyRequested.emit('effective')"
-    vcTooltip="Copy all effective musical settings for the current tracks to the other header-selected sections, replacing those tracks’ overrides. Preserve mixed values, presence, instruments and manual notes; exclude the source section.">
+    vcTooltip="Replace the current tracks’ overrides in the other selected sections with each track’s effective musical settings from this section.">
     Copy All to {{ destinationCount() > 1 ? 'Sections' : 'Section' }} ({{ destinationCount() }})
   </button>
   <button class="vc-button" type="button" [disabled]="!canCopyGlobals()" (click)="globalsRequested.emit()"
-    vcTooltip="Copy all effective musical settings to each current track’s global settings, including individual track exceptions. Preserve mixed values per track and retain all section overrides, instruments, presence and manual notes.">
+    vcTooltip="Replace each current track’s global musical settings with its effective settings in this section.">
     Copy to Globals
   </button>
   @if (message(); as feedback) {

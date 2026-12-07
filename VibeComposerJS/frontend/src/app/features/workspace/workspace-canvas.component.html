@@ -264,7 +264,7 @@
         @if (partPanelExpanded()) {
           <div id="part-settings-content" class="part-settings-content">
             @if (preferences.editingQuickSettings()) {
-              <span class="placement-help" role="status">Click a control to move it between quick settings and inspector. Categories and control order stay fixed. Reset restores defaults for {{ roleName(partRole()) }}.</span>
+              <span class="placement-help" role="status">Click a control to move it between quick settings and inspector. Reset restores defaults for {{ roleName(partRole()) }}.</span>
             }
             @if (!partGenerationAvailable()) {
               <span class="part-inheritance">Automatic melody generation is not available yet. Add notes in the track’s piano roll.</span>
