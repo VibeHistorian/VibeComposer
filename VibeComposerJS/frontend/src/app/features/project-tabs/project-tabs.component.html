@@ -1,5 +1,5 @@
 <nav class="project-tabs" aria-label="Open projects">
-  <div class="project-pills">
+  <div #projectPills class="project-pills">
     @for (tab of projects.openProjects(); track tab.id) {
       @if (renamingId() === tab.id) {
         <input #nameInput type="text" class="project-pill project-name-edit" aria-label="Project name" maxlength="80"

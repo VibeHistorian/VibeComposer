@@ -400,6 +400,17 @@ test('quick-settings placement and UI preference transfer at 1440px', { skip: !b
         }
         button('Random light mode').click();
         await wait(()=>brightness(JSON.parse(storedSetting(key)).appearance.themeColors.background)>220,'light button produces light background');
+        button('Random Mid Tone').click();
+        const mid = await wait(()=>{
+          const appearance = JSON.parse(storedSetting(key)).appearance;
+          return appearance.themeTone === 'mid' && appearance;
+        },'Mid Tone palette saved');
+        const midStyle = getComputedStyle(document.documentElement);
+        const token = name => midStyle.getPropertyValue(name).trim();
+        const canvasBrightness = brightness(token('--surface-canvas'));
+        ensure(token('--surface-canvas')===mid.themeColors.background && canvasBrightness>125 && canvasBrightness<195,'Mid Tone applies a gray canvas');
+        ensure(brightness(token('--surface-button'))>brightness(token('--surface-base')),'Mid Tone lightens controls');
+        ensure(brightness(token('--border-strong'))<canvasBrightness && brightness(token('--text-primary'))<canvasBrightness,'Mid Tone uses dark outlines and text');
         ensure(sessionStorage.getItem('vibecomposer.project.v12')===projectBeforeRandomize,'randomizer preserves musical project');
         button('Reset appearance to defaults').click();
         await wait(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent-primary').trim()==='#3ee3fa','reset randomized palette');

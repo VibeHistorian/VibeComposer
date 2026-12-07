@@ -27,7 +27,23 @@ export class ProjectTabsComponent {
   readonly disabled = input(false);
   readonly renamingId = signal<string | null>(null);
   readonly draftName = signal('');
+  private readonly projectPills = viewChild.required<ElementRef<HTMLDivElement>>('projectPills');
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly revealActivePill = afterRenderEffect({
+    mixedReadWrite: () => {
+      if (!this.projects.activeProjectTabId()) return;
+      const strip = this.projectPills().nativeElement;
+      const activePill = strip.querySelector('.project-pill.active');
+      if (!activePill) return;
+      const stripBounds = strip.getBoundingClientRect();
+      const pillBounds = activePill.getBoundingClientRect();
+      if (pillBounds.left < stripBounds.left) {
+        strip.scrollLeft += pillBounds.left - stripBounds.left;
+      } else if (pillBounds.right > stripBounds.right) {
+        strip.scrollLeft += pillBounds.right - stripBounds.right;
+      }
+    },
+  });
   private readonly focusName = afterRenderEffect(() => {
     const input = this.nameInput()?.nativeElement;
     if (input) { input.focus(); input.select(); }

@@ -261,7 +261,7 @@ test('randomize colors persists a complete palette without changing fonts, proje
 test('theme randomization preserves adjustments by default and optionally resets them', () => {
   const { uiPreferences: preferences, load } = fixture();
   assert.equal(preferences.appearance().resetAdjustments, false);
-  for (const mode of ['dark', 'light']) {
+  for (const mode of ['dark', 'light', 'mid']) {
     preferences.setColorAdjustment('brightness', -25);
     preferences.setColorAdjustment('saturation', 30);
     preferences.setColorAdjustment('hueShift', 20);
@@ -276,7 +276,7 @@ test('theme randomization preserves adjustments by default and optionally resets
   assert.equal(preferences.importJson(saved), true);
   assert.equal(preferences.appearance().resetAdjustments, false);
   preferences.toggleResetAdjustments();
-  preferences.randomizeAppearance('light');
+  preferences.randomizeAppearance('mid');
   assert.deepEqual(preferences.appearance().colorAdjustments, { brightness: 0, saturation: 0, hueShift: 0 });
 });
 

@@ -6,7 +6,14 @@
 .project-pill { max-width: 180px; padding: 0 12px; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--font-ui); }
 .branch-project { flex: 0 0 29px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-control); font: 20px / 1 var(--font-ui); align-items: baseline; line-height: 22px; }
 .project-pill:hover:not(:disabled), .branch-project:hover:not(:disabled) { background: var(--surface-button-hover); border-color: var(--accent-primary); }
-.project-pill.active { background: var(--surface-toggle-active); border-color: var(--accent-primary); color: var(--text-primary); }
+button.project-pill:not(.active) { min-width: 36px; padding-inline: 8px; }
+.project-pill.active {
+  flex-shrink: 0;
+  max-width: min(260px, 100%);
+  background: var(--surface-toggle-active);
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
 .project-pill:focus-visible, .branch-project:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .project-pill:disabled, .branch-project:disabled { opacity: .4; cursor: default; }
 /* Inline project naming */

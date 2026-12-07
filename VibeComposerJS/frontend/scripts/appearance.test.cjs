@@ -72,6 +72,50 @@ test('random palettes vary modes, preserve fonts and remain readable with distin
   assert.equal(original.colorAdjustments.hueShift, 50);
 });
 
+test('Mid Tone randomizes muted gray panels with dark text and lighter controls', () => {
+  const original = defaultAppearance();
+  const palettes = new Set();
+  for (let index = 0; index < 500; index++) {
+    const seed = BigInt(index) * 0x9e3779b97f4a7c15n;
+    const appearance = randomAppearance(original, seed, 'mid');
+    const theme = appearance.themeColors;
+    const tokens = themeColorTokens(theme, 0, 0, appearance.uiColors, true);
+    palettes.add(JSON.stringify(theme));
+    for (const key of ['background', 'surface', 'inspector', 'roleGroups', 'transportDock']) {
+      const channels = [1, 3, 5].map(offset => parseInt(theme[key].slice(offset, offset + 2), 16));
+      assert.ok(Math.min(...channels) > 125 && Math.max(...channels) < 195, key);
+      assert.ok(Math.max(...channels) - Math.min(...channels) < 20, key);
+      assert.ok(contrast(theme.text, theme[key]) >= 4.5, key);
+      assert.ok(contrast(theme.accent, theme[key]) >= 4.5, key);
+    }
+    for (const key of ['--surface-input', '--surface-accent', '--surface-button', '--surface-button-hover']) {
+      assert.ok(luminance(tokens[key]) > luminance(theme.surface), key);
+      assert.ok(contrast(tokens['--text-secondary'], tokens[key]) >= 4.5, key);
+    }
+    assert.ok(luminance(tokens['--surface-button-hover']) > luminance(tokens['--surface-button']));
+    assert.ok(luminance(tokens['--surface-role-group-selected']) > luminance(theme.roleGroups));
+    assert.ok(luminance(tokens['--border-strong']) < luminance(theme.surface));
+    assert.ok(luminance(theme.text) < luminance(theme.border));
+    assert.ok(contrast(tokens['--loop-accent'], theme.background) >= 4.5);
+    assert.ok(contrast(tokens['--loop-line'], theme.background) >= 3);
+    assert.ok(hueDistance(tokens['--loop-accent'], theme.accent) < 10);
+    const roles = Object.values(appearance.roleColors);
+    assert.equal(new Set(roles).size, 5);
+    for (const color of roles) {
+      assert.ok(contrast(color, theme.background) >= 3, color);
+      assert.ok(contrast(color, theme.surface) >= 3, color);
+      for (const other of roles) if (other !== color) assert.ok(hueDistance(color, other) > 40);
+    }
+  }
+  assert.equal(palettes.size, 500);
+  const mid = randomAppearance(original, 123n, 'mid');
+  assert.deepEqual(mid, randomAppearance(original, 123n, 'mid'));
+  assert.deepEqual(decodeAppearance(JSON.parse(JSON.stringify(mid))), mid);
+  for (const mode of ['dark', 'light']) {
+    assert.deepEqual(randomAppearance(mid, 123n, mode), randomAppearance(original, 123n, mode));
+  }
+});
+
 test('loop yellow adapts to light surfaces and stays bright on dark surfaces', () => {
   const base = defaultAppearance().themeColors;
   for (const background of ['#ffffff', '#e6e8eb', '#080e16', '#173344']) {

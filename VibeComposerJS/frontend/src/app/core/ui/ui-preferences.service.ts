@@ -204,9 +204,9 @@ export class UiPreferencesService {
     })) style.setProperty(name, value);
     const width = preferences.appearance.windowWidthLimit;
     style.setProperty('--workspace-max-width', width === 'none' ? '100vw' : `${width}px`);
-    const { scoreRowBrightness, scoreGridBrightness } = preferences.appearance;
+    const { scoreRowBrightness, scoreGridBrightness, themeTone } = preferences.appearance;
     const { themeColors, uiColors, roleColors } = adjustedPalette(preferences.appearance);
-    for (const [name, color] of Object.entries(themeColorTokens(themeColors, scoreRowBrightness, scoreGridBrightness, uiColors))) {
+    for (const [name, color] of Object.entries(themeColorTokens(themeColors, scoreRowBrightness, scoreGridBrightness, uiColors, themeTone === 'mid'))) {
       style.setProperty(name, color);
     }
     for (const [area, font] of Object.entries(preferences.appearance.fonts)) style.setProperty(`--font-${area}`, font);

@@ -141,6 +141,32 @@ for (const width of [700, 1440]) test(`project pills, context actions, checkpoin
           && beforeImport.every(tabName => pills().some(pill => pill.textContent.trim() === tabName)),
           'a delayed import never replaces the tab selected during the read');
 
+        const arrangementName = index => 'Late night arrangement ' + index;
+        button('Settings').click();
+        (await wait(() => button('Project'), 'project settings')).click();
+        (await wait(() => document.querySelector('[aria-label="Replace current project tab when opening projects"]'),
+          'replace setting')).click();
+        await wait(() => JSON.parse(storedSetting('vibecomposer.ui-preferences.v1'))?.replaceCurrentProjectTab === false,
+          'new tab preference saved');
+        button('Close settings').click();
+        for (let index = 1; index <= 14; index++) await open({...exported, name: arrangementName(index)});
+        const checkSelectedPill = () => {
+          const selected = document.querySelector('.project-pill.active');
+          const bounds = selected.getBoundingClientRect();
+          const strip = selected.closest('.project-pills').getBoundingClientRect();
+          ensure(selected.clientWidth >= selected.scrollWidth,
+            'crowded project strip fits the selected name (label needs ' + selected.scrollWidth
+            + 'px, available ' + selected.clientWidth + 'px in a ' + strip.width + 'px strip)');
+          ensure(bounds.left >= strip.left - 1 && bounds.right <= strip.right + 1,
+            'crowded project strip reveals the selected tab');
+        };
+        checkSelectedPill();
+        const earlierPill = pills().find(pill => pill.textContent.trim() === arrangementName(1));
+        ensure(earlierPill.clientWidth < earlierPill.scrollWidth, 'inactive names truncate when space is limited');
+        earlierPill.click();
+        await wait(()=>name().value === arrangementName(1), 'switch crowded tab');
+        checkSelectedPill();
+
         const peer = new BroadcastChannel('vibecomposer-workspace-presence');
         try {
           const warning = () => [...document.querySelectorAll('[role="alert"]')].find(element => element.textContent.includes('Edits may be lost'));

@@ -87,7 +87,14 @@
               <div class="setting-controls"><input type="checkbox" aria-label="Settings explainers as tooltips" [checked]="preferences.preferences().settingsExplainersAsTooltips" (change)="preferences.toggleSettingsExplainers()" /></div>
             </div>
             <div class="setting-row" vcSettingRow label="Random theme" description="Random theme with five distinct track colors. Keeps your fonts and optionally resets color adjustments.">
-              <div class="setting-controls"><div class="appearance-actions"><button type="button" class="appearance-reset" (click)="preferences.randomizeAppearance('dark')">Random dark mode</button><button type="button" class="appearance-reset" (click)="preferences.randomizeAppearance('light')">Random light mode</button></div><label class="preserve-color-adjustments"><input type="checkbox" [checked]="preferences.appearance().resetAdjustments" (change)="preferences.toggleResetAdjustments()" />Reset adjustments</label></div>
+              <div class="setting-controls">
+                <div class="appearance-actions">
+                  <button type="button" class="appearance-reset" (click)="preferences.randomizeAppearance('dark')">Random dark mode</button>
+                  <button type="button" class="appearance-reset" (click)="preferences.randomizeAppearance('light')">Random light mode</button>
+                  <button type="button" class="appearance-reset" (click)="preferences.randomizeAppearance('mid')">Random Mid Tone</button>
+                </div>
+                <label class="preserve-color-adjustments"><input type="checkbox" [checked]="preferences.appearance().resetAdjustments" (change)="preferences.toggleResetAdjustments()" />Reset adjustments</label>
+              </div>
             </div>
             <div class="setting-row" vcSettingRow label="Color adjustments" descriptionId="color-adjustments-description" description="Choose a scope for each knob. All adjusts every color, Role adjusts the five track role colors, and App adjusts the rest. Apply to Base Colors saves the scoped changes and resets the knobs.">
               <div class="setting-controls"><div class="color-adjustments">@for (adjustment of colorAdjustments; track adjustment.key) {

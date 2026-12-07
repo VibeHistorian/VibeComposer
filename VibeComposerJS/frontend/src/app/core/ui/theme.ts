@@ -54,14 +54,18 @@ export function colorLuminance(color: string): number {
 
 /** Derive concrete colors so CSS, Canvas and Pixi share the same palette. */
 export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, scoreGridBrightness = 0,
-  uiColors: UiColors = DEFAULT_UI_COLORS): Readonly<Record<string, string>> {
+  uiColors: UiColors = DEFAULT_UI_COLORS, midTone = false): Readonly<Record<string, string>> {
   const mix = (from: string, to: string, amount: number): string => '#' + [1, 3, 5].map(offset =>
     Math.round(parseInt(from.slice(offset, offset + 2), 16) * (1 - amount)
       + parseInt(to.slice(offset, offset + 2), 16) * amount).toString(16).padStart(2, '0')).join('');
   const { background, surface, inspector, roleGroups, text, border, accent } = colors;
   const danger = uiColors['--color-danger'], warning = uiColors['--color-warning'];
-  const raised = (amount: number) => mix(surface, border, amount);
-  const tinted = (amount: number) => mix(surface, accent, amount);
+  const shaded = (amount: number) => mix(surface, border, amount);
+  const lift = (color: string, amount: number) => mix(color, '#ffffff', amount);
+  const raised = (amount: number) => midTone ? lift(surface, amount) : shaded(amount);
+  const tinted = (amount: number) => midTone
+    ? mix(lift(surface, .35 + amount * .9), accent, .08)
+    : mix(surface, accent, amount);
   const muted = (amount: number) => mix(text, surface, amount);
   const loopBackgrounds = [background, surface, raised(.18)].map(colorLuminance);
   const loopContrast = (color: string): number => {
@@ -70,11 +74,12 @@ export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, sc
   };
   const inverseBackground = '#' + [1, 3, 5].map(offset =>
     (255 - parseInt(background.slice(offset, offset + 2), 16)).toString(16).padStart(2, '0')).join('');
-  // Retain yellow wherever readable; move toward the inverse background only as far as needed.
-  let loopAccent = '#ffe16a';
+  // Keep the starting hue wherever readable.
+  const loopColor = midTone ? accent : '#ffe16a';
+  let loopAccent = loopColor;
   for (const target of [inverseBackground, text]) {
     for (let step = 1; step <= 100 && loopContrast(loopAccent) < 4.5; step++) {
-      const candidate = mix('#ffe16a', target, step / 100);
+      const candidate = mix(loopColor, target, step / 100);
       if (loopContrast(candidate) > loopContrast(loopAccent)) loopAccent = candidate;
     }
   }
@@ -83,28 +88,29 @@ export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, sc
     '--surface-canvas': background, '--surface-app-heading': colors.appHeading,
     '--surface-transport-dock': colors.transportDock,
     '--surface-inspector': inspector, '--surface-role-group': roleGroups,
-    '--surface-role-group-selected': mix(roleGroups, background, .3),
-    '--surface-input': mix(background, surface, .65), '--surface-base': surface,
+    '--surface-role-group-selected': midTone ? lift(roleGroups, .22) : mix(roleGroups, background, .3),
+    '--surface-input': midTone ? raised(.5) : mix(background, surface, .65), '--surface-base': surface,
     '--surface-low': raised(.18), '--surface-card': raised(.35),
     '--surface-button': tinted(.23), '--surface-button-hover': tinted(.35),
     '--surface-hover': tinted(.2), '--surface-accent': tinted(.15), '--surface-accent-hover': tinted(.25),
     '--surface-score': mix(background, surface, .6), '--surface-glass': surface + 'f5',
     '--surface-blue': tinted(.12), '--surface-violet': mix(surface, '#a49ac9', .18),
     '--surface-warm': mix(surface, warning, .16), '--surface-danger': mix(surface, danger, .16),
-    '--text-primary': text, '--text-strong': muted(.1), '--text-secondary': muted(.28),
-    '--text-muted': muted(.44), '--text-subtle': muted(.52), '--text-faint': muted(.6), '--text-disabled': muted(.7),
+    '--text-primary': text, '--text-strong': muted(.1), '--text-secondary': muted(midTone ? .16 : .28),
+    '--text-muted': muted(midTone ? .23 : .44), '--text-subtle': muted(midTone ? .34 : .52),
+    '--text-faint': muted(midTone ? .45 : .6), '--text-disabled': muted(.7),
     '--border-subtle': mix(surface, border, .3), '--border-default': mix(surface, border, .65),
     '--border-strong': border, '--border-contrast': mix(border, text, .18),
     '--border-focus': accent, '--border-accent': mix(surface, accent, .5),
     '--border-danger': mix(border, danger, .4), '--border-blue': mix(border, accent, .2),
     '--border-violet': mix(border, '#a49ac9', .4), '--border-warm': mix(border, warning, .4),
     '--border-grid': mix(surface, border, .6),
-    '--grid-subdivision': raised(.15), '--grid-step': raised(.08), '--grid-eighth': raised(.3),
-    '--grid-beat': raised(.8), '--grid-measure': mix(border, text, .2),
+    '--grid-subdivision': shaded(.15), '--grid-step': shaded(.08), '--grid-eighth': shaded(.3),
+    '--grid-beat': shaded(.8), '--grid-measure': mix(border, text, .2),
     '--score-row-odd': mix(background, surface, .8), '--score-row-even': surface,
     '--score-pitch-a': mix(background, surface, .75), '--score-pitch-b': mix(background, surface, .9),
     '--score-pitch-band': border + '0d', '--score-out-of-scale': mix(background, surface, .15),
-    '--score-in-scale': mix(surface, text, .05),
+    '--score-in-scale': midTone ? lift(surface, .1) : mix(surface, text, .05),
     '--accent-primary': accent, '--accent-hover': mix(accent, text, .4),
     '--accent-shadow': accent + '26', '--accent-glow': accent + '80', '--accent-outline': accent + '2e',
     '--ambient-glow': accent + '0a',

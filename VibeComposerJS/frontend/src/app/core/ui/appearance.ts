@@ -61,6 +61,7 @@ export interface AppearancePreferences {
   readonly progressiveTrackColoring: boolean;
   readonly colorAdjustments: ColorAdjustments;
   readonly colorAdjustmentScopes: ColorAdjustmentScopes;
+  readonly themeTone?: 'mid';
   readonly themeColors: ThemeColors;
   readonly uiColors: UiColors;
   readonly fonts: Readonly<Record<FontArea, string>>;
@@ -101,6 +102,7 @@ export function decodeAppearance(value: unknown): AppearancePreferences | null {
   if (data.resetAdjustments !== undefined && typeof data.resetAdjustments !== 'boolean') return null;
   if (data.hueShiftRoles !== undefined && typeof data.hueShiftRoles !== 'boolean') return null;
   if (data.progressiveTrackColoring !== undefined && typeof data.progressiveTrackColoring !== 'boolean') return null;
+  if (data.themeTone !== undefined && data.themeTone !== 'mid') return null;
   const colorAdjustments = data.colorAdjustments === undefined ? DEFAULT_COLOR_ADJUSTMENTS : data.colorAdjustments;
   if (!colorAdjustments || typeof colorAdjustments !== 'object' || Array.isArray(colorAdjustments)
       || !COLOR_ADJUSTMENTS.every(({ key }) => Number.isFinite(colorAdjustments[key])
@@ -143,6 +145,7 @@ export function decodeAppearance(value: unknown): AppearancePreferences | null {
     progressiveTrackColoring: data.progressiveTrackColoring !== false,
     colorAdjustments: Object.fromEntries(COLOR_ADJUSTMENTS.map(({ key }) => [key, colorAdjustments[key]])) as ColorAdjustments,
     colorAdjustmentScopes: Object.fromEntries(COLOR_ADJUSTMENTS.map(({ key }) => [key, scopes[key]])) as ColorAdjustmentScopes,
+    ...(data.themeTone === 'mid' ? { themeTone: data.themeTone } : {}),
     themeColors: Object.fromEntries(THEME_COLORS.map(color => [color.key, resolvedColors[color.key].toLowerCase()])) as ThemeColors,
     uiColors: Object.fromEntries(uiColorNames.map(name => [name, resolvedUiColors[name].toLowerCase()])) as UiColors,
     fonts: Object.fromEntries(FONT_AREAS.map(area => [area.key, data.fonts[area.key]])) as AppearancePreferences['fonts'],
