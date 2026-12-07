@@ -22,9 +22,10 @@ import { generateTrackPhrase, phraseForTrack, layOutTrackPhrase } from '../../co
 import { hasManualPhrase, type PhraseRangeEdit } from '../../core/music/phrase-range-edit';
 import { DEFAULT_MIDI_PPQ } from '../../core/music/midi-resolution';
 import { applyPhraseGlideEdits, clipGlideSegments, EMPTY_PHRASE_GLIDES, GLIDE_LANES, glideNeutral, glidesEqual,
-  PITCH_GLIDE_SEMITONES, replaceGlideSegments, shiftGlideSegments, type GlideLane, type GlideSegment,
+  replaceGlideSegments, shiftGlideSegments, type GlideLane, type GlideSegment,
   type TrackGlides } from '../../core/music/phrase-glides';
 import { FREEHAND_GLIDE_PEN, type GlidePen } from '../score/score-glide-pen';
+import { DEFAULT_PITCH_GLIDE_RANGE } from '../../core/music/pitch-glide-range';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import { PhraseEditHistory, phraseNotesEqual, snapMidiToScale, snapPhraseNoteStart, type PhraseEditSnapshot } from '../../core/music/phrase-edit';
 import { BASE_KEY, getDiatonicChords, getPitchClass } from '../../core/music/harmony';
@@ -255,7 +256,7 @@ export class EditWorkspaceComponent {
       .flatMap(({ notes }) => notes.map(note => note.midi));
     const slots = resolvedDrumSlots(project, pitches);
     return { name, ...exportPhraseMidi(name, context.tempoBpm, tracks,
-      this.midi.drumMapping(), this.preferences.midiPpq(), slots, routing) };
+      this.midi.drumMapping(), this.preferences.midiPpq(), slots, routing, project.pitchGlideRanges) };
   }
 
   async exportPhrase(routing: MidiExportRouting = 'project', drag = false): Promise<void> {
@@ -566,6 +567,11 @@ export class EditWorkspaceComponent {
     return FREEHAND_GLIDE_PEN;
   });
   readonly glideTrack = signal<CompositionTrack | null>(null);
+  readonly glidePitchRange = computed(() => {
+    const track = this.glideTrack();
+    return track ? this.projects.project().pitchGlideRanges[track.midiChannel - 1] ?? DEFAULT_PITCH_GLIDE_RANGE
+      : DEFAULT_PITCH_GLIDE_RANGE;
+  });
   readonly canDrawGlides = computed(() => this.draftReady() && !this.recorder()?.running());
   readonly draftGlides = signal<TrackGlides>({});
   private baselineGlides: TrackGlides = {};
@@ -618,7 +624,7 @@ export class EditWorkspaceComponent {
     if (endBeat <= startBeat) return;
     this.drawGlide([{ startBeat, endBeat,
       startValue: lane === 'pitch' || up ? 0 : 1,
-      endValue: lane === 'pitch' ? (up ? PITCH_GLIDE_SEMITONES : -PITCH_GLIDE_SEMITONES) : up ? 1 : 0,
+      endValue: lane === 'pitch' ? (up ? this.glidePitchRange() : -this.glidePitchRange()) : up ? 1 : 0,
     }]);
   }
 

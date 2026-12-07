@@ -20,6 +20,7 @@ import { decodeStoredArrangement, decodeStoredTrackPresence } from './project-st
 import { validSectionVariations, validVariationPolicy } from '../music/arrangement-variations';
 import { validateMelodyGrids } from './project-codec';
 import { decodeProjectBehavior } from './project-settings';
+import { validPitchGlideRange, validPitchGlideRanges } from '../music/pitch-glide-range';
 
 /** Gather diagnostics only after rejection; these messages do not define acceptance rules. */
 export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSettings, random: () => number): readonly string[] {
@@ -66,9 +67,13 @@ export function projectLoadIssues(value: unknown, chances: SectionTypeChanceSett
   };
   const required = ['name', 'scale', 'tempoBpm', 'seed', 'progression', 'editedPhrases', 'tracks', 'arrangement'];
   const project = object(value, 'project', required, [...required, 'schemaVersion', 'transposeSemitones', 'progressionChords',
-    'melodyGlobal', 'harmonySettings', 'behaviorSettings', 'trackGenerationPolicies', 'trackRerollCounts', 'instrumentGenerationPolicies', 'arrangementVariationPolicy', 'drumSlots', 'soundbankName']);
+    'melodyGlobal', 'harmonySettings', 'behaviorSettings', 'trackGenerationPolicies', 'trackRerollCounts', 'instrumentGenerationPolicies', 'arrangementVariationPolicy', 'drumSlots', 'soundbankName', 'defaultPitchGlideRange', 'pitchGlideRanges']);
   if (project) {
     if (project['soundbankName'] !== undefined) check('project.soundbankName', typeof project['soundbankName'] === 'string', 'expected a soundbank name');
+    if (project['defaultPitchGlideRange'] !== undefined) check('project.defaultPitchGlideRange',
+      validPitchGlideRange(project['defaultPitchGlideRange']), 'expected a semitone range from 2 to 7');
+    if (project['pitchGlideRanges'] !== undefined) check('project.pitchGlideRanges',
+      validPitchGlideRanges(project['pitchGlideRanges']), 'expected 16 channel ranges, each from 2 to 7 semitones');
     const behaviorSettings = decodeProjectBehavior(project['behaviorSettings']);
     if (project['behaviorSettings'] !== undefined) check('project.behaviorSettings', !!behaviorSettings, 'expected valid project behavior settings');
     const sectionChances = behaviorSettings?.sectionTypeChances ?? chances;

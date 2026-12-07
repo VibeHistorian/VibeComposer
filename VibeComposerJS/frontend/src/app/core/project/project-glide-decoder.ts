@@ -1,4 +1,5 @@
-import { PITCH_GLIDE_SEMITONES, type GlideSegment, type PhraseGlideEdit } from '../music/phrase-glides';
+import { type GlideSegment, type PhraseGlideEdit } from '../music/phrase-glides';
+import { MAX_PITCH_GLIDE_RANGE } from '../music/pitch-glide-range';
 import { decodeGlideRuns } from './project-glide-storage';
 
 const MAX_GLIDE_SEGMENTS = 4096;
@@ -29,7 +30,7 @@ function decodeGlideEdits(value: unknown, stored: boolean): PhraseGlideEdit[] | 
     if (!Array.isArray(segments)) return undefined;
     count += segments.length;
     if (count > MAX_GLIDE_SEGMENTS) return undefined;
-    const min = lane === 'pitch' ? -PITCH_GLIDE_SEMITONES : 0, max = lane === 'pitch' ? PITCH_GLIDE_SEMITONES : 1;
+    const min = lane === 'pitch' ? -MAX_PITCH_GLIDE_RANGE : 0, max = lane === 'pitch' ? MAX_PITCH_GLIDE_RANGE : 1;
     let edge = startBeat - (pickupBeats ?? 0);
     const decoded: GlideSegment[] = [];
     for (const segment of segments) {

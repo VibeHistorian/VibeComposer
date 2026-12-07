@@ -20,9 +20,9 @@
   @if (lane || velocityVisible()) {
     <div class="lane-scale" aria-hidden="true" [style.height.px]="bottomLaneHeight()">
       @if (lane) {
-        <span>{{ lane === 'pitch' ? '+2 st' : '100%' }}</span>
+        <span>{{ lane === 'pitch' ? '+' + glidePitchRange() + ' st' : '100%' }}</span>
         <span>{{ lane === 'pitch' ? '0' : '50%' }}</span>
-        <span>{{ lane === 'pitch' ? '−2 st' : '0%' }}</span>
+        <span>{{ lane === 'pitch' ? '−' + glidePitchRange() + ' st' : '0%' }}</span>
       } @else {
         <span>127</span>
         <span>0</span>
@@ -34,7 +34,7 @@
 <div class="score-canvas-host" #rendererHost>
   @if (glideLane(); as lane) {
     <vc-score-glide-lane [lane]="lane" [laneHeight]="bottomLaneHeight()" [geometry]="glideTime()" [bounds]="glideBounds()" [segments]="glideSegments()"
-      [reference]="glideReference()" [snapBeats]="snapBeats()" [playheadBeat]="glidePlayhead()" [disabled]="glideDisabled()" [pen]="glidePen()"
+      [reference]="glideReference()" [snapBeats]="snapBeats()" [playheadBeat]="glidePlayhead()" [disabled]="glideDisabled()" [pen]="glidePen()" [pitchRange]="glidePitchRange()"
       (stroke)="glideStroke.emit($event)" (wheel)="onCanvasWheel($event)" />
   }
   @if (noteTooltip(); as tooltip) {

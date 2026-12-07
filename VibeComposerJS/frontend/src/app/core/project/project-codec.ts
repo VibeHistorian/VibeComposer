@@ -15,6 +15,7 @@ import { decodeStoredPhraseGlideEdits } from './project-glide-decoder';
 import type { SectionTypeChanceSettings } from './section-type-chances';
 import { melodyGrid } from '../music/melody-grid';
 import { decodeProjectBehavior, decodeProjectSoundSettings } from './project-settings';
+import { DEFAULT_PITCH_GLIDE_RANGE, decodePitchGlideRanges, validPitchGlideRanges } from '../music/pitch-glide-range';
 
 /** Check inherited grids even when a manual phrase currently masks generation. */
 export function validateMelodyGrids(project: Pick<CompositionProject, 'tracks' | 'arrangement'>): void {
@@ -37,6 +38,8 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
 
   const project = value as Partial<CompositionProject>;
   const soundSettings = decodeProjectSoundSettings(project);
+  const pitchGlideRanges = decodePitchGlideRanges(project.pitchGlideRanges, soundSettings?.defaultPitchGlideRange);
+  if (!pitchGlideRanges) return undefined;
   const behaviorSettings = project.behaviorSettings === undefined ? undefined : decodeProjectBehavior(project.behaviorSettings);
   const validBase = typeof project.name === 'string'
     && (isScaleMode(project.scale))
@@ -85,6 +88,8 @@ export function decodeProject(value: unknown, chances: SectionTypeChanceSettings
     ...(project.masterVolumePercent !== undefined ? { masterVolumePercent: project.masterVolumePercent } : {}),
     ...(project.soundbankName !== undefined ? { soundbankName: project.soundbankName } : {}),
     ...soundSettings,
+    defaultPitchGlideRange: soundSettings.defaultPitchGlideRange ?? DEFAULT_PITCH_GLIDE_RANGE,
+    pitchGlideRanges,
     ...(behaviorSettings ? { behaviorSettings } : {}),
     ...(project.randomizeTempoOnCompose !== undefined ? { randomizeTempoOnCompose: project.randomizeTempoOnCompose } : {}),
     ...(project.randomizeModeOnCompose !== undefined ? { randomizeModeOnCompose: project.randomizeModeOnCompose } : {}),
@@ -124,6 +129,7 @@ export function isProject(value: unknown, chances: SectionTypeChanceSettings, ra
     && !Object.hasOwn(project, 'key')
     && (isScaleMode(project.scale))
     && decodeProjectSoundSettings(project) !== undefined
+    && validPitchGlideRanges(project.pitchGlideRanges)
     && (project.behaviorSettings === undefined || behaviorSettings !== undefined)
     && (project.masterVolumePercent === undefined || validVolumePercent(project.masterVolumePercent))
     && (project.soundbankName === undefined || typeof project.soundbankName === 'string')

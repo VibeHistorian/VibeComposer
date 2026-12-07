@@ -1,4 +1,5 @@
 import { DEFAULT_MIDI_PPQ, validMidiPpq } from '../music/midi-resolution';
+import { DEFAULT_PITCH_GLIDE_RANGE } from '../music/pitch-glide-range';
 import { decodeShortcuts, defaultShortcuts, type ShortcutBindings } from './shortcuts';
 import { PART_CONTROLS, MANUAL_PARAMETER_TARGETS } from '../music/part-settings';
 import { decodeAppearance, defaultAppearance, type AppearancePreferences } from './appearance';
@@ -105,7 +106,7 @@ export function defaultUiPreferences(): UiPreferences {
     kind: 'vibecomposer-ui-preferences', schemaVersion: 1,
     ...DEFAULT_PROJECT_BEHAVIOR,
     ...behaviorSettings,
-    projectDefaults: { harmonySettings: { ...harmonySettings } },
+    projectDefaults: { harmonySettings: { ...harmonySettings }, defaultPitchGlideRange: DEFAULT_PITCH_GLIDE_RANGE },
     compactHistory: true,
     recordingOtherTracks: true, recordingMode: 'armed', recordingDiscardOnLoop: true,
     recordingCountIn: true, recordingTick: true,

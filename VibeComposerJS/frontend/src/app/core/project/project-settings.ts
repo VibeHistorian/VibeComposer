@@ -5,6 +5,7 @@ import { decodeMelodyGlobal } from '../music/melody-global-settings';
 import { validOutputSettings } from '../music/output-processing';
 import { decodeVariationRerolls, defaultVariationRerolls, type VariationRerollSettings } from '../music/variation-reroll-settings';
 import type { CompositionProject } from './project.model';
+import { DEFAULT_PITCH_GLIDE_RANGE, validPitchGlideRange } from '../music/pitch-glide-range';
 import { decodeSectionTypeChances, DEFAULT_SECTION_TYPE_CHANCES, type SectionTypeChanceSettings } from './section-type-chances';
 
 export type DrumRerollMode = 'kit' | 'legacy';
@@ -74,7 +75,8 @@ export function decodeProjectBehavior(value: unknown, allowOtherFields = false):
   return Object.fromEntries(keys.map(key => [key, decoded[key]]));
 }
 
-export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'harmonySettings' | 'melodyGlobal'>;
+export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'harmonySettings' | 'melodyGlobal'>
+  & { readonly defaultPitchGlideRange?: number };
 
 export const FACTORY_PROJECT_SETTINGS = {
   behaviorSettings: {
@@ -88,6 +90,9 @@ export const FACTORY_PROJECT_SETTINGS = {
 export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { humanization, midiPadding, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;
+  const rawPitchGlideRange = (value as Partial<ProjectSoundSettings>).defaultPitchGlideRange;
+  const defaultPitchGlideRange = rawPitchGlideRange === undefined ? DEFAULT_PITCH_GLIDE_RANGE : rawPitchGlideRange;
+  if (!validPitchGlideRange(defaultPitchGlideRange)) return undefined;
   if (!validOutputSettings({ humanization, midiPadding })) return undefined;
   const harmony = harmonySettings === undefined ? undefined : decodeHarmonySettings(harmonySettings);
   const melody = melodyGlobal === undefined ? undefined : decodeMelodyGlobal(melodyGlobal);
@@ -97,5 +102,6 @@ export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings
     ...(midiPadding ? { midiPadding: { ...midiPadding } } : {}),
     ...(harmony ? { harmonySettings: harmony } : {}),
     ...(melody ? { melodyGlobal: melody } : {}),
+    defaultPitchGlideRange,
   };
 }

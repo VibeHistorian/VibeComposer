@@ -12,6 +12,8 @@ export interface CompositionProject {
   readonly drumSlots?: import('../music/drum-instruments').DrumSlots;
   readonly humanization?: { readonly timingBeats: number; readonly durationBeats: number };
   readonly midiPadding?: Readonly<Partial<Record<ArrangedPart, number>>>;
+  readonly defaultPitchGlideRange: number;
+  readonly pitchGlideRanges: readonly number[];
   readonly harmonySettings?: import('../music/harmony-voicing').HarmonySettings;
   readonly melodyGlobal?: MelodyGlobalSettings;
   readonly behaviorSettings?: Partial<import('./project-settings').ProjectBehaviorSettings>;

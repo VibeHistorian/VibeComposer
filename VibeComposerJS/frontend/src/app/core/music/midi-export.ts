@@ -9,7 +9,8 @@ import { ARRANGED_PARTS, tracksInRoleOrder } from './part-role';
 import { mapDrumPitch, resolveDrumMapping, type DrumMapping, type DrumSlots } from './drum-instruments';
 import { writeMidi, type MidiEvent } from 'midi-file';
 import { GLIDE_LANES, glideNeutral, glidesByChannel, type PhraseGlides } from './phrase-glides';
-import { MIDI_EXPRESSION_CC, midiGlideEvents, midiGlideValue, PITCH_BEND_SENSITIVITY } from './midi-glides';
+import { DEFAULT_PITCH_GLIDE_RANGE } from './pitch-glide-range';
+import { MIDI_EXPRESSION_CC, midiGlideEvents, midiGlideValue, pitchBendSensitivity } from './midi-glides';
 import { midiVoicingControls } from './track-voicing';
 import { mergeMidiIntervals, midiExportSetup, midiExportVolume, midiSetupTransitions, planMidiRoutes,
   type MidiExportRouting, type MidiRoute } from './midi-export-routing';
@@ -63,11 +64,11 @@ export function generatePhraseMidi(name: string, tempoBpm: number, tracks: reado
 
 export function exportPhraseMidi(name: string, tempoBpm: number, tracks: readonly PhraseExportTrack[],
   drumMapping: DrumMapping = 'general-midi', ppq = DEFAULT_MIDI_PPQ, drumSlots?: DrumSlots,
-  routing: MidiExportRouting = 'project'): MidiExportResult {
+  routing: MidiExportRouting = 'project', pitchGlideRanges?: readonly number[]): MidiExportResult {
   const start = tracks.reduce((start, { notes }) =>
     notes.reduce((minimum, note) => Math.min(minimum, note.startBeat), start), 0);
   return writeExport(name, tracks.map(source => ({ name: source.track.name, source })), start, [{ beat: 0, bpm: tempoBpm }],
-    beat => beat * 60 / tempoBpm, seconds => seconds * tempoBpm / 60, drumMapping, ppq, drumSlots, routing);
+    beat => beat * 60 / tempoBpm, seconds => seconds * tempoBpm / 60, drumMapping, ppq, drumSlots, routing, pitchGlideRanges);
 }
 
 /** Serialize every independent instrument track with its assigned channel and mix controls. */
@@ -103,12 +104,13 @@ export function exportCompositionMidi(project: CompositionProject,
     }
   }
   return writeExport(project.name, tracks, timeline.soundingBounds.startBeat, timeline.tempoMap,
-    timeline.beatToSeconds, timeline.secondsToBeat, drumMapping, ppq, resolvedDrumSlots(project), routing);
+    timeline.beatToSeconds, timeline.secondsToBeat, drumMapping, ppq, resolvedDrumSlots(project), routing, project.pitchGlideRanges);
 }
 
 function writeExport(name: string, tracks: readonly ExportTrack[], start: number, tempos: readonly { beat: number; bpm: number }[],
   secondsAt: (beat: number) => number, beatAt: (seconds: number) => number,
-  drumMapping: DrumMapping, ppq: number, drumSlots: DrumSlots | undefined, routing: MidiExportRouting): MidiExportResult {
+  drumMapping: DrumMapping, ppq: number, drumSlots: DrumSlots | undefined, routing: MidiExportRouting,
+  pitchGlideRanges?: readonly number[]): MidiExportResult {
   if (!validMidiPpq(ppq)) throw new Error('Unsupported MIDI PPQ');
   const sources = tracks.flatMap(({ source }) => source ? [source] : []);
   for (const { glides } of sources) {
@@ -189,7 +191,8 @@ function writeExport(name: string, tracks: readonly ExportTrack[], start: number
   const glides = glidesByChannel(routes.map(({ track }) => ({ id: track.id, midiChannel: plan.assignments.get(track.id)! })), glidesByTrack);
   for (const [channel, curves] of glides) {
     const index = Math.min(...plan.byChannel.get(channel)!.map(route => route.index));
-    writeGlides(events[index], channel - 1, curves, tickAt, secondsAt, beatAt);
+    writeGlides(events[index], channel - 1, curves, tickAt, secondsAt, beatAt,
+      pitchGlideRanges?.[channel - 1] ?? DEFAULT_PITCH_GLIDE_RANGE);
   }
 
   const output = [header, ...events].map(trackEvents);
@@ -207,18 +210,19 @@ function addController(events: TimedEvent[], tick: number, channel: number, cont
 }
 
 function writeGlides(events: TimedEvent[], channel: number, curves: PhraseGlides,
-  tickAt: (beat: number) => number, secondsAt: (beat: number) => number, beatAt: (seconds: number) => number): void {
-  if (curves.pitch.length) for (const [controller, value] of PITCH_BEND_SENSITIVITY) {
+  tickAt: (beat: number) => number, secondsAt: (beat: number) => number, beatAt: (seconds: number) => number,
+  pitchRange: number): void {
+  if (curves.pitch.length) for (const [controller, value] of pitchBendSensitivity(pitchRange)) {
     addController(events, 0, channel, controller, value);
   }
   for (const lane of GLIDE_LANES) {
     const segments = curves[lane];
     if (!segments.length) continue;
     const end = segments.at(-1)!.endBeat;
-    const neutral = midiGlideValue(lane, glideNeutral(lane));
+    const neutral = midiGlideValue(lane, glideNeutral(lane), pitchRange);
     const values = new Map<number, number>([[0, neutral]]);
     midiGlideEvents(lane, segments, segments[0].startBeat, end, secondsAt, beatAt,
-      (seconds, value) => values.set(tickAt(beatAt(seconds)), value));
+      (seconds, value) => values.set(tickAt(beatAt(seconds)), value), pitchRange);
     values.set(tickAt(end), neutral);
     for (const [tick, value] of values) {
       if (lane === 'volume') addController(events, tick, channel, MIDI_EXPRESSION_CC, value);

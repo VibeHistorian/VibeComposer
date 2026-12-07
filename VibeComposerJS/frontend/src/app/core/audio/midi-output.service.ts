@@ -5,7 +5,7 @@ import { ProjectService } from '../project/project.service';
 import type { DrumSlots } from '../music/drum-instruments';
 import { drumInstrumentLabel, mapDrumPitch, resolveDrumMapping } from '../music/drum-instruments';
 import type { GlideLane } from '../music/phrase-glides';
-import { MIDI_EXPRESSION_CC, PITCH_BEND_SENSITIVITY } from '../music/midi-glides';
+import { MIDI_EXPRESSION_CC, pitchBendSensitivity } from '../music/midi-glides';
 import { midiVoicingControls, type VoiceMode } from '../music/track-voicing';
 
 interface ChannelConfiguration {
@@ -84,6 +84,7 @@ export class MidiOutputService {
   private readonly recovered = signal(0);
   private readonly channels = new Set<number>();
   private readonly glideValues = new Map<number, Partial<Record<GlideLane, number>>>();
+  private readonly pitchBendRanges = new Map<number, number>();
   private readonly configurations = new Map<number, ChannelConfiguration>();
   private readonly queuedNotes = new Map<number, QueuedNote[]>();
   private readonly pendingMessages = new Set<TimedMessage>();
@@ -205,13 +206,15 @@ export class MidiOutputService {
     if (!this.output() || this.reopening || !Number.isFinite(timestamp)) return;
     const channel = channelNumber - 1;
     const values = this.glideValues.get(channel) ?? {};
-    if (values[lane] === value) return;
-    const firstPitch = lane === 'pitch' && values.pitch === undefined;
+    const pitchRange = this.projects.project().pitchGlideRanges[channel];
+    const bendRangeChanged = lane === 'pitch' && this.pitchBendRanges.get(channel) !== pitchRange;
+    if (bendRangeChanged) {
+      for (const [controller, setting] of pitchBendSensitivity(pitchRange)) this.send([0xb0 | channel, controller, setting], timestamp);
+      this.pitchBendRanges.set(channel, pitchRange);
+    }
+    if (values[lane] === value && !bendRangeChanged) return;
     values[lane] = value;
     this.glideValues.set(channel, values);
-    if (firstPitch) for (const [controller, setting] of PITCH_BEND_SENSITIVITY) {
-      this.send([0xb0 | channel, controller, setting], timestamp);
-    }
     if (lane === 'pitch') {
       const unsigned = value + 8192;
       this.send([0xe0 | channel, unsigned & 127, unsigned >> 7], timestamp);
@@ -490,6 +493,7 @@ export class MidiOutputService {
     this.queuedNotes.clear();
     this.pendingMessages.clear();
     this.glideValues.clear();
+    this.pitchBendRanges.clear();
   }
 
   ngOnDestroy(): void {

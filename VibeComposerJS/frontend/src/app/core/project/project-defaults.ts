@@ -3,6 +3,7 @@ import type { CompositionTrack, MixChannelSettings } from './track.model';
 import type { ArrangedPart } from '../music/part-role';
 import type { MelodySettings, BassSettings, ChordSettings, ArpeggioSettings, DrumSettings } from '../music/part-settings.model';
 import type { ProjectSoundSettings } from './project-settings';
+import { decodePitchGlideRanges, DEFAULT_PITCH_GLIDE_RANGE } from '../music/pitch-glide-range';
 
 export const DEFAULT_MELODY_SETTINGS: MelodySettings = { algorithm: 'block' };
 
@@ -56,6 +57,8 @@ const starterTracks: readonly CompositionTrack[] = [
 ];
 
 export const DEFAULT_PROJECT: CompositionProject = {
+  defaultPitchGlideRange: DEFAULT_PITCH_GLIDE_RANGE,
+  pitchGlideRanges: decodePitchGlideRanges(undefined)!,
   drumSlots: { 36: 37, 38: 39, 42: 43 },
   schemaVersion: PROJECT_SCHEMA_VERSION,
   name: 'Untitled vibe',
@@ -77,8 +80,11 @@ export const DEFAULT_PROJECT: CompositionProject = {
 export function copyDefaultProject(
   settings: ProjectSoundSettings & Pick<CompositionProject, 'behaviorSettings'> = {},
 ): CompositionProject {
+  const defaultPitchGlideRange = settings.defaultPitchGlideRange ?? DEFAULT_PITCH_GLIDE_RANGE;
   return {
     ...structuredClone(DEFAULT_PROJECT),
     ...settings,
+    defaultPitchGlideRange,
+    pitchGlideRanges: decodePitchGlideRanges(undefined, defaultPitchGlideRange)!,
   };
 }

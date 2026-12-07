@@ -29,8 +29,8 @@ export const COLLAPSED_LANE_HEIGHT = 34;
 const GLIDE_PADDING = 4;
 const MAX_PITCH_ROW_HEIGHT = 30;
 
-export function glideLaneY(lane: GlideLane, value: number, height: number): number {
-  const fraction = lane === 'pitch' ? (1 - value / PITCH_GLIDE_SEMITONES) / 2 : 1 - value;
+export function glideLaneY(lane: GlideLane, value: number, height: number, pitchRange = PITCH_GLIDE_SEMITONES): number {
+  const fraction = lane === 'pitch' ? (1 - value / pitchRange) / 2 : 1 - value;
   return GLIDE_PADDING + (height - GLIDE_PADDING * 2) * fraction;
 }
 

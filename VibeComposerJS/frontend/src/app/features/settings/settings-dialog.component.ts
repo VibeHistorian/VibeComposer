@@ -34,6 +34,7 @@ import { HARMONY_GENERATIONS } from '../../core/music/contextual-harmony';
 import { DEFAULT_HARMONY_SETTINGS, type HarmonySettings } from '../../core/music/harmony-voicing';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import { MAX_DRUM_SOUNDS, type DrumMappingPreference } from '../../core/music/drum-instruments';
+import { DEFAULT_PITCH_GLIDE_RANGE, PITCH_GLIDE_RANGES, validPitchGlideRange } from '../../core/music/pitch-glide-range';
 import { openInSystemBrowser } from '../../core/wails/wails-api';
 
 interface SettingsCheckboxRow {
@@ -75,6 +76,10 @@ export class SettingsDialogComponent {
   readonly defaultSectionTypeChances = DEFAULT_SECTION_TYPE_CHANCES;
   readonly soundSettings = computed<ProjectSoundSettings>(() => this.isProject
     ? this.projects.project() : this.preferences.preferences().projectDefaults);
+  readonly defaultPitchGlideRange = computed(() => this.preferences.preferences().projectDefaults.defaultPitchGlideRange
+    ?? DEFAULT_PITCH_GLIDE_RANGE);
+  readonly pitchGlideRangeOptions = PITCH_GLIDE_RANGES.map(range => ({ value: String(range), label: String(range) }));
+  readonly midiChannels = Array.from({ length: 16 }, (_, index) => index + 1);
 
   updateBehavior(patch: Partial<ProjectBehaviorSettings>): void {
     if (this.isProject) this.projects.updateProjectBehavior(patch);
@@ -102,6 +107,18 @@ export class SettingsDialogComponent {
     const midiPadding = { ...this.soundSettings().midiPadding, [role]: value };
     if (this.isProject) this.projects.updateSettings({ midiPadding });
     else this.preferences.updateProjectSoundDefaults({ midiPadding });
+  }
+
+  setDefaultPitchGlideRange(value: string): void {
+    const range = Number(value);
+    if (validPitchGlideRange(range)) this.preferences.updateProjectSoundDefaults({ defaultPitchGlideRange: range });
+  }
+
+  setPitchGlideRange(channel: number, value: string): void {
+    if (!this.isProject || !validPitchGlideRange(Number(value))) return;
+    const ranges = [...this.projects.project().pitchGlideRanges];
+    ranges[channel - 1] = Number(value);
+    this.projects.updateSettings({ pitchGlideRanges: ranges });
   }
 
   updateMelody(patch: Partial<MelodyGlobalSettings>): void {

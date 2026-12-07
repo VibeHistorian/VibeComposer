@@ -273,6 +273,12 @@
         @case ('project-midi') {
           <section aria-labelledby="project-midi-title">
             <h2 id="project-midi-title">MIDI</h2>
+            @if (!isProject) {
+              <div class="setting-row" vcSettingRow label="Default Pitch Glide range" scope="sound" description="New projects start each MIDI channel with this pitch bend range, in semitones.">
+                <div class="setting-controls"><vc-select aria-label="Default Pitch Glide range" [options]="pitchGlideRangeOptions"
+                  [value]="'' + (soundSettings().defaultPitchGlideRange ?? 2)" (valueChange)="setDefaultPitchGlideRange($event)" /></div>
+              </div>
+            }
             <div class="setting-row" vcSettingRow label="Instrument loudness normalization" scope="sound" descriptionId="instrument-normalization-description" description="Balance melodic instruments and individual drum sounds in TinySynth, Chiptune and loaded soundfonts during playback, preview and audio export. Soundfont calibrations are shared across projects.">
               <div class="setting-controls"><input type="checkbox" aria-label="Instrument loudness normalization" aria-describedby="instrument-normalization-description"
                 [checked]="behavior().normalizeInstrumentLoudness" (change)="updateBehavior({ normalizeInstrumentLoudness: $any($event.target).checked })" /></div>
@@ -285,6 +291,22 @@
               <div class="setting-controls"><vc-select [options]="[{ value: 'auto', label: 'Auto' }, { value: 'general-midi', label: 'General MIDI' }, { value: 'chromatic', label: 'Chromatic (starting at note 36)' }]" aria-label="Drum pitch mapping" aria-describedby="drum-mapping-description"
                 [value]="behavior().drumMapping" (valueChange)="changeDrumMapping($event)"></vc-select></div>
             </div>
+            @if (isProject) {
+              <div class="pitch-glide-channel-section" aria-labelledby="pitch-glide-channel-title">
+                <h3 id="pitch-glide-channel-title">Pitch Glide range by MIDI channel</h3>
+                <p>Default {{ defaultPitchGlideRange() }} st · highlighted values differ from the new project default.</p>
+                <div class="pitch-glide-channel-grid">
+                  @for (channel of midiChannels; track channel) {
+                    @let range = projects.project().pitchGlideRanges[channel - 1];
+                    <label class="pitch-glide-channel" [class.custom]="range !== defaultPitchGlideRange()">
+                      <span>Ch {{ channel }}</span>
+                      <vc-select [attr.aria-label]="'MIDI channel ' + channel + ' Pitch Glide range'" [options]="pitchGlideRangeOptions"
+                        [value]="'' + range" (valueChange)="setPitchGlideRange(channel, $event)" />
+                    </label>
+                  }
+                </div>
+              </div>
+            }
           </section>
         }
         @case ('harmony') {

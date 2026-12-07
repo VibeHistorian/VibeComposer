@@ -176,6 +176,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly glideOrigin = input(0);
   readonly glideDisabled = input(false);
   readonly glidePen = input<GlidePen>();
+  readonly glidePitchRange = input(2);
   readonly glideStroke = output<readonly GlideSegment[]>();
   private readonly viewportTime = signal<ScoreTimeGeometry>({ width: 0, horizontalScale: 1, horizontalOffset: 0, totalBeats: 1 });
   readonly glideTime = computed(() => {
@@ -1468,8 +1469,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         const visible = clipGlideSegments(glideCurves[lane], start, end);
         if (!visible.length) continue;
         for (const segment of visible) {
-          graphics.moveTo(scoreX(segment.startBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.startValue, bottomLaneHeight))
-            .lineTo(scoreX(segment.endBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.endValue, bottomLaneHeight));
+          graphics.moveTo(scoreX(segment.startBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.startValue, bottomLaneHeight, this.glidePitchRange()))
+            .lineTo(scoreX(segment.endBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.endValue, bottomLaneHeight, this.glidePitchRange()));
         }
         const ghost = color(lane === 'pitch' ? '--pitch-glide-color' : '--volume-glide-color');
         graphics.stroke({ color: ghost.value, alpha: ghost.alpha * LANE_GHOST_ALPHA, width: 1 });

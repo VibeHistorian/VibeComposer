@@ -78,6 +78,15 @@ h2 { margin: 0 0 20px; font-size: 18px; font-weight: 550; }
 .variation-default input { width: 128px; min-width: 0; margin: 0; accent-color: var(--accent-primary); }
 .variation-default output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 
+/* Pitch glide channel ranges */
+.pitch-glide-channel-section { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.pitch-glide-channel-section h3 { margin: 0 0 3px; color: var(--text-secondary); font: 600 12px var(--font-heading); }
+.pitch-glide-channel-section p { margin: 0 0 8px; color: var(--text-muted); font: 10px var(--font-ui); }
+.pitch-glide-channel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; }
+.pitch-glide-channel { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; color: var(--text-secondary); font: 10px var(--font-mono); }
+.pitch-glide-channel.custom { color: var(--accent-primary); }
+.pitch-glide-channel vc-select { width: 52px; min-width: 52px; padding: 2px 4px; color: inherit; font: 10px var(--font-mono); }
+
 /* Navigation and dragging */
 .settings-heading { cursor: move; touch-action: none; user-select: none; }
 .settings-sidebar button > span:first-child { white-space: nowrap; }

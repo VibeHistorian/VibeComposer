@@ -885,6 +885,7 @@ export class AudioPlaybackService {
     return JSON.stringify([
       project.tempoBpm,
       project.drumSlots,
+      project.pitchGlideRanges,
       resolveProjectTimeline(project).tempoMap,
       resolveProjectTimeline(project).arrangementBounds.endBeat,
       project.tracks.map((track) => [track.id, track.role, track.mix.program, track.midiChannel, track.voiceMode, track.glideMs,
@@ -1025,7 +1026,8 @@ export class AudioPlaybackService {
           if (!segments.length) continue;
           if (clock) {
             midiGlideEvents(lane, segments, start, end, secondsAt, beatAt, (time, value) =>
-              this.midi.scheduleGlide(channel, lane, value, clock.offsetMs + (time + offset) * 1000));
+              this.midi.scheduleGlide(channel, lane, value, clock.offsetMs + (time + offset) * 1000),
+            this.mixProject?.pitchGlideRanges[channel - 1]);
           } else {
             const param = lane === 'pitch' ? audio?.pitch?.offset : audio?.volume?.gain;
             if (param) scheduleGlideParam(param, lane, segments, start, end, tempo, offset);
