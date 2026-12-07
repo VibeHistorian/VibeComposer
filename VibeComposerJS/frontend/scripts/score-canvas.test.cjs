@@ -100,9 +100,10 @@ test('score coordinates round trip across scaled bounds, pan and fractional zoom
 
 test('viewport helpers preserve pitch caps, drum rows, velocity clearance and section focus', () => {
   const g = scoreHelper('score-geometry');
-  const pitch = { height: 300, velocityVisible: true, harmonicHeight: 210, drumHeight: 56,
+  const pitch = { height: 300, bottomLaneHeight: 34, harmonicHeight: 210, drumHeight: 56,
     pitchMin: 0, pitchMax: 127, verticalScale: 128, verticalOffset: 9999 };
   assert.equal(g.scoreHeight(pitch), 266);
+  assert.equal(g.scoreHeight({ ...pitch, bottomLaneHeight: 170 }), 130);
   assert.equal(g.laneHeight(pitch), 30);
   assert.equal(g.maxVerticalScale(pitch, false), 8);
   assert.equal(g.maxVerticalScale(pitch, true), 3840 / 210);
@@ -257,7 +258,6 @@ test('ghost outlines paint behind draft notes at half opacity without hit areas 
 
 test('phrase lanes show only the inactive glides and dim velocity bars while a glide is active', () => {
   const { Graphics } = require('pixi.js');
-  const { glideLaneY } = scoreHelper('score-geometry');
   const { component: c } = fixture();
   const curve = value => [{ startBeat: 0, endBeat: 3, startValue: value, endValue: value }];
   c.horizontalOffset = 0;
@@ -274,19 +274,25 @@ test('phrase lanes show only the inactive glides and dim velocity bars while a g
   c.staticGraphics = new Graphics();
   for (const active of [null, 'pitch', 'volume']) {
     c.glideLane = () => active;
-    c.drawStatic();
-    const instructions = c.staticGraphics.context.instructions;
-    const traces = instructions.filter(({ action, data }) => action === 'stroke' && data.style.alpha === .2);
-    assert.deepEqual(traces.map(({ data }) => {
-      assert.equal(data.style.width, 1);
-      return data.path.shapePath.shapePrimitives[0].shape.points;
-    }), ['pitch', 'volume'].filter(lane => lane !== active).map(lane => {
-      const y = c.scoreHeight + glideLaneY(lane, lane === 'pitch' ? 1 : .25);
-      return [200, y, 400, y];
-    }));
-    const bar = instructions.at(-1);
-    assert.equal(bar.data.style.alpha, active ? .2 : .9);
-    assert.equal(bar.data.path.shapePath.shapePrimitives[0].shape.width, active ? 1 : 2);
+    for (const expanded of [false, true]) {
+      c.laneExpanded = () => expanded;
+      c.drawStatic();
+      const height = expanded ? 170 : 34;
+      const instructions = c.staticGraphics.context.instructions;
+      const traces = instructions.filter(({ action, data }) => action === 'stroke' && data.style.alpha === .2);
+      assert.deepEqual(traces.map(({ data }) => {
+        assert.equal(data.style.width, 1);
+        return data.path.shapePath.shapePrimitives[0].shape.points;
+      }), ['pitch', 'volume'].filter(lane => lane !== active).map(lane => {
+        const y = c.height - height + 4 + (height - 8) * (lane === 'pitch' ? .25 : .75);
+        return [200, y, 400, y];
+      }));
+      const bar = instructions.at(-1);
+      assert.equal(bar.data.style.alpha, active ? .2 : .9);
+      const shape = bar.data.path.shapePath.shapePrimitives[0].shape;
+      assert.equal(shape.width, active ? 1 : 2);
+      assert.equal(shape.height, 90 / 127 * height);
+    }
   }
   c.staticGraphics.destroy();
 });
@@ -1064,6 +1070,13 @@ test('velocity bar scaling uses selected note onsets and commits one batch per d
   c.onLostPointerCapture(fromLast);
   c.onPointerUp(move(fromLast, 20));
   assert.equal(c.notesChanged.values.length, 1);
+
+  c.laneExpanded = () => true;
+  const expandedBar = move(fromLast, -40);
+  c.onPointerDown(expandedBar);
+  c.onPointerMove(move(expandedBar, 100));
+  assert.deepEqual(velocities(), [50, 97, 80], 'the newly reserved area accepts a drag with proportionate sensitivity');
+  c.onPointerCancel();
 });
 
 test('left edge trims selection starts while retaining each note end', () => {
@@ -1785,6 +1798,7 @@ test('drag snapping, pitch retention and velocity bars have independent bindings
   assert.equal(c.drag.current.startBeat, 20); assert.equal(c.drag.current.midi, 48); c.onPointerCancel();
   const hit = c.hitAreas[0];
   c.hitAreaAt = () => hit;
+  c.velocityVisible = () => true;
   c.onPointerDown(pointer(300, c.scoreHeight + 10));
   assert.equal(c.drag.mode, 'velocity'); c.onPointerCancel();
   c.preferences.setShortcut('dragVelocity', null);
@@ -1914,6 +1928,7 @@ test('velocity drag feedback reports the clamped value and signed change, includ
   }
   c.onPointerCancel();
   c.hitAreaAt=()=>c.hitAreas[0];
+  c.velocityVisible=()=>true;
   c.onPointerDown(pointer(300,c.scoreHeight+10));
   c.onPointerMove(pointer(300,c.scoreHeight));
   assert.equal(c.timeTooltip().text,'Velocity 100 [+20]');

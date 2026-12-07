@@ -535,6 +535,7 @@ export class EditWorkspaceComponent {
     { value: 'volume', label: 'Volume glide' },
   ] as const;
   readonly lane = signal('velocity');
+  readonly laneExpanded = signal(false);
   readonly glideLane = computed<GlideLane | null>(() => {
     const lane = this.lane();
     return lane === 'pitch' || lane === 'volume' ? lane : null;

@@ -25,8 +25,8 @@ import type { PhraseNote } from '../../core/music/phrase-note';
 import { clipGlideSegments, GLIDE_LANES, glideValueAt, PITCH_GLIDE_SEMITONES, type GlideLane, type GlideSegment, type PhraseGlides } from '../../core/music/phrase-glides';
 import { ScoreGlideLaneComponent, type ScoreGlideReference } from './score-glide-lane.component';
 import {
-  canvasPoint, clampViewport, contentHeight, glideLaneY, harmonicNotePitchBounds, laneHeight, maxVerticalScale, overviewPitchRange, pitchAt,
-  scoreBeat, scoreHeight, scoreX, sectionViewport, VELOCITY_HEIGHT,
+  canvasPoint, clampViewport, COLLAPSED_LANE_HEIGHT, contentHeight, glideLaneY, harmonicNotePitchBounds, laneHeight, maxVerticalScale,
+  overviewPitchRange, pitchAt, scoreBeat, scoreHeight, scoreX, sectionViewport,
   type NotePitchBounds, type ScorePitchGeometry, type ScoreTimeGeometry,
 } from './score-geometry';
 import {
@@ -162,6 +162,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly editable = input(false);
   readonly velocityVisible = input(false);
   readonly glideLane = input<GlideLane | null>(null);
+  readonly laneExpanded = input(false);
+  readonly bottomLaneHeight = computed(() => this.velocityVisible() || this.glideLane()
+    ? COLLAPSED_LANE_HEIGHT * (this.laneExpanded() ? 5 : 1) : 0);
   readonly glideCurves = input<PhraseGlides>();
   readonly glideSegments = computed(() => {
     const lane = this.glideLane();
@@ -172,7 +175,6 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly glideOrigin = input(0);
   readonly glideDisabled = input(false);
   readonly glideStroke = output<readonly GlideSegment[]>();
-  readonly laneScaleHeight = VELOCITY_HEIGHT;
   private readonly viewportTime = signal<ScoreTimeGeometry>({ width: 0, horizontalScale: 1, horizontalOffset: 0, totalBeats: 1 });
   readonly glideTime = computed(() => {
     const time = this.viewportTime();
@@ -218,7 +220,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private drumHeight = 0;
   private seekOnsets: { id: string; x: number; beat: number; midi: number; drum: boolean }[] = [];
   private seekDrag: { pointerId: number; x: number; y: number; moved: boolean; beat?: number } | null = null;
-  private drag: (ScoreDrag<ScoreCanvasNote> & { readonly heldAudition: boolean }) | null = null;
+  private drag: (ScoreDrag<ScoreCanvasNote> & { readonly heldAudition: boolean; readonly velocityBarScale?: number }) | null = null;
   private box: { x: number; y: number; endX: number; endY: number; pointerId: number; previous: readonly string[]; split?: boolean; delete?: boolean; select?: boolean } | null = null;
   private shape: { mode: 'pitch' | 'velocity'; pointerId: number; notes: Map<string, PhraseNote> } | null = null;
   private readonly touches = new Map<number, { x: number; y: number }>();
@@ -344,8 +346,10 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.pendingSectionFocus = !editable && this.wasEditable ? null : focus;
       this.lastSectionFocus = focus;
     }
+    const bottomLaneHeight = this.bottomLaneHeight();
+    const preservePitchPosition = editable && this.wasEditable && bottomLaneHeight !== this.lastBottomLaneHeight;
     this.wasEditable = editable;
-    this.velocityVisible();
+    this.lastBottomLaneHeight = bottomLaneHeight;
     this.glideLane();
     this.glideCurves();
     this.glideOrigin();
@@ -373,7 +377,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       hiddenTrackIds: this.hiddenTrackIds(),
     };
     this.noteTooltip.set(null); this.timeTooltip.set(null);
-    this.drawStatic();
+    this.drawStatic(preservePitchPosition);
   });
   private readonly playheadEffect = effect(() => {
     this.playhead = this.playheadPercent();
@@ -387,6 +391,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private app?: PixiApplication;
   private resizeObserver?: ResizeObserver;
   private model?: ScoreCanvasModel;
+  private lastBottomLaneHeight = 0;
   private hitAreas: NoteHitArea[] = [];
   private readonly glideSamples = new WeakMap<ScoreCanvasNote, NoteGlideSamples>();
   private hitAreaBuckets = new Map<number, NoteHitArea[]>();
@@ -589,7 +594,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   }
 
   private get pitchGeometry(): ScorePitchGeometry {
-    return { height: this.height, velocityVisible: this.velocityVisible(), harmonicHeight: this.harmonicHeight,
+    return { height: this.height, bottomLaneHeight: this.bottomLaneHeight(), harmonicHeight: this.harmonicHeight,
       drumHeight: this.drumHeight, pitchMin: this.pitchMin, pitchMax: this.pitchMax,
       verticalScale: this.verticalScale, verticalOffset: this.verticalOffset };
   }
@@ -699,7 +704,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const snapSelectionEdge = scale && !event.shiftKey
         ? (beat: number) => this.snapBeatNearNotes(beat, this.scoreX(beat), y, scale.selectedIds)
         : undefined;
-      drag.preview = previewScoreDrag(drag, { x: dx, y: dy }, {
+      drag.preview = previewScoreDrag(drag, { x: dx, y: dy * (drag.velocityBarScale ?? 1) }, {
         time: this.timeGeometry, laneHeight: this.laneHeight, snapBeats: this.snapBeats(),
         shiftKey: this.preferences.matchesModifiers('freeGrid', drag.duplicate ? event : effectModifiers),
         retainPitch: drag.duplicate ? !!(event.ctrlKey || event.metaKey) : this.preferences.matchesModifiers('retainPitch', effectModifiers),
@@ -973,8 +978,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       const gestureModifiers = gesture ? this.preferences.shortcuts()[gesture].find(b => b.kind === 'mouse'
         && (!b.ctrl || event.ctrlKey || event.metaKey) && (!b.shift || event.shiftKey) && (!b.alt || event.altKey)) : undefined;
       const heldAudition = leftDrag && event.pointerType !== 'touch';
+      const velocityBarScale = velocityBar ? COLLAPSED_LANE_HEIGHT / this.bottomLaneHeight() : undefined;
       this.drag = { note: area.note, x: event.clientX, y: event.clientY, pointerId: event.pointerId,
-        current: area.note, mode, originals, preview: originals, gestureModifiers, timeScale, velocityAnchor, heldAudition,
+        current: area.note, mode, originals, preview: originals, gestureModifiers, timeScale, velocityAnchor, velocityBarScale, heldAudition,
         duplicate: !timeScale && matches('duplicateNotes'), lockPitch: area.note.color === 'drums' };
       this.auditionRequested.emit({ notes: originals, held: heldAudition });
       this.lastAudition = performance.now();
@@ -1446,6 +1452,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const trackIndexes = new Map(tracks.flatMap((track, index) => (track.trackIds ?? [track.id]).map(id => [id, index] as const)));
     const editable = this.editable();
     const velocityVisible = this.velocityVisible();
+    const bottomLaneHeight = this.bottomLaneHeight();
     const activeGlide = this.glideLane();
     const glideCurves = this.glideCurves();
     if (editable && velocityVisible && glideCurves && (glideCurves.pitch.length || glideCurves.volume.length)) {
@@ -1459,8 +1466,8 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         const visible = clipGlideSegments(glideCurves[lane], start, end);
         if (!visible.length) continue;
         for (const segment of visible) {
-          graphics.moveTo(scoreX(segment.startBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.startValue))
-            .lineTo(scoreX(segment.endBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.endValue));
+          graphics.moveTo(scoreX(segment.startBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.startValue, bottomLaneHeight))
+            .lineTo(scoreX(segment.endBeat + origin, geometry), scoreHeight + glideLaneY(lane, segment.endValue, bottomLaneHeight));
         }
         const ghost = color(lane === 'pitch' ? '--pitch-glide-color' : '--volume-glide-color');
         graphics.stroke({ color: ghost.value, alpha: ghost.alpha * LANE_GHOST_ALPHA, width: 1 });
@@ -1574,7 +1581,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         }
       }
       if (velocityVisible && (!activeGlide || editable)) {
-        const velocityHeight = Math.max(2, note.velocity / 127 * VELOCITY_HEIGHT);
+        const velocityHeight = Math.max(2, note.velocity / 127 * bottomLaneHeight);
         const velocityAlpha = activeGlide ? LANE_GHOST_ALPHA * (selected ? 1 : 0.6) : selected ? 0.9 : 0.32 * 0.8;
         graphics.rect(x, this.height - velocityHeight, activeGlide ? 1 : 2, velocityHeight)
           .fill({ color: parsedNote.value, alpha: velocityAlpha * parsedNote.alpha });
@@ -1753,7 +1760,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         graphics.roundRect(this.scoreX(note.startBeat), centerY + noteHeight / 2 - accentHeight, Math.max(3, note.durationBeats / (this.model?.totalBeats ?? 1) * this.width * this.horizontalScale), accentHeight, Math.min(3, accentHeight / 2))
           .fill({ color: accent, alpha: 0.9 });
         if (this.velocityVisible() && !this.glideLane()) {
-          const velocityHeight = note.velocity / 127 * (VELOCITY_HEIGHT - 6);
+          const velocityHeight = note.velocity / 127 * (this.bottomLaneHeight() - 6);
           graphics.rect(this.scoreX(note.startBeat), this.height - velocityHeight, 3, velocityHeight)
             .fill({ color: accent, alpha: 0.9 });
         }

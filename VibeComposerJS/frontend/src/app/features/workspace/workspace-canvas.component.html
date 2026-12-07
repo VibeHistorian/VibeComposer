@@ -186,7 +186,8 @@
     </section>
   </aside>
 
-  <main class="song-canvas" [class.editing]="editing()" [class.settings-in-inspector]="usePartSettingsInspector()" [class.group-track-settings]="showGroupTrackSettings()">
+  <main class="song-canvas" [class.editing]="editing()" [class.lane-expanded]="editor()?.laneExpanded()"
+    [class.settings-in-inspector]="usePartSettingsInspector()" [class.group-track-settings]="showGroupTrackSettings()">
     @defer (when editing()) {
     @if (editing()) {
       <vc-edit-workspace #phraseEditor [initialNoteId]="editingNoteId()" [initialNoteBeat]="editNoteBeat()" [sectionId]="editSectionId()"
@@ -362,6 +363,7 @@
                   (trackAddRequested)="addScoreTrack($event)"
                   [canRemoveTrack]="project().tracks.length > 1" (noteRemoveRequested)="removeScoreTrack($event)"
                   [hiddenTrackIds]="editing() ? editingHiddenTracks : hiddenTracks()" [editable]="editing()" [editBounds]="editing() ? scoreEditBounds() : null" [velocityVisible]="editing()"
+                  [laneExpanded]="editor()?.laneExpanded() ?? false"
                   [glideLane]="editor()?.glideLane() ?? null" [glideCurves]="editor()?.glideCurves()" [glideOrigin]="editStartBeat()"
                   [glideReference]="glideReference()" [glideDisabled]="!editor()?.canDrawGlides()" (glideStroke)="editor()?.drawGlide($event)"
                   (noteSelected)="canvasNoteSelected($event)" (noteTrackSelected)="selectNoteTrack($event)" (noteChanged)="canvasNoteChanged($event)"
@@ -397,6 +399,11 @@
           <footer class="score-display-header" aria-label="Score edit actions">
             <vc-select id="phrase-lane" aria-label="Phrase lane" [options]="edit.laneOptions"
               [value]="edit.lane()" (valueChange)="edit.setLane($event)" />
+            <button type="button" class="vc-button phrase-lane-toggle"
+              [attr.aria-label]="edit.laneExpanded() ? 'Collapse phrase lane' : 'Expand phrase lane'"
+              [attr.aria-expanded]="edit.laneExpanded()" [class.active]="edit.laneExpanded()"
+              [vcTooltip]="edit.laneExpanded() ? 'Collapse phrase lane' : 'Expand phrase lane'"
+              (click)="edit.laneExpanded.set(!edit.laneExpanded())"><span aria-hidden="true">{{ edit.laneExpanded() ? '⊟' : '⊞' }}</span></button>
             @if (midiDragAvailable()) {
               <vc-midi-drag-tile label="Drag phrase MIDI, including unapplied edits, to another app" [disabled]="!edit.draftReady()"
                 (startDrag)="edit.exportPhrase('project', true)" (download)="edit.exportPhrase()" />

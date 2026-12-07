@@ -12,7 +12,7 @@ export interface ScoreTimeGeometry {
 
 export interface ScorePitchGeometry {
   readonly height: number;
-  readonly velocityVisible: boolean;
+  readonly bottomLaneHeight: number;
   readonly harmonicHeight: number;
   readonly drumHeight: number;
   readonly pitchMin: number;
@@ -25,13 +25,17 @@ export interface ScorePoint { readonly x: number; readonly y: number }
 export interface ScoreRect extends ScorePoint { readonly width: number; readonly height: number }
 export interface CanvasBounds { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
 
-export const VELOCITY_HEIGHT = 34;
-export const GLIDE_PADDING = 4;
-export const GLIDE_HEIGHT = VELOCITY_HEIGHT - GLIDE_PADDING * 2;
+export const COLLAPSED_LANE_HEIGHT = 34;
+const GLIDE_PADDING = 4;
 const MAX_PITCH_ROW_HEIGHT = 30;
 
-export function glideLaneY(lane: GlideLane, value: number): number {
-  return GLIDE_PADDING + GLIDE_HEIGHT * (lane === 'pitch' ? (1 - value / PITCH_GLIDE_SEMITONES) / 2 : 1 - value);
+export function glideLaneY(lane: GlideLane, value: number, height: number): number {
+  const fraction = lane === 'pitch' ? (1 - value / PITCH_GLIDE_SEMITONES) / 2 : 1 - value;
+  return GLIDE_PADDING + (height - GLIDE_PADDING * 2) * fraction;
+}
+
+export function glideLaneFraction(y: number, height: number): number {
+  return (height - GLIDE_PADDING - y) / (height - GLIDE_PADDING * 2);
 }
 
 export function canvasPoint(clientX: number, clientY: number, bounds: CanvasBounds, size: { width: number; height: number }): ScorePoint {
@@ -47,8 +51,8 @@ export function scoreBeat(x: number, geometry: ScoreTimeGeometry): number {
   return (geometry.horizontalOffset + x / geometry.width / geometry.horizontalScale) * geometry.totalBeats + (geometry.startBeat ?? 0);
 }
 
-export function scoreHeight(geometry: Pick<ScorePitchGeometry, 'height' | 'velocityVisible'>): number {
-  return Math.max(1, geometry.height - (geometry.velocityVisible ? VELOCITY_HEIGHT : 0));
+export function scoreHeight(geometry: Pick<ScorePitchGeometry, 'height' | 'bottomLaneHeight'>): number {
+  return Math.max(1, geometry.height - geometry.bottomLaneHeight);
 }
 
 export function laneHeight(geometry: ScorePitchGeometry): number {

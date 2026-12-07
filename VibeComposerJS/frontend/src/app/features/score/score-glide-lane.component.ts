@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { clipGlideSegments, glideNeutral, glideSpans, glideValue, glideValueAt, PITCH_GLIDE_SEMITONES, type GlideLane, type GlideSegment } from '../../core/music/phrase-glides';
 import { UiPreferencesService } from '../../core/ui/ui-preferences.service';
-import { glideLaneY, GLIDE_HEIGHT, GLIDE_PADDING, scoreBeat, scoreX, VELOCITY_HEIGHT, type ScoreTimeGeometry } from './score-geometry';
+import { glideLaneFraction, glideLaneY, scoreBeat, scoreX, type ScoreTimeGeometry } from './score-geometry';
 interface GlidePoint { readonly beat: number; readonly value: number; }
 interface GlideSource { readonly label: string; readonly segments: readonly GlideSegment[]; }
 const FINE_GLIDE_SENSITIVITY = 1 / 10;
@@ -14,7 +14,7 @@ export interface ScoreGlideReference {
 @Component({
   selector: 'vc-score-glide-lane',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[style.height.px]': 'laneHeight', '[class.disabled]': 'disabled()' },
+  host: { '[style.height.px]': 'laneHeight()', '[class.disabled]': 'disabled()' },
   template: `
     <canvas #surface role="img" [attr.aria-label]="label()"
       (pointerdown)="begin($event)" (pointermove)="move($event)" (pointerup)="finish($event)"
@@ -37,6 +37,7 @@ export interface ScoreGlideReference {
 })
 export class ScoreGlideLaneComponent {
   readonly lane = input.required<GlideLane>();
+  readonly laneHeight = input.required<number>();
   readonly geometry = input.required<ScoreTimeGeometry>();
   readonly bounds = input.required<{ readonly startBeat: number; readonly endBeat: number }>();
   readonly segments = input.required<readonly GlideSegment[]>();
@@ -45,7 +46,6 @@ export class ScoreGlideLaneComponent {
   readonly playheadBeat = input.required<number>();
   readonly disabled = input(false);
   readonly stroke = output<readonly GlideSegment[]>();
-  readonly laneHeight = VELOCITY_HEIGHT;
   readonly label = computed(() => `${this.lane() === 'pitch' ? 'Pitch' : 'Volume'} glide. Drag across beats to draw a channel curve.`
     + (this.reference() ? ' Dashed lines show other phrases. The bright outline shows the channel output.' : ''));
   readonly cursor = signal<{ x: number; text: string; sources?: string } | null>(null);
@@ -57,6 +57,7 @@ export class ScoreGlideLaneComponent {
   constructor() {
     effect(() => {
       this.lane();
+      this.laneHeight();
       this.bounds();
       this.disabled();
       this.segments();
@@ -65,10 +66,10 @@ export class ScoreGlideLaneComponent {
     effect(() => {
       this.preferences.appearance();
       const canvas = this.surface()?.nativeElement;
-      const geometry = this.geometry(), bounds = this.bounds(), lane = this.lane();
+      const geometry = this.geometry(), bounds = this.bounds(), lane = this.lane(), laneHeight = this.laneHeight();
       const segments = this.segments(), preview = this.drawing(), playheadBeat = this.playheadBeat();
       const reference = this.reference();
-      if (canvas && geometry.width > 0) this.paint(canvas, geometry, bounds, lane, segments, preview, playheadBeat, reference);
+      if (canvas && geometry.width > 0) this.paint(canvas, geometry, bounds, lane, laneHeight, segments, preview, playheadBeat, reference);
     });
   }
 
@@ -134,14 +135,15 @@ export class ScoreGlideLaneComponent {
 
   private position(event: PointerEvent, canvas: HTMLCanvasElement, captured: boolean): { beat: number; fraction: number } | null {
     const rect = canvas.getBoundingClientRect(), geometry = this.geometry(), bounds = this.bounds();
-    if (!geometry.width || !rect.width) return null;
+    if (!geometry.width || !rect.width || !rect.height) return null;
     const beat = scoreBeat((event.clientX - rect.left) * geometry.width / rect.width, geometry);
     if (!captured && (beat < bounds.startBeat || beat > bounds.endBeat)) return null;
     const free = this.preferences.matchesModifiers('freeGrid', event);
     const step = free || !this.snapBeats() ? Math.max(0.001, geometry.totalBeats / geometry.horizontalScale / 320) : this.snapBeats();
     const targetBeat = Math.max(bounds.startBeat, Math.min(bounds.endBeat, Math.round(beat / step) * step));
-    const y = (event.clientY - rect.top) * VELOCITY_HEIGHT / Math.max(1, rect.height);
-    return { beat: targetBeat, fraction: (VELOCITY_HEIGHT - GLIDE_PADDING - y) / GLIDE_HEIGHT };
+    const laneHeight = this.laneHeight();
+    const y = (event.clientY - rect.top) * laneHeight / rect.height;
+    return { beat: targetBeat, fraction: glideLaneFraction(y, laneHeight) };
   }
 
   private absoluteValue(rawFraction: number): number {
@@ -210,19 +212,19 @@ export class ScoreGlideLaneComponent {
   }
 
   private paint(canvas: HTMLCanvasElement, geometry: ScoreTimeGeometry, bounds: { startBeat: number; endBeat: number },
-    lane: GlideLane, segments: readonly GlideSegment[], preview: readonly GlideSegment[], playheadBeat: number,
+    lane: GlideLane, laneHeight: number, segments: readonly GlideSegment[], preview: readonly GlideSegment[], playheadBeat: number,
     reference: ScoreGlideReference | null): void {
     const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
-    const width = Math.round(geometry.width * ratio), height = Math.round(VELOCITY_HEIGHT * ratio);
+    const width = Math.round(geometry.width * ratio), height = Math.round(laneHeight * ratio);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, geometry.width, VELOCITY_HEIGHT);
+    context.clearRect(0, 0, geometry.width, laneHeight);
     const style = getComputedStyle(canvas);
     const color = style.getPropertyValue(lane === 'pitch' ? '--pitch-glide-color' : '--volume-glide-color').trim();
-    const y = (value: number) => glideLaneY(lane, value);
+    const y = (value: number) => glideLaneY(lane, value, laneHeight);
     const neutral = y(glideNeutral(lane));
     const leftBeat = scoreBeat(0, geometry), rightBeat = scoreBeat(geometry.width, geometry);
     const start = Math.max(bounds.startBeat, leftBeat), end = Math.min(bounds.endBeat, rightBeat);
@@ -278,7 +280,7 @@ export class ScoreGlideLaneComponent {
       context.globalAlpha = 0.65;
       context.strokeStyle = style.getPropertyValue('--text-primary').trim();
       context.lineWidth = 1;
-      line(x(playheadBeat), 0, x(playheadBeat), VELOCITY_HEIGHT);
+      line(x(playheadBeat), 0, x(playheadBeat), laneHeight);
     }
   }
 }

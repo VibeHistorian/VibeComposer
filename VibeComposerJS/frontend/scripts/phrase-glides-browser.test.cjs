@@ -140,15 +140,29 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
     await evaluate(`await changeControl(document.querySelector('vc-select[aria-label="Voice mode B1"]'), 'poly');`);
     const geometry = await evaluate(`
       await open();
-      const defaultLane = document.querySelector('#phrase-lane').textContent.trim();
+      const select = document.querySelector('#phrase-lane');
+      const defaultLane = select.textContent.trim();
       const velocityMarkers = laneMarkers();
+      const toggle = select.nextElementSibling;
+      const bounds = element => element.getBoundingClientRect();
+      const laneScale = document.querySelector('.lane-scale');
+      const collapsedHeight = bounds(laneScale).height;
+      if (toggle.textContent.trim() !== '⊞' || toggle.getAttribute('aria-expanded') !== 'false'
+        || bounds(toggle).left < bounds(select).right) throw Error('The lane toggle should start collapsed beside the combobox');
+      toggle.click();
+      await wait(() => bounds(laneScale).height === collapsedHeight * 5);
+      if (toggle.textContent.trim() !== '⊟' || toggle.getAttribute('aria-expanded') !== 'true') throw Error('The lane toggle should show expanded');
       await choose('pitch');
       await wait(lane);
       await wait(() => ink() > 0);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       lane().scrollIntoView({ block: 'nearest' });
       const rect = lane().getBoundingClientRect();
-      return { defaultLane, velocityMarkers, pitchMarkers: laneMarkers(), initialInk: ink(), x0: rect.left + rect.width * .25, x1: rect.left + rect.width * .6,
+      if (rect.height !== collapsedHeight * 5 || lane().height !== Math.round(rect.height * Math.min(2, devicePixelRatio))) {
+        throw Error('The expanded glide canvas should use the full lane height');
+      }
+      return { defaultLane, velocityMarkers, pitchMarkers: laneMarkers(), initialInk: ink(), height: rect.height,
+        x0: rect.left + rect.width * .25, x1: rect.left + rect.width * .6,
         y0: rect.bottom - 5, y1: rect.top + 5 };
     `);
     assert.match(geometry.defaultLane, /Note velocity/);
@@ -193,11 +207,12 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
       await mouse('mouseMoved', sampleX, startY, modifiers);
       const baseline = await cursor();
       assert.equal(Number.isInteger(baseline.beat * 4), modifiers === ctrl, 'Shift independently bypasses the quarter-beat grid');
-      await mouse('mouseMoved', sampleX, startY - 5, modifiers);
+      const fineY = startY - 5 * (geometry.height - 8) / 26;
+      await mouse('mouseMoved', sampleX, fineY, modifiers);
       const adjusted = await cursor();
       assert.equal(adjusted.beat, baseline.beat);
       assert.ok(Math.abs(adjusted.value - baseline.value - .077) < .011, 'the change is a fine offset from the curve');
-      await mouse('mouseReleased', endX, startY - 5, modifiers);
+      await mouse('mouseReleased', endX, fineY, modifiers);
       await mouse('mousePressed', sampleX, startY, modifiers);
       assert.deepEqual(await cursor(), adjusted, 'release stores the previewed relative value in the draft');
       await mouse('mouseReleased', sampleX, startY, modifiers);
@@ -209,6 +224,10 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
     assert.equal(await evaluate(`
       await choose('volume');
       await wait(() => tool('Fade in') && tool('Clear lane').disabled);
+      const toggle = document.querySelector('#phrase-lane').nextElementSibling;
+      if (lane().getBoundingClientRect().height !== ${geometry.height}) throw Error('Switching lanes should preserve the expanded height');
+      toggle.click();
+      await wait(() => lane().getBoundingClientRect().height === ${geometry.height / 5});
       tool('Fade in').click();
       await wait(() => !tool('Clear lane').disabled);
       await wait(() => document.querySelector('.glide-legend'));
@@ -282,6 +301,24 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
         pitch.backgroundColor === laneColor('--pitch-glide-color'),
         volume.backgroundColor === laneColor('--volume-glide-color')];
     `), ['0px', '-1px', '0px', '-1px', true, true]);
+    for (const width of [700, 1051]) {
+      await command('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
+      const { above, overflow } = await evaluate(`
+        await open();
+        await choose('volume');
+        const toggle = document.querySelector('#phrase-lane').nextElementSibling;
+        const collapsedHeight = (await wait(lane)).getBoundingClientRect().height;
+        toggle.click();
+        const expanded = await wait(() => {
+          const rect = lane().getBoundingClientRect();
+          return rect.height === collapsedHeight * 5 && rect;
+        });
+        const score = document.querySelector('.score-canvas-host').getBoundingClientRect();
+        edit('Cancel').click();
+        return { above: expanded.top - score.top, overflow: expanded.bottom - score.bottom };
+      `);
+      assert.ok(above > 0 && overflow <= 0, 'the expanded lane fits below the note grid at ' + width + 'px: ' + JSON.stringify({ above, overflow }));
+    }
   } finally {
     await closeBrowser({ child, server, socket });
   }

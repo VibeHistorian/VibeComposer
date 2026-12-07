@@ -82,6 +82,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     const exportButton=button('Export Phrase');
     const toolbar=document.querySelector('.score-display-header');
     const laneSelect=document.querySelector('#phrase-lane');
+    const laneToggle=laneSelect.nextElementSibling;
     const rowCenter=element=>{const rect=element.getBoundingClientRect();return rect.top+rect.height/2;};
     const originalClick=HTMLAnchorElement.prototype.click;
     let download;
@@ -91,7 +92,8 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
       name:download.name,bytes:[...new Uint8Array(await download.blob)],
       unchanged:savedBeforeExport===sessionStorage.getItem('vibecomposer.project.v12'),
       stillEditing:!!document.querySelector('#phrase-grid'),draggable:exportButton.draggable,
-      laneFirst:toolbar.firstElementChild===laneSelect && laneSelect.nextElementSibling===exportButton,
+      laneFirst:toolbar.firstElementChild===laneSelect && laneToggle.matches('button.phrase-lane-toggle')
+        && laneToggle.nextElementSibling===exportButton,
       exportBeforeTranspose:exportButton.nextElementSibling===knob().closest('vc-compact-knob'),
       singleRow:!document.querySelector('.score-lane-controls')
         && [...toolbar.children].every(control=>Math.abs(rowCenter(control)-rowCenter(exportButton))<1),
@@ -143,7 +145,7 @@ test('phrase MIDI drop, clipboard, transpose and separate draft and project hist
     popup.value='12';popup.dispatchEvent(new Event('input',{bubbles:true}));await wait(()=>!apply.disabled);
     const select=dialog.querySelector('#midi-import-scale');const choice=(await selectOptions(select))[1];await change(select,choice.value);
     apply.click();await wait(()=>!document.querySelector('vc-midi-import-dialog'));
-    await wait(()=>document.querySelector('.score-display-header button.active'));
+    await wait(()=>!button('✔Global').disabled);
     button('Undo').click();await wait(()=>!button('Redo').disabled);
     const singleUndo=button('Undo').disabled;
     button('Redo').click();await wait(()=>!button('Undo').disabled && !button('✔Global').disabled);
