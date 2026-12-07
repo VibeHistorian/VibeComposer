@@ -72,6 +72,46 @@ function scoreHelper(name) {
   return loadHelper(filename);
 }
 
+test('tremolo pens fit whole waves and a final half-wave between drag extrema', () => {
+  const { tremoloGlide } = scoreHelper('score-glide-pen');
+  const start = { beat: 1, value: .2 }, end = { beat: 2.25, value: .8 };
+  const triangle = { kind: 'tremolo', shape: 'triangle', ticks: 480 };
+  const waves = tremoloGlide(start, end, triangle);
+  assert.deepEqual(waves.map(s => [s.endBeat, s.endValue]), [[1.25, .8], [1.5, .2], [1.75, .8], [2, .2], [2.25, .8]]);
+  assert.deepEqual(tremoloGlide(end, start, triangle), waves, 'a backward drag produces the same sorted curve');
+  assert.equal(tremoloGlide(start, end, { ...triangle, ticks: 960 }).length, 3);
+  const sine = tremoloGlide(start, end, { ...triangle, shape: 'sine' });
+  assert.ok(sine[0].endValue < .2 + .6 / 8, 'sine eases out of each extremum');
+  assert.equal(sine[7].endValue, .8);
+  assert.equal(sine.at(-1).endValue, end.value);
+  assert.deepEqual(tremoloGlide(start, { ...end, beat: start.beat }, triangle), []);
+});
+
+test('semitone pens shape each transition and hold the cursor target between moves', () => {
+  const { semitoneGlide } = scoreHelper('score-glide-pen');
+  const { glideValueAt } = require('./music-loader.cjs').loadMusic('phrase-glides.ts');
+  const value = (curve, beat) => glideValueAt(curve, beat, 'pitch', 'before');
+  const start = { beat: 0, value: -1 }, end = { beat: 2, value: 1 };
+  const linear = { kind: 'semitone', shape: 'linear', ticks: 480 };
+  for (const [shape, progress] of [['linear', .25], ['s-curve', .15625], ['convex', .0625], ['concave', .4375]]) {
+    const curve = semitoneGlide(start, end, [], { ...linear, shape });
+    assert.equal(value(curve, 1), -1);
+    assert.equal(value(curve, 1.125), -1 + progress);
+    assert.equal(value(curve, 1.5), 0);
+    assert.equal(value(curve, 2), 1);
+  }
+  const targets = [];
+  semitoneGlide(start, end, targets, linear);
+  const hold = semitoneGlide(start, { beat: 3, value: 1 }, targets, linear);
+  assert.equal(value(hold, 2.5), 1);
+  const fall = semitoneGlide(start, { beat: 3, value: 0 }, targets, linear);
+  assert.equal(value(fall, 2.75), .5);
+  const rewind = semitoneGlide(start, { beat: .5, value: 1 }, targets, linear);
+  assert.equal(value(rewind, .25), 0, 'short strokes still pass through the intermediate semitone');
+  assert.deepEqual(semitoneGlide(start, { beat: -1, value: 1 }, targets, linear).map(s => [s.startBeat, s.startValue]),
+    [[-1, 1], [-.5, 0]], 'crossing the anchor discards targets on the previous side');
+});
+
 function loadHelper(filename) {
   const compiled = compileFixtureSource(filename);
   const module = { exports: {} };

@@ -34,7 +34,7 @@
 <div class="score-canvas-host" #rendererHost>
   @if (glideLane(); as lane) {
     <vc-score-glide-lane [lane]="lane" [laneHeight]="bottomLaneHeight()" [geometry]="glideTime()" [bounds]="glideBounds()" [segments]="glideSegments()"
-      [reference]="glideReference()" [snapBeats]="snapBeats()" [playheadBeat]="glidePlayhead()" [disabled]="glideDisabled()"
+      [reference]="glideReference()" [snapBeats]="snapBeats()" [playheadBeat]="glidePlayhead()" [disabled]="glideDisabled()" [pen]="glidePen()"
       (stroke)="glideStroke.emit($event)" (wheel)="onCanvasWheel($event)" />
   }
   @if (noteTooltip(); as tooltip) {

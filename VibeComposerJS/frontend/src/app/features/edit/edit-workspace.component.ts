@@ -20,9 +20,11 @@ import type { CompositionProject } from '../../core/project/project.model';
 import type { PhraseNote } from '../../core/music/phrase-note';
 import { generateTrackPhrase, phraseForTrack, layOutTrackPhrase } from '../../core/music/phrase';
 import { hasManualPhrase, type PhraseRangeEdit } from '../../core/music/phrase-range-edit';
+import { DEFAULT_MIDI_PPQ } from '../../core/music/midi-resolution';
 import { applyPhraseGlideEdits, clipGlideSegments, EMPTY_PHRASE_GLIDES, GLIDE_LANES, glideNeutral, glidesEqual,
   PITCH_GLIDE_SEMITONES, replaceGlideSegments, shiftGlideSegments, type GlideLane, type GlideSegment,
   type TrackGlides } from '../../core/music/phrase-glides';
+import { FREEHAND_GLIDE_PEN, type GlidePen } from '../score/score-glide-pen';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import { PhraseEditHistory, phraseNotesEqual, snapMidiToScale, snapPhraseNoteStart, type PhraseEditSnapshot } from '../../core/music/phrase-edit';
 import { BASE_KEY, getDiatonicChords, getPitchClass } from '../../core/music/harmony';
@@ -540,6 +542,29 @@ export class EditWorkspaceComponent {
     const lane = this.lane();
     return lane === 'pitch' || lane === 'volume' ? lane : null;
   });
+  readonly glidePenOptions = {
+    pitch: [
+      { shape: 's-curve', label: 'S-shape' },
+      { shape: 'linear', label: 'Linear' },
+      { shape: 'convex', label: 'Convex' },
+      { shape: 'concave', label: 'Concave' },
+    ],
+    volume: [
+      { shape: 'sine', label: 'Sine tremolo' },
+      { shape: 'triangle', label: 'Triangle tremolo' },
+    ],
+  } as const;
+  readonly glideTicksPerBeat = DEFAULT_MIDI_PPQ;
+  private readonly glidePenShapes = signal<Partial<Record<GlideLane, string>>>({});
+  readonly glidePenTicks = signal<Readonly<Record<GlideLane, number>>>({ pitch: DEFAULT_MIDI_PPQ / 8, volume: DEFAULT_MIDI_PPQ / 2 });
+  readonly glidePen = computed<GlidePen>(() => {
+    const lane = this.glideLane();
+    if (!lane) return FREEHAND_GLIDE_PEN;
+    const shape = this.glidePenOptions[lane].find(option => option.shape === this.glidePenShapes()[lane])?.shape;
+    if (shape === 'sine' || shape === 'triangle') return { kind: 'tremolo', shape, ticks: this.glidePenTicks()[lane] };
+    if (shape) return { kind: 'semitone', shape, ticks: this.glidePenTicks()[lane] };
+    return FREEHAND_GLIDE_PEN;
+  });
   readonly glideTrack = signal<CompositionTrack | null>(null);
   readonly canDrawGlides = computed(() => this.draftReady() && !this.recorder()?.running());
   readonly draftGlides = signal<TrackGlides>({});
@@ -564,6 +589,15 @@ export class EditWorkspaceComponent {
 
   setLane(value: string): void {
     if (this.laneOptions.some(option => option.value === value)) this.lane.set(value);
+  }
+
+  selectGlidePen(lane: GlideLane, shape: string): void {
+    this.glidePenShapes.update(pens => ({ ...pens, [lane]: shape }));
+  }
+
+  setGlidePenTicks(lane: GlideLane, event: Event): void {
+    const ticks = (event.target as HTMLInputElement).valueAsNumber;
+    if (Number.isSafeInteger(ticks) && ticks >= 1) this.glidePenTicks.update(values => ({ ...values, [lane]: ticks }));
   }
 
   drawGlide(segments: readonly GlideSegment[]): void {

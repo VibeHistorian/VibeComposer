@@ -365,7 +365,7 @@
                   [hiddenTrackIds]="editing() ? editingHiddenTracks : hiddenTracks()" [editable]="editing()" [editBounds]="editing() ? scoreEditBounds() : null" [velocityVisible]="editing()"
                   [laneExpanded]="editor()?.laneExpanded() ?? false"
                   [glideLane]="editor()?.glideLane() ?? null" [glideCurves]="editor()?.glideCurves()" [glideOrigin]="editStartBeat()"
-                  [glideReference]="glideReference()" [glideDisabled]="!editor()?.canDrawGlides()" (glideStroke)="editor()?.drawGlide($event)"
+                  [glideReference]="glideReference()" [glideDisabled]="!editor()?.canDrawGlides()" [glidePen]="editor()?.glidePen()" (glideStroke)="editor()?.drawGlide($event)"
                   (noteSelected)="canvasNoteSelected($event)" (noteTrackSelected)="selectNoteTrack($event)" (noteChanged)="canvasNoteChanged($event)"
                   [selectedNoteIds]="editor()?.canvasSelectedNoteIds() ?? []" [snapBeats]="editor()?.snapBeats() ?? 0.25" [placementDuration]="editor()?.placementDuration() ?? 0.5"
                   [snapToScale]="editor()?.snapToScale() ?? true" [scalePitchClasses]="editor()?.scalePitchClasses() ?? []"
@@ -378,6 +378,23 @@
         </div>
         @if (editing() && editor(); as edit) {
           @if (edit.glideLane(); as lane) {
+            @let pen = edit.glidePen();
+            <div class="score-lane-controls" role="group" aria-label="Glide pens">
+              <button type="button" class="vc-button vc-toggle" [attr.aria-pressed]="pen.kind === 'freehand'"
+                [disabled]="!edit.canDrawGlides()" (click)="edit.selectGlidePen(lane, 'freehand')"
+                vcTooltip="Draw a freehand glide">Freehand</button>
+              @for (option of edit.glidePenOptions[lane]; track option.shape) {
+                <button type="button" class="vc-button vc-toggle" [attr.aria-pressed]="pen.kind !== 'freehand' && pen.shape === option.shape"
+                  [disabled]="!edit.canDrawGlides()" (click)="edit.selectGlidePen(lane, option.shape)">{{ option.label }}</button>
+              }
+              @if (pen.kind !== 'freehand') {
+                <label class="glide-pen-width" [vcTooltip]="(pen.kind === 'tremolo' ? 'Target width of one full wave. ' : 'Transition time per semitone. ') + edit.glideTicksPerBeat + ' ticks per beat.'">
+                  {{ pen.kind === 'tremolo' ? 'Wave width' : 'Per semitone' }}
+                  <input #ticksField type="number" min="1" step="1" [value]="pen.ticks" [disabled]="!edit.canDrawGlides()"
+                    (input)="edit.setGlidePenTicks(lane, $event)" (blur)="ticksField.value = '' + edit.glidePenTicks()[lane]" /> ticks
+                </label>
+              }
+            </div>
             <div class="score-lane-controls" role="group" aria-label="Glide actions">
               <button type="button" class="vc-button" [disabled]="!edit.canDrawGlides()" (click)="edit.addGlideRamp(true)"
                 vcTooltip="Add a rising glide across selected notes or the phrase">{{ lane === 'pitch' ? 'Bend up' : 'Fade in' }}</button>
@@ -387,7 +404,9 @@
                 (click)="edit.clearGlideLane()">Clear lane</button>
               <span class="score-lane-hint">
                 MIDI ch. {{ edit.glideTrack()?.midiChannel }} · Drag to draw
-                @if (fineGlideShortcut(); as shortcut) { · {{ shortcut }} drag for fine adjustment }
+                @if (pen.kind === 'freehand') {
+                  @if (fineGlideShortcut(); as shortcut) { · {{ shortcut }} drag for fine adjustment }
+                }
               </span>
               @if (glideReference()) {
                 <span class="score-lane-hint glide-legend">

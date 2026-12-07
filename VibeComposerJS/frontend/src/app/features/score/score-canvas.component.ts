@@ -24,6 +24,7 @@ import type { ArrangedPart } from '../../core/music/part-role';
 import type { PhraseNote } from '../../core/music/phrase-note';
 import { clipGlideSegments, GLIDE_LANES, glideValueAt, PITCH_GLIDE_SEMITONES, type GlideLane, type GlideSegment, type PhraseGlides } from '../../core/music/phrase-glides';
 import { ScoreGlideLaneComponent, type ScoreGlideReference } from './score-glide-lane.component';
+import type { GlidePen } from './score-glide-pen';
 import {
   canvasPoint, clampViewport, COLLAPSED_LANE_HEIGHT, contentHeight, glideLaneY, harmonicNotePitchBounds, laneHeight, maxVerticalScale,
   overviewPitchRange, pitchAt, scoreBeat, scoreHeight, scoreX, sectionViewport,
@@ -174,6 +175,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly glideReference = input<ScoreGlideReference | null>(null);
   readonly glideOrigin = input(0);
   readonly glideDisabled = input(false);
+  readonly glidePen = input<GlidePen>();
   readonly glideStroke = output<readonly GlideSegment[]>();
   private readonly viewportTime = signal<ScoreTimeGeometry>({ width: 0, horizontalScale: 1, horizontalOffset: 0, totalBeats: 1 });
   readonly glideTime = computed(() => {

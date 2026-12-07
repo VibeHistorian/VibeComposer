@@ -301,6 +301,49 @@ test('phrase lanes draw and save one undoable controller stroke through the scor
         pitch.backgroundColor === laneColor('--pitch-glide-color'),
         volume.backgroundColor === laneColor('--volume-glide-color')];
     `), ['0px', '-1px', '0px', '-1px', true, true]);
+    await evaluate(`await open();`);
+    for (const [laneName, penName, ticks] of [['pitch', 'S-shape', 240], ['volume', 'Triangle tremolo', 480]]) {
+      const box = await evaluate(`
+        await choose('${laneName}');
+        await wait(() => tool('Freehand')?.getAttribute('aria-pressed') === 'true');
+        if (!tool('Clear lane').disabled) tool('Clear lane').click();
+        tool('${penName}').click();
+        const field = await wait(() => document.querySelector('.glide-pen-width input'));
+        field.value = '${ticks}';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await wait(() => tool('${penName}').getAttribute('aria-pressed') === 'true');
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = lane().getBoundingClientRect();
+        return { x0: rect.left + rect.width * .25, x1: rect.left + rect.width * .6,
+          y0: rect.bottom - 3, y1: rect.top + 3, ink: ink() };
+      `);
+      await mouse('mousePressed', box.x0, box.y0, 0);
+      await mouse('mouseMoved', box.x1, box.y1, 0);
+      if (laneName === 'pitch') assert.equal((await cursor()).value, 2);
+      await evaluate(`
+        await wait(() => ink() > ${box.ink});
+        if (!tool('Clear lane').disabled) throw Error('A shaped preview must not edit the draft');
+      `);
+      await mouse('mouseReleased', box.x1, box.y1, 0);
+      await evaluate(`
+        await wait(() => !tool('Clear lane').disabled);
+        edit('Undo').click();
+        await wait(() => tool('Clear lane').disabled);
+        edit('Redo').click();
+        await wait(() => !tool('Clear lane').disabled);
+      `);
+    }
+    const savedPens = await evaluate(`
+      const saved = () => project()?.arrangement.flatMap(section => section.trackGlides?.['track-bass-1'] ?? []);
+      const before = JSON.stringify(saved());
+      edit('✔Section').click();
+      const after = await wait(() => JSON.stringify(saved()) !== before && saved());
+      const values = laneName => after.find(edit => edit.lane === laneName).runs.flatMap(run =>
+        run.filter((_, index) => index % 2 !== run.length % 2));
+      return { pitch: values('pitch'), volume: values('volume') };
+    `);
+    assert.ok(savedPens.pitch.includes(-1) && savedPens.pitch.includes(0) && savedPens.pitch.includes(1));
+    assert.deepEqual([...new Set(savedPens.volume)], [0, 1], 'triangle tremolo saved both drag extrema');
     for (const width of [700, 1051]) {
       await command('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: false });
       const { above, overflow } = await evaluate(`
