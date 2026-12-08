@@ -389,7 +389,7 @@
                   [disabled]="!edit.canDrawGlides()" (click)="edit.selectGlidePen(lane, option.shape)">{{ option.label }}</button>
               }
               @if (pen.kind !== 'freehand') {
-                <label class="glide-pen-width" [vcTooltip]="(pen.kind === 'tremolo' ? 'Target width of one full wave. ' : 'Transition time per semitone. ') + edit.glideTicksPerBeat + ' ticks per beat.'">
+                <label class="glide-pen-width" [vcTooltip]="(pen.kind === 'tremolo' ? 'Target width of one full wave. ' : 'Width per semitone jump; closer jumps join into one curve. ') + edit.glideTicksPerBeat + ' ticks per beat.'">
                   {{ pen.kind === 'tremolo' ? 'Wave width' : 'Per semitone' }}
                   <input #ticksField type="number" min="1" step="1" [value]="pen.ticks" [disabled]="!edit.canDrawGlides()"
                     (input)="edit.setGlidePenTicks(lane, $event)" (blur)="ticksField.value = '' + edit.glidePenTicks()[lane]" /> ticks
