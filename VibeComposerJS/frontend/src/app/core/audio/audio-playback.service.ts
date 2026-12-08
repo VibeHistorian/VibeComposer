@@ -98,6 +98,8 @@ export class AudioPlaybackService {
   private tempoMap: readonly TempoPoint[] = [{ beat: 0, seconds: 0, bpm: 120 }];
   private selectedLoopRange: PlaybackRange | null = null;
   private mixProject?: CompositionProject;
+  private superSoloTrackId: string | null = null;
+  private appliedSuperSoloTrackId: string | null = null;
   private midiDrumPan?: number;
   private scheduledProject?: CompositionProject;
   private recordingBacking: { range: PlaybackRange; tempoBpm: number; excluded: ReadonlySet<string>; offset: number; previousRange: PlaybackRange | null; previousLoop: boolean; stop(): void } | null = null;
@@ -660,9 +662,17 @@ export class AudioPlaybackService {
       const tracks = this.mixProject.tracks;
       const anySolo = tracks.some(track => track.mix.solo);
       this.midi.updateChannelMix(tracks.map(track => ({
-        track, volumePercent: this.trackVolume(track) * volume / 100, audible: mixEnabled(track.mix, anySolo),
+        track, volumePercent: this.trackVolume(track) * volume / 100,
+        audible: this.superSoloTrackId !== null ? track.id === this.superSoloTrackId : mixEnabled(track.mix, anySolo),
       })));
     }
+  }
+
+  /** Temporarily override the saved mix for live playback only. */
+  setSuperSoloTrack(trackId: string | null): void {
+    if (this.superSoloTrackId === trackId) return;
+    this.superSoloTrackId = trackId;
+    if (this.mixProject) this.updateMix(this.mixProject);
   }
 
   updateTrackVolume(trackId: string, volume: number): void {
@@ -711,6 +721,7 @@ export class AudioPlaybackService {
   updateMix(project: CompositionProject): void {
     const previous = this.mixProject;
     const previousDrumPan = this.midiDrumPan;
+    const previousSuperSoloTrackId = this.appliedSuperSoloTrackId;
     this.mixProject = project;
     this.midiDrumPan = drumChannelPan(project.tracks);
     if (!this.context || this.state() === 'stopped') return;
@@ -724,7 +735,7 @@ export class AudioPlaybackService {
     for (const track of project.tracks) {
       const settings = track.mix;
       this.programs.set(track.id, settings.program);
-      const audible = mixEnabled(settings, anySolo);
+      const audible = this.superSoloTrackId !== null ? track.id === this.superSoloTrackId : mixEnabled(settings, anySolo);
       if (audible) this.audibleMidiTracks.set(track.id, track);
       if (previousTracks) {
         const before = previousTracks.get(track.id);
@@ -732,7 +743,8 @@ export class AudioPlaybackService {
         const beforePan = before?.role === 'drums' ? previousDrumPan : before?.mix.panPercent;
         if (!before || before.midiChannel !== track.midiChannel || before.mix.program !== settings.program
           || before.mix.volumePercent !== settings.volumePercent || beforePan !== pan
-          || mixEnabled(before.mix, previousSolo) !== audible || before.voiceMode !== track.voiceMode || before.glideMs !== track.glideMs) {
+          || (previousSuperSoloTrackId !== null ? before.id === previousSuperSoloTrackId : mixEnabled(before.mix, previousSolo)) !== audible
+          || before.voiceMode !== track.voiceMode || before.glideMs !== track.glideMs) {
           midiChanges.push({ track: this.midiTrack(track), audible });
         }
       }
@@ -743,6 +755,7 @@ export class AudioPlaybackService {
       bus.gain.gain.setTargetAtTime(audible ? this.trackVolume(track) / 100 : 0, now, 0.02);
       bus.pan.pan.setTargetAtTime(settings.panPercent / 100, now, 0.02);
     }
+    this.appliedSuperSoloTrackId = this.superSoloTrackId;
     if (midiChanges.length) this.midi.updateChannelMix(midiChanges);
   }
 

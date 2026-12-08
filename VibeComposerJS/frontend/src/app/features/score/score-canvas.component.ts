@@ -290,6 +290,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   readonly sectionFocus = input<ScoreTimeFocus | null>(null);
   readonly noteSelected = output<ScoreCanvasNote>();
   readonly noteTrackSelected = output<ScoreCanvasNote>();
+  readonly superSoloRequested = output<string | null>();
   readonly seekRequested = output<number>();
   readonly viewportChanged = output<ScoreViewport>();
 
@@ -382,6 +383,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.noteTooltip.set(null); this.timeTooltip.set(null);
     this.drawStatic(preservePitchPosition);
   });
+  private readonly editHoldEffect = effect(() => {
+    if (this.editable()) this.endNoteTrackHold();
+  });
   private readonly playheadEffect = effect(() => {
     this.playhead = this.playheadPercent();
     this.playheadFlashing();
@@ -415,6 +419,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private overviewViewport: { horizontalScale: number; horizontalOffset: number; verticalScale: number; verticalOffset: number } | null = null;
   private pendingSectionFocus: ScoreTimeFocus | null = null;
   private pendingEditPitchFocus = false;
+  private noteTrackHold?: { pointerId: number; trackId: string; timer: ReturnType<typeof setTimeout>; active: boolean };
 
   ngAfterViewInit(): void {
     const host = this.rendererHost().nativeElement;
@@ -425,6 +430,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.endNoteTrackHold();
     this.stopModifiers?.();
     if (this.placementDrag || this.drag?.heldAudition) this.auditionRequested.emit('cancel');
     this.destroyed = true;
@@ -895,12 +901,21 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     }
     if (this.placementDrag) return;
     if (event.button === 0) this.suppressClick = false;
+    if (!this.editable() && this.preferences.matchesShortcut('selectScoreNoteTrack', event)) {
+      const area = this.hitAreaAt(event);
+      if (area) {
+        event.preventDefault();
+        this.suppressClick = true;
+        this.noteTrackSelected.emit(area.note);
+        this.beginNoteTrackHold(event, area.note.part);
+      }
+      return;
+    }
     if (event.button === 1) {
       event.preventDefault();
       if (!this.editable()) {
         const area = this.hitAreaAt(event);
         if (area && this.preferences.matchesShortcut('editScoreNote', event)) this.noteSelected.emit(area.note);
-        else if (area && this.preferences.matchesShortcut('selectScoreNoteTrack', event)) this.noteTrackSelected.emit(area.note);
         return;
       }
     }
@@ -993,6 +1008,33 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     this.hoveredNote = null;
     this.requestDraw();
   };
+
+  private beginNoteTrackHold(event: PointerEvent, trackId: string): void {
+    this.endNoteTrackHold();
+    const hold = { pointerId: event.pointerId, trackId, active: false, timer: setTimeout(() => {
+      if (this.noteTrackHold !== hold) return;
+      hold.active = true;
+      this.superSoloRequested.emit(trackId);
+    }, 500) };
+    this.noteTrackHold = hold;
+    globalThis.addEventListener?.('pointerup', this.onGlobalPointerUp);
+    globalThis.addEventListener?.('blur', this.onGlobalPointerBlur);
+  }
+
+  private endNoteTrackHold(): void {
+    const hold = this.noteTrackHold;
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    this.noteTrackHold = undefined;
+    globalThis.removeEventListener?.('pointerup', this.onGlobalPointerUp);
+    globalThis.removeEventListener?.('blur', this.onGlobalPointerBlur);
+    if (hold.active) this.superSoloRequested.emit(null);
+  }
+
+  private readonly onGlobalPointerUp = (event: PointerEvent): void => {
+    if (this.noteTrackHold?.pointerId === event.pointerId) this.endNoteTrackHold();
+  };
+  private readonly onGlobalPointerBlur = (): void => this.endNoteTrackHold();
 
   private readonly onPointerUp = (event: PointerEvent): void => {
     const placement = this.placementDrag;
