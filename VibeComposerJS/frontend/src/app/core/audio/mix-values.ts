@@ -42,6 +42,12 @@ export function midiDrumVelocity(velocity: number, rowVolume: number, channelVol
   return channelVolume > 0 ? Math.round(velocity * rowVolume / channelVolume) : velocity;
 }
 
+/** Apply a track and master gain to a MIDI attack while keeping positive notes audible. */
+export function midiScaledVelocity(velocity: number, volumePercent: number): number {
+  if (velocity <= 0 || volumePercent <= 0) return 0;
+  return Math.max(1, Math.min(127, Math.round(velocity * volumePercent / 100)));
+}
+
 /** Auto pan lives in the audio mixer. MIDI percussion shares one channel-wide pan. */
 export function drumChannelPan(tracks: readonly CompositionTrack[]): number | undefined {
   const drums = tracks.filter(track => track.role === 'drums');

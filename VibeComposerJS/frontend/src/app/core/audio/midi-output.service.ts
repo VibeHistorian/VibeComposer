@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { midiDrumVelocity, midiPanValue, midiVolumeValue } from './mix-values';
+import { midiPanValue, midiScaledVelocity, midiVolumeValue } from './mix-values';
 import type { CompositionTrack } from '../project/track.model';
 import { ProjectService } from '../project/project.service';
 import type { DrumSlots } from '../music/drum-instruments';
@@ -12,6 +12,7 @@ interface ChannelConfiguration {
   readonly trackId: string;
   readonly program: number | null;
   readonly volume: number;
+  readonly volumePercent: number;
   readonly pan: number;
   readonly explicitVoiceMode: boolean;
   readonly voiceMode: VoiceMode;
@@ -44,7 +45,7 @@ function channelConfiguration(track: CompositionTrack, volume = track.mix.volume
   const voiceMode = track.role === 'drums' ? 'poly' : track.voiceMode ?? 'poly';
   return {
     trackId: track.id, program: track.role === 'drums' ? null : track.mix.program,
-    volume: midiVolumeValue(volume), pan: midiPanValue(track.mix.panPercent),
+    volume: midiVolumeValue(volume), volumePercent: volume, pan: midiPanValue(track.mix.panPercent),
     explicitVoiceMode: track.role !== 'drums' && track.voiceMode !== undefined,
     voiceMode, glideMs: voiceMode === 'poly' ? 0 : track.glideMs ?? 0,
   };
@@ -222,7 +223,7 @@ export class MidiOutputService {
   }
 
   hold(track: CompositionTrack, pitch: number, velocity: number, slots?: DrumSlots): () => void {
-    if (track.role === 'drums') velocity = midiDrumVelocity(velocity, midiVolumeValue(track.mix.volumePercent), 127);
+    velocity = midiScaledVelocity(velocity, track.mix.volumePercent);
     if (velocity <= 0) return () => {};
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const output = this.output(), channel = track.midiChannel - 1;
@@ -286,7 +287,7 @@ export class MidiOutputService {
         const change = tracks.get(note.configuration.trackId);
         if (!change) continue;
         if (change.volumePercent === undefined) note.configuration = channelConfiguration(change.track);
-        else note.configuration = { ...note.configuration, volume: midiVolumeValue(change.volumePercent) };
+        else note.configuration = { ...note.configuration, volume: midiVolumeValue(change.volumePercent), volumePercent: change.volumePercent };
         note.audible = change.audible ?? note.audible;
         refresh = true;
       }
@@ -315,7 +316,7 @@ export class MidiOutputService {
 
   private prepareNote(channel: number, note: QueuedNote, previous: ChannelConfiguration | undefined): ChannelConfiguration {
     const configuration = soundingConfiguration(note.configuration);
-    const velocity = configuration.program === null ? midiDrumVelocity(note.velocity, note.configuration.volume, 127) : note.velocity;
+    const velocity = midiScaledVelocity(note.velocity, note.configuration.volumePercent);
     if (!note.audible || velocity <= 0) {
       note.attack.data = [];
       note.release.data = [];
