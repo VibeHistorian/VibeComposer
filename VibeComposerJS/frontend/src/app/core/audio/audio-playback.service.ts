@@ -237,7 +237,8 @@ export class AudioPlaybackService {
     return this.playAudition(track, notes, project);
   }
 
-  holdAudition(track: CompositionTrack, notes: readonly Pick<PhraseNote, 'midi' | 'velocity'>[], project: CompositionProject): HeldAudition {
+  holdAudition(track: CompositionTrack, notes: readonly Pick<PhraseNote, 'midi' | 'velocity'>[], project: CompositionProject,
+    { polyphonic = false }: { polyphonic?: boolean } = {}): HeldAudition {
     let released = false;
     let cancelled = false;
     let earliestRelease = 0;
@@ -256,6 +257,7 @@ export class AudioPlaybackService {
       else finish(false);
     };
     void this.playAudition(track, notes, project, {
+      polyphonic,
       cancelled: () => cancelled,
       started: (release, startDelay) => {
         stop = release;
@@ -289,6 +291,7 @@ export class AudioPlaybackService {
   private async playAudition(track: CompositionTrack, notes: readonly Pick<PhraseNote, 'midi' | 'velocity'>[], project?: CompositionProject, held?: {
     cancelled(): boolean;
     started(release: (immediate: boolean) => void, startDelay: number): void;
+    polyphonic?: boolean;
   }): Promise<void> {
     if (!notes.length) return;
     try {
@@ -323,6 +326,7 @@ export class AudioPlaybackService {
       const pitches = new Set<number>();
       const tone = instrumentToneForBank(track.instrumentTone, this.engineKind, project?.soundbankName);
       const audible = track.voiceMode && track.voiceMode !== 'poly'
+        && !held?.polyphonic
         ? [notes.reduce((highest, note) => note.midi >= highest.midi ? note : highest)] : notes;
       const voices = audible.filter(note => {
         if (pitches.has(note.midi)) return false;

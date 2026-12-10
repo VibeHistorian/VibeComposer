@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, linkedSignal, output, signal } from '@angular/core';
-import { AudioPlaybackService } from '../../core/audio/audio-playback.service';
+import { AudioPlaybackService, type HeldAudition } from '../../core/audio/audio-playback.service';
 import { volumeDecibels } from '../../core/audio/mix-values';
 import type { ProgressionRoots } from '../../core/music/contextual-harmony';
 import { chordLabel, chordPitches, KEYS, type ProgressionChord } from '../../core/music/harmony';
@@ -36,7 +36,6 @@ export interface HarmonyInferenceDialogData {
     '[attr.id]': "data().reroll ? null : 'harmony-inference-popup'",
     '[attr.role]': "data().reroll ? null : 'dialog'",
     '[attr.aria-labelledby]': "data().reroll ? null : 'harmony-inference-title'",
-    '(keydown)': 'keydown($event)',
   },
 })
 export class HarmonyInferenceDialogComponent {
@@ -60,6 +59,8 @@ export class HarmonyInferenceDialogComponent {
   readonly playing = signal<number | null>(null);
   readonly error = signal('');
   private stopPreview?: () => void;
+  private heldKey?: string;
+  private heldChord?: HeldAudition;
 
   constructor() {
     const { nativeElement } = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -68,6 +69,8 @@ export class HarmonyInferenceDialogComponent {
         ?? nativeElement.querySelector('button');
       target?.focus({ preventScroll: true });
     });
+    globalThis.window?.addEventListener('keydown', this.keydown, true);
+    globalThis.window?.addEventListener('keyup', this.keyup, true);
   }
 
   symbol(chord: ProgressionChord): string {
@@ -75,9 +78,14 @@ export class HarmonyInferenceDialogComponent {
   }
 
   play(index: number): void {
+    this.cancelHeldChord();
     const wasPlaying = this.playing() === index;
     this.stopPreview?.();
     if (wasPlaying) return;
+    this.startPreview(index);
+  }
+
+  private startPreview(index: number): void {
     const { notes, track, tempoBpm, project, transpose, reroll } = this.data();
     const auditionTrack = reroll ? this.auditionTracks().find(item => item.id === this.auditionTrackId()) ?? track : track;
     let beat = 0;
@@ -98,7 +106,22 @@ export class HarmonyInferenceDialogComponent {
     });
   }
 
+  private startChordPreview(chordIndex: number): void {
+    const suggestion = this.suggestions()[this.selected()];
+    const slot = suggestion?.slots[chordIndex];
+    if (!slot) return;
+    const { track, project, transpose, reroll } = this.data();
+    const auditionTrack = reroll ? this.auditionTracks().find(item => item.id === this.auditionTrackId()) ?? track : track;
+    const notes = [...new Set(chordPitches(slot.chord, 0).map(midi => 60 + (((midi + transpose) % 12 + 12) % 12)))]
+      .map(midi => ({ midi, velocity: 56 }));
+    this.error.set('');
+    this.playing.set(null);
+    this.playback.stop();
+    this.heldChord = this.playback.holdAudition(auditionTrack, notes, project, { polyphonic: true });
+  }
+
   changeAuditionTrack(id: string): void {
+    this.cancelHeldChord();
     this.stopPreview?.();
     this.error.set('');
     this.auditionTrackId.set(id);
@@ -110,6 +133,7 @@ export class HarmonyInferenceDialogComponent {
   }
 
   reroll(): void {
+    this.cancelHeldChord();
     this.stopPreview?.();
     this.error.set('');
     const root = (value: string) => value === '' ? undefined : Number(value);
@@ -128,9 +152,48 @@ export class HarmonyInferenceDialogComponent {
     if (error) this.error.set(error);
     else this.closed.emit(suggestion.slots);
   }
-  keydown(event: KeyboardEvent): void {
+  private readonly keydown = (event: KeyboardEvent): void => {
     // Keep phrase and transport shortcuts behind the dialog while allowing CDK Escape.
-    if (event.key !== 'Escape') event.stopPropagation();
+    if (event.key === 'Escape') return;
+    event.stopPropagation();
+    const digit = /^Digit([0-9])$/.exec(event.code)?.[1]
+      ?? (/^Numpad[0-9]$/.test(event.code) ? event.code.slice(-1) : undefined)
+      ?? (/^[0-9]$/.test(event.key) ? event.key : undefined);
+    if (digit === undefined) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const key = event.code || digit;
+    const chordIndex = digit === '0' ? 9 : Number(digit) - 1;
+    if (!this.suggestions()[this.selected()]?.slots[chordIndex]) return;
+    this.stopPreview?.();
+    this.cancelHeldChord();
+    this.heldKey = key;
+    this.startChordPreview(chordIndex);
   }
-  ngOnDestroy(): void { this.stopPreview?.(); }
+
+  private readonly keyup = (event: KeyboardEvent): void => {
+    if (!this.heldKey) return;
+    const digit = /^Digit([0-9])$/.exec(event.code)?.[1]
+      ?? (/^Numpad[0-9]$/.test(event.code) ? event.code.slice(-1) : undefined)
+      ?? (/^[0-9]$/.test(event.key) ? event.key : undefined);
+    const key = event.code || digit;
+    if (!digit || key !== this.heldKey) return;
+    this.heldKey = undefined;
+    this.heldChord?.release();
+    this.heldChord = undefined;
+    this.playing.set(null);
+  }
+
+  private cancelHeldChord(): void {
+    this.heldKey = undefined;
+    this.heldChord?.cancel();
+    this.heldChord = undefined;
+  }
+
+  ngOnDestroy(): void {
+    globalThis.window?.removeEventListener('keydown', this.keydown, true);
+    globalThis.window?.removeEventListener('keyup', this.keyup, true);
+    this.cancelHeldChord();
+    this.stopPreview?.();
+  }
 }
