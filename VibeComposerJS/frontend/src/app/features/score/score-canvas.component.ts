@@ -1086,7 +1086,12 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         } else if (box.delete) this.deleteRequested.emit(area.note.id);
       } else if (box.select) {
         const ids = boxNoteIds(this.hitAreas, box, { x: box.endX, y: box.endY });
-        this.selectionChanged.emit([...new Set([...box.previous, ...ids])]);
+        const previous = new Set(box.previous);
+        const selectedByBox = new Set(ids);
+        const removesSelection = ids.length > 0 && ids.every(id => previous.has(id));
+        this.selectionChanged.emit(removesSelection
+          ? box.previous.filter(id => !selectedByBox.has(id))
+          : [...new Set([...box.previous, ...ids])]);
       }
     }
     if (this.drag?.pointerId === event.pointerId && (this.drag.timeScale || this.drag.velocityAnchor !== undefined)) this.onPointerMove(event);
