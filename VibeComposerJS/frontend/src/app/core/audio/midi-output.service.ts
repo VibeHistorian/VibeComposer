@@ -22,6 +22,7 @@ interface ChannelConfiguration {
 interface TimedMessage {
   timestamp: number;
   readonly release?: TimedMessage;
+  readonly noteOff?: { readonly channel: number; readonly pitch: number };
   data: number[][];
 }
 
@@ -31,8 +32,10 @@ const REOPEN_TIMEOUT_MS = 750;
 const REOPEN_COOLDOWN_MS = 2000;
 const DISPATCH_AHEAD_MS = 180;
 const MAX_LATE_NOTE_GATE_MS = 35;
+const NOTE_OFF_RECOVERY_MS = 1000;
 
 interface QueuedNote {
+  readonly channel: number;
   readonly attack: TimedMessage;
   readonly release: TimedMessage;
   readonly pitch: number;
@@ -88,7 +91,9 @@ export class MidiOutputService {
   private readonly pitchBendRanges = new Map<number, number>();
   private readonly configurations = new Map<number, ChannelConfiguration>();
   private readonly queuedNotes = new Map<number, QueuedNote[]>();
+  private readonly scheduledNotes = new Set<QueuedNote>();
   private readonly pendingMessages = new Set<TimedMessage>();
+  private readonly lastNoteOn = new Map<string, number>();
   private pruneAfter = 0;
   private dispatchTimer?: ReturnType<typeof setTimeout>;
   private dispatchAt = Infinity;
@@ -175,12 +180,15 @@ export class MidiOutputService {
     if (track.role === 'drums') pitch = mapDrumPitch(pitch, this.drumMapping(), slots, track.drumSlotPitch);
     const channel = track.midiChannel - 1;
     const now = performance.now();
+    for (const scheduled of this.scheduledNotes) {
+      if (scheduled.release.timestamp <= now) this.scheduledNotes.delete(scheduled);
+    }
     this.pruneMessages(now);
     const current = this.currentConfiguration(channel, now);
     const notes = this.queuedNotes.get(channel) ?? [];
-    const release: TimedMessage = { timestamp: end, data: [] };
+    const release: TimedMessage = { timestamp: end, data: [], noteOff: { channel, pitch } };
     const note: QueuedNote = {
-      attack: { timestamp: start, data: [], release },
+      channel, attack: { timestamp: start, data: [], release },
       release,
       pitch, velocity, audible: true, configuration: channelConfiguration(track),
     };
@@ -191,6 +199,7 @@ export class MidiOutputService {
     while (previousIndex >= 0 && !notes[previousIndex].attack.data.length) previousIndex--;
     const previous = notes[previousIndex];
     const configuration = this.prepareNote(channel, note, previous ? soundingConfiguration(previous.configuration) : current);
+    if (note.attack.data.length) this.scheduledNotes.add(note);
     if (!output.clear || start > now) {
       notes.splice(index, 0, note);
       this.queuedNotes.set(channel, notes);
@@ -198,6 +207,7 @@ export class MidiOutputService {
       this.configurations.set(channel, configuration);
     }
     if (note.attack.data.length) this.channels.add(channel);
+    if (note.attack.data.length) this.lastNoteOn.set(`${channel}:${pitch}`, start);
     this.sendTimed(note.attack, now);
     this.sendTimed(note.release, now);
     if (needsRefresh && this.refreshNotes(channel, now)) this.resendPending(now);
@@ -352,7 +362,14 @@ export class MidiOutputService {
   private pruneMessages(now: number): void {
     if (!this.output()?.clear || now < this.pruneAfter) return;
     this.pruneAfter = now + 50;
-    for (const message of this.pendingMessages) if (message.timestamp <= now) this.pendingMessages.delete(message);
+    for (const message of this.pendingMessages) {
+      if (message.timestamp <= now && (!message.noteOff || now - message.timestamp > NOTE_OFF_RECOVERY_MS)) {
+        this.pendingMessages.delete(message);
+      }
+    }
+    for (const [key, timestamp] of this.lastNoteOn) {
+      if (now - timestamp > NOTE_OFF_RECOVERY_MS * 2) this.lastNoteOn.delete(key);
+    }
   }
 
   private sendTimed(message: TimedMessage, now: number): void {
@@ -375,7 +392,6 @@ export class MidiOutputService {
     clearTimeout(this.dispatchTimer);
     this.dispatchAt = timestamp;
     this.dispatchTimer = setTimeout(() => {
-      this.dispatchAt = Infinity;
       this.dispatchTimer = undefined;
       this.flushPending();
     }, Math.max(0, Math.ceil(timestamp - now)));
@@ -386,7 +402,12 @@ export class MidiOutputService {
     const output = this.output();
     if (!output || output.clear || this.reopening || !this.pendingMessages.size) return;
     const now = performance.now();
-    if (now < this.dispatchAt) return;
+    if (now < this.dispatchAt) {
+      const next = this.dispatchAt;
+      this.dispatchAt = Infinity;
+      this.armDispatch(next, now);
+      return;
+    }
     clearTimeout(this.dispatchTimer);
     this.dispatchTimer = undefined;
     this.dispatchAt = Infinity;
@@ -424,19 +445,40 @@ export class MidiOutputService {
     // and replay all still-pending packets, including unrelated note releases.
     try { output.clear(); }
     catch (error) { this.handleFailure(output, 'clear', error); return; }
-    for (const message of this.pendingMessages) {
-      if (message.timestamp <= now) this.pendingMessages.delete(message);
-      else for (const data of message.data) this.transmit(data, message.timestamp);
+    // A note-off whose timestamp just passed may still be waiting in the native
+    // queue when clear() runs. Retain recent releases across pruning so they
+    // can be replayed after clear(), which otherwise can leave a note held.
+    const pending = [...this.pendingMessages].sort((left, right) => left.timestamp - right.timestamp);
+    for (const message of pending) {
+      if (!this.pendingMessages.delete(message)) continue;
+      if (message.timestamp <= now && !message.noteOff) continue;
+      if (message.noteOff && message.timestamp <= now) {
+        const key = `${message.noteOff.channel}:${message.noteOff.pitch}`;
+        const lastAttack = this.lastNoteOn.get(key) ?? -Infinity;
+        if (lastAttack > message.timestamp && lastAttack <= now) continue;
+      }
+      const timestamp = message.timestamp <= now ? undefined : message.timestamp;
+      for (const data of message.data) this.transmit(data, timestamp);
     }
   }
 
   readonly silence = (): void => {
     const output = this.output();
+    const now = performance.now();
+    const releases = output?.state === 'connected' && !this.reopening
+      ? [...this.scheduledNotes].filter(note => note.attack.data.length && note.release.timestamp > now
+        && (output.clear || !this.pendingMessages.has(note.attack)))
+      : [];
     const reset = this.resetMessages();
     this.discardSchedule();
     if (output && !output.clear) this.restartAfter = this.submittedThrough;
     if (output?.state === 'connected' && !this.reopening) {
       try { output.clear?.(); } catch { /* Still try to silence any sounding notes. */ }
+      for (const note of releases) {
+        const timestamp = output.clear || note.attack.timestamp <= now ? undefined : note.attack.timestamp;
+        if (timestamp !== undefined) this.submittedThrough = Math.max(this.submittedThrough, timestamp);
+        this.transmit([0x80 | note.channel, note.pitch, 0], timestamp);
+      }
       this.sendReset(output, reset);
     }
   };
@@ -492,7 +534,9 @@ export class MidiOutputService {
     this.channels.clear();
     this.configurations.clear();
     this.queuedNotes.clear();
+    this.scheduledNotes.clear();
     this.pendingMessages.clear();
+    this.lastNoteOn.clear();
     this.glideValues.clear();
     this.pitchBendRanges.clear();
   }
