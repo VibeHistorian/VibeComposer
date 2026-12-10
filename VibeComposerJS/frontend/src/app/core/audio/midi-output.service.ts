@@ -32,6 +32,7 @@ const REOPEN_TIMEOUT_MS = 750;
 const REOPEN_COOLDOWN_MS = 2000;
 const DISPATCH_AHEAD_MS = 180;
 const MAX_LATE_NOTE_GATE_MS = 35;
+const CANCELLED_NOTE_GATE_MS = 5;
 const NOTE_OFF_RECOVERY_MS = 1000;
 
 interface QueuedNote {
@@ -471,15 +472,18 @@ export class MidiOutputService {
       : [];
     const reset = this.resetMessages();
     this.discardSchedule();
-    if (output && !output.clear) this.restartAfter = this.submittedThrough;
     if (output?.state === 'connected' && !this.reopening) {
       try { output.clear?.(); } catch { /* Still try to silence any sounding notes. */ }
       for (const note of releases) {
-        const timestamp = output.clear || note.attack.timestamp <= now ? undefined : note.attack.timestamp;
+        const timestamp = output.clear || note.attack.timestamp <= now ? undefined
+          : note.attack.timestamp + CANCELLED_NOTE_GATE_MS;
         if (timestamp !== undefined) this.submittedThrough = Math.max(this.submittedThrough, timestamp);
         this.transmit([0x80 | note.channel, note.pitch, 0], timestamp);
       }
+      if (!output.clear) this.restartAfter = this.submittedThrough;
       this.sendReset(output, reset);
+    } else if (output && !output.clear) {
+      this.restartAfter = this.submittedThrough;
     }
   };
 
