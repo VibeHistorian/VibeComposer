@@ -438,7 +438,7 @@
             <button class="vc-button phrase-redo" type="button" vcTooltip="Redo phrase edit. Shortcuts: Settings > Shortcuts." [disabled]="!edit.canRedo()" (click)="edit.redo()">Redo</button>
             <button class="vc-button" type="button" (click)="edit.cancelChanges()">Cancel</button>
             <vc-select aria-label="Harmony snapping" [disabled]="selectedPart() === 'drums'" [options]="edit.harmonySnappingOptions"
-              [value]="edit.harmonySnapping()" selectDefault="global" (valueChange)="edit.setHarmonySnapping($event)" />
+              [value]="edit.harmonySnapping()" selectDefault="section" (valueChange)="edit.setHarmonySnapping($event)" />
             <button class="vc-button" type="button" vcTooltip="Save this phrase to the current section"
               (click)="edit.applyLocalChanges()" [disabled]="!editSectionId() || !edit.hasChanges()">✔Section</button>
             <button class="vc-button" type="button" vcTooltip="Save this phrase to the track across sections"

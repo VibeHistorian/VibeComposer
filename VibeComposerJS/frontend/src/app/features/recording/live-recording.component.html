@@ -11,7 +11,7 @@
     <div class="recording-options-row">
       <vc-compact-toggle label="♫ Other Tracks" [disabled]="running()" [active]="preferences.preferences().recordingOtherTracks" (toggled)="preferences.setRecordingOption('recordingOtherTracks', !preferences.preferences().recordingOtherTracks)" />
       <vc-compact-toggle label="♪ Click" [active]="preferences.preferences().recordingTick" (toggled)="preferences.setRecordingOption('recordingTick', !preferences.preferences().recordingTick)" />
-      <vc-compact-toggle label="Beat Column" description="Highlight the current beat during recording." [active]="beatColumn()" (toggled)="beatColumn.set(!beatColumn())" />
+      <vc-compact-toggle label="Beat Column" description="Highlight the current beat during recording." [active]="beatColumn()" (toggled)="toggleBeatColumn()" />
     </div>
   } @else {
     <vc-compact-toggle label="Recording tick" [active]="preferences.preferences().recordingTick" (toggled)="preferences.setRecordingOption('recordingTick', !preferences.preferences().recordingTick)" />

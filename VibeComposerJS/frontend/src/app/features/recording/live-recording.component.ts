@@ -16,7 +16,8 @@ export class LiveRecordingComponent {
   readonly beats = input(4);
   readonly measureBeats = input(4);
   readonly startBeat = input(0);
-  readonly beatColumn = signal(false);
+  readonly beatColumn = computed(() => this.preferences.preferences().recordingBeatColumn);
+  toggleBeatColumn(): void { this.preferences.setRecordingBeatColumn(!this.beatColumn()); }
   readonly countInBeats = computed(() => Math.max(2, this.measureBeats()));
   readonly armed = computed(() => this.notes() && this.preferences.preferences().recordingMode === 'armed');
   readonly waiting = signal(false);

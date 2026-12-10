@@ -435,9 +435,9 @@ export class EditWorkspaceComponent {
     { value: 'global', label: 'Snap to global harmony' },
     { value: 'section', label: 'Snap to section harmony' },
   ] as const;
-  readonly harmonySnapping = signal('global');
+  readonly harmonySnapping = computed(() => this.preferences.preferences().harmonySnapping);
   setHarmonySnapping(value: string): void {
-    if (this.harmonySnappingOptions.some(option => option.value === value)) this.harmonySnapping.set(value);
+    if (this.harmonySnappingOptions.some(option => option.value === value)) this.preferences.setHarmonySnapping(value as 'off' | 'global' | 'section');
   }
   readonly snapToScale = computed(() => this.harmonySnapping() !== 'off' && this.selectedPart() !== 'drums');
   private readonly snappingHarmony = computed(() => {

@@ -39,6 +39,8 @@ export class UiPreferencesService {
   }
 
   setRecordingOption(key: 'recordingDiscardOnLoop' | 'recordingOtherTracks' | 'recordingCountIn' | 'recordingTick' | 'keyboardNoteInput' | 'keyboardMatchScale', value: boolean): void { this.commit({ ...this.state(), [key]: value }); }
+  setRecordingBeatColumn(value: boolean): void { this.commit({ ...this.state(), recordingBeatColumn: value }); }
+  setHarmonySnapping(value: 'off' | 'global' | 'section'): void { this.commit({ ...this.state(), harmonySnapping: value }); }
   setRecordingMode(value: string): void { if (value === 'count-in' || value === 'armed') this.commit({ ...this.state(), recordingMode: value }); }
   readonly midiPpq = computed(() => this.state().midiPpq ?? DEFAULT_MIDI_PPQ);
   setMidiPpq(value: number): void {
