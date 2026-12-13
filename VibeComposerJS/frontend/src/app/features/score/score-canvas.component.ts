@@ -224,7 +224,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private seekOnsets: { id: string; x: number; beat: number; midi: number; drum: boolean }[] = [];
   private seekDrag: { pointerId: number; x: number; y: number; moved: boolean; beat?: number } | null = null;
   private drag: (ScoreDrag<ScoreCanvasNote> & { readonly heldAudition: boolean; readonly velocityBarScale?: number }) | null = null;
-  private box: { x: number; y: number; endX: number; endY: number; pointerId: number; previous: readonly string[]; split?: boolean; delete?: boolean; select?: boolean } | null = null;
+  private box: { x: number; y: number; endX: number; endY: number; anchorPitch: number; pointerId: number; previous: readonly string[]; split?: boolean; delete?: boolean; select?: boolean } | null = null;
   private shape: { mode: 'pitch' | 'velocity'; pointerId: number; notes: Map<string, PhraseNote> } | null = null;
   private readonly touches = new Map<number, { x: number; y: number }>();
   private pinch: { distance: number; x: number; y: number } | null = null;
@@ -574,6 +574,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
 
   private updateViewport(): void {
     Object.assign(this, clampViewport(this.timeGeometry, this.pitchGeometry));
+    this.syncBoxToViewport();
     const horizontalScroll = this.horizontalScroll()?.nativeElement;
     const horizontalContent = this.horizontalContent()?.nativeElement;
     const verticalScroll = this.verticalScroll()?.nativeElement;
@@ -632,7 +633,37 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const offset = this.verticalScroll()?.nativeElement.scrollTop ?? 0;
     if (Math.abs(offset - this.verticalOffset) < 1) return;
     this.verticalOffset = offset;
+    this.syncBoxToViewport();
     this.drawStatic();
+  }
+
+  private syncBoxToViewport(): void {
+    if (!this.box) return;
+    this.box.y = this.box.anchorPitch * this.laneHeight - this.verticalOffset;
+  }
+
+  private boxSelectionNoteIds(box: NonNullable<typeof this.box>): string[] {
+    const selected = new Set(boxNoteIds(this.hitAreas, box, { x: box.endX, y: box.endY }));
+    const model = this.model;
+    if (!model) return [...selected];
+    const left = Math.min(box.x, box.endX);
+    const right = Math.max(box.x, box.endX);
+    const top = Math.min(box.y, box.endY);
+    const bottom = Math.max(box.y, box.endY);
+    const beatWidth = this.width * this.horizontalScale / Math.max(1, model.totalBeats);
+    for (const note of model.notes) {
+      if (selected.has(note.id) || note.color === 'drums' || model.hiddenTrackIds.has(note.part)
+        || !model.tracks.some(track => (track.trackIds ?? [track.id]).includes(note.part))) continue;
+      const x = this.scoreX(note.startBeat);
+      const noteWidth = Math.max(3, note.durationBeats * beatWidth);
+      const hitLeft = Math.max(0, x - 1);
+      const hitRight = Math.min(this.width, x + Math.max(5, noteWidth + 2));
+      if (hitRight < left || hitLeft > right) continue;
+      const centerY = (this.pitchMax - note.midi + 0.5) * this.laneHeight - this.verticalOffset;
+      const hitHalfHeight = Math.max(3, this.laneHeight * 0.375);
+      if (centerY + hitHalfHeight >= top && centerY - hitHalfHeight <= bottom) selected.add(note.id);
+    }
+    return [...selected];
   }
 
   private scoreX(beat: number): number {
@@ -698,6 +729,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     }
     this.hoverX = Math.min(this.width, Math.max(0, (event.clientX - bounds.left) * this.width / Math.max(1, bounds.width)));
     const y = (event.clientY - bounds.top) * this.height / Math.max(1, bounds.height);
+    this.syncBoxToViewport();
     if (this.drag && this.drag.pointerId === event.pointerId
       && (!this.drag.timeScale || this.drag.currentPointer || event.clientX !== this.drag.x)) {
       const drag = this.drag;
@@ -972,7 +1004,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const trimEnd = leftDrag && edge === 'duration';
     const velocity = velocityBar || matches('dragVelocity');
     if (matches('boxSelect') || matches('boxExtend') || (area && (matches('splitNote') || matches('deleteNote')))) {
-      this.box = { x, y, endX: x, endY: y, pointerId: event.pointerId, previous: matches('boxExtend') ? this.selectedNoteIds() : [], split: matches('splitNote'), delete: matches('deleteNote'), select: matches('boxSelect') || matches('boxExtend') };
+      this.box = { x, y, endX: x, endY: y, anchorPitch: (y + this.verticalOffset) / this.laneHeight, pointerId: event.pointerId, previous: matches('boxExtend') ? this.selectedNoteIds() : [], split: matches('splitNote'), delete: matches('deleteNote'), select: matches('boxSelect') || matches('boxExtend') };
     } else if (!area && (matches('addNote') || matches('addNoteFree')) && !matches('shapePitch')) {
       const position = this.placementAt(event);
       if (!position) return;
@@ -1037,6 +1069,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly onGlobalPointerBlur = (): void => this.endNoteTrackHold();
 
   private readonly onPointerUp = (event: PointerEvent): void => {
+    this.syncBoxToViewport();
     const placement = this.placementDrag;
     if (placement?.pointerId === event.pointerId && event.button === 0) {
       this.updatePlacementDrag(placement, event.clientX, event);
@@ -1085,7 +1118,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
           this.splitRequested.emit({ id: area.note.id, beat: grid ? Math.round(beat / grid) * grid : beat });
         } else if (box.delete) this.deleteRequested.emit(area.note.id);
       } else if (box.select) {
-        const ids = boxNoteIds(this.hitAreas, box, { x: box.endX, y: box.endY });
+        const ids = this.boxSelectionNoteIds(box);
         const previous = new Set(box.previous);
         const selectedByBox = new Set(ids);
         const removesSelection = ids.length > 0 && ids.every(id => previous.has(id));
