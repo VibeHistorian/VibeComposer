@@ -15,7 +15,7 @@ import type { ModifierState } from '../../core/ui/modifier-observer';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
-import type { Application as PixiApplication, Color as PixiColor, Container, Graphics as PixiGraphics, Sprite, StrokeStyle } from 'pixi.js';
+import type { Application as PixiApplication, Color as PixiColor, Container, Graphics as PixiGraphics, Sprite, StrokeStyle, Text as PixiText } from 'pixi.js';
 import * as pixi from './score-pixi';
 import { MidiOutputService } from '../../core/audio/midi-output.service';
 import type { PhraseSource } from '../../core/music/phrase';
@@ -304,6 +304,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
   private staticSprite?: Sprite;
   private staticTextureLimit = 0;
   private dynamicGraphics?: PixiGraphics;
+  private noteLabels?: Container;
   private guides?: { hover: Sprite; left: Sprite; right: Sprite };
   private pendingDraw: ScoreDraw | null = null;
   private colorClass?: typeof PixiColor;
@@ -476,6 +477,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       this.app = app;
       this.staticGraphics = new pixi.Graphics({ roundPixels: false });
       this.dynamicGraphics = new pixi.Graphics({ roundPixels: false });
+      this.noteLabels = new pixi.Container();
       app.stage.addChild(this.staticGraphics);
       if ('gl' in app.renderer && app.renderer.context.supports.msaa) {
         const gl = app.renderer.gl;
@@ -497,7 +499,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         return guide;
       };
       this.guides = { hover: makeGuide(), left: makeGuide(), right: makeGuide() };
-      app.stage.addChild(this.guides.hover, this.guides.left, this.guides.right, this.dynamicGraphics);
+      app.stage.addChild(this.guides.hover, this.guides.left, this.guides.right, this.dynamicGraphics, this.noteLabels);
       const canvas = app.canvas;
       // Pixi creates this element outside Angular's scoped template styles.
       // Absolute positioning prevents its backing size from growing the grid.
@@ -1332,6 +1334,7 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
     const notesGraphics = this.staticGraphics;
     const Color = this.colorClass;
     if (!notesGraphics || !Color) return;
+    this.noteLabels?.removeChildren().forEach(child => child.destroy({ children: true }));
     this.syncRecordingLayer(this.app.stage, notesGraphics);
     let graphics = this.recordingLayer?.grid ?? notesGraphics;
     graphics.clear();
@@ -1446,10 +1449,9 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
       if (y + this.laneHeight <= 0 || y >= this.harmonicHeight) continue;
       const black = [1, 3, 6, 8, 10].includes(midi % 12);
       const h = Math.min(this.harmonicHeight, y + this.laneHeight) - Math.max(0, y);
-      fill(0, y, this.width, h, black && !this.scaleColoringActive() ? '--score-pitch-band' : '--score-row-even');
+      fill(0, y, this.width, h, black ? '--score-pitch-band' : '--score-row-even');
       // Shade blocked pitches before drawing pitch and time grid subdivisions.
       if (this.scaleColoringActive() && !this.inScale(midi)) fill(0, Math.max(0, y), this.width, h, '--score-out-of-scale');
-      if (this.inScale(midi)) fill(0, Math.max(0, y), this.width, h, '--score-in-scale');
       if (midi % 12 !== 11) line(0, Math.max(0, y), this.width, Math.max(0, y), '--grid-subdivision');
       rows.push({ midi, label: midi % 12 === 0 ? `C${Math.floor(midi / 12) - 1}` : '', y: Math.max(0, y), height: h, drum: false, black, inScale: this.inScale(midi) });
     }
@@ -1661,6 +1663,18 @@ export class ScoreCanvasComponent implements AfterViewInit, OnDestroy {
         } else {
           shape.fill({ color: parsed.value, alpha: fillOpacity * parsed.alpha })
             .stroke(outline);
+        }
+        if (editable && noteWidth > 5 && this.noteLabels) {
+          const labelText = `${['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][note.midi % 12]}${Math.floor(note.midi / 12) - 1}`;
+          const fontSize = Math.min(9, Math.max(5, noteHeight - 1));
+          const label = new pixi.Text({ text: labelText, style: { fontFamily: 'monospace', fontSize, fill: '#f4fbff' } }) as PixiText;
+          label.x = x + 3;
+          label.y = y + (noteHeight - label.height) / 2;
+          label.alpha = 0.9;
+          const clip = new pixi.Graphics();
+          clip.rect(x, y, noteWidth, noteHeight).fill(0xffffff);
+          label.mask = clip;
+          this.noteLabels.addChild(clip, label);
         }
       }
       if (velocityVisible && (!activeGlide || editable)) {
