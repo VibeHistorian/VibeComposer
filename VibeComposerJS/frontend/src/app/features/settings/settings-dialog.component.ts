@@ -109,6 +109,17 @@ export class SettingsDialogComponent {
     else this.preferences.updateProjectSoundDefaults({ midiPadding });
   }
 
+  setMidiExportTrackOrder(value: string): void {
+    if (value !== 'midi-channel' && value !== 'track-role') return;
+    if (this.isProject) this.projects.updateSettings({ midiExportTrackOrder: value });
+    else this.preferences.updateProjectSoundDefaults({ midiExportTrackOrder: value });
+  }
+
+  setMidiExportChannelPadding(enabled: boolean): void {
+    if (this.isProject) this.projects.updateSettings({ midiExportChannelPadding: enabled });
+    else this.preferences.updateProjectSoundDefaults({ midiExportChannelPadding: enabled });
+  }
+
   setDefaultPitchGlideRange(value: string): void {
     const range = Number(value);
     if (validPitchGlideRange(range)) this.preferences.updateProjectSoundDefaults({ defaultPitchGlideRange: range });
@@ -315,6 +326,10 @@ export class SettingsDialogComponent {
   readonly panelLayoutOptions = PANEL_LAYOUT_OPTIONS;
   readonly fontChoices = FONT_CHOICES;
   readonly roles = ARRANGED_PARTS;
+  readonly midiExportTrackOrderOptions = [
+    { value: 'midi-channel', label: 'By MIDI Channel (drums last)' },
+    { value: 'track-role', label: 'By Track Role' },
+  ];
   readonly themeColors = THEME_COLORS;
   readonly colorAdjustments = COLOR_ADJUSTMENTS;
   readonly colorAdjustmentScopeOptions = COLOR_ADJUSTMENT_SCOPE_OPTIONS;

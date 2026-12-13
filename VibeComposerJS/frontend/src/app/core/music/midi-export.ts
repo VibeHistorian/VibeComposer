@@ -24,6 +24,8 @@ interface PhraseExportTrack {
 interface ExportTrack {
   readonly name: string;
   readonly source?: PhraseExportTrack;
+  readonly channel?: number;
+  readonly roleOrder?: number;
 }
 
 export interface MidiExportResult {
@@ -82,7 +84,7 @@ export function exportCompositionMidi(project: CompositionProject,
   routing: MidiExportRouting = 'project'): MidiExportResult {
   const timeline = resolveProjectTimeline(project);
   const anySolo = project.tracks.some(track => track.mix.solo);
-  const tracks: ExportTrack[] = [];
+  let tracks: ExportTrack[] = [];
   const orderedTracks = tracksInRoleOrder(project.tracks);
   const enabled = orderedTracks.filter(track => mixEnabled(track.mix, anySolo)
     && timeline.notesByTrack[track.id].some(note => note.velocity > 0 && note.durationBeats > 0));
@@ -90,18 +92,41 @@ export function exportCompositionMidi(project: CompositionProject,
   // A zero-level track can retain its notes where it can configure its channel silently.
   const exportedIds = new Set(enabled.filter(track => track.mix.volumePercent > 0 || !soundingChannels.has(track.midiChannel))
     .map(track => track.id));
-  for (const role of ARRANGED_PARTS) {
-    const members = orderedTracks.filter(track => track.role === role);
-    for (const track of members) {
-      const notes = timeline.notesByTrack[track.id];
-      const source = exportedIds.has(track.id)
-        ? { track: withMasterVolume(track, project.masterVolumePercent), notes, glides: timeline.glidesByTrack[track.id] }
-        : undefined;
-      tracks.push({ name: track.name, source });
+  const roleOrder = new Map(ARRANGED_PARTS.map((role, index) => [role, index]));
+  tracks = orderedTracks.map(track => {
+    const notes = timeline.notesByTrack[track.id];
+    const source = exportedIds.has(track.id)
+      ? { track: withMasterVolume(track, project.masterVolumePercent), notes, glides: timeline.glidesByTrack[track.id] }
+      : undefined;
+    return { name: track.name, source, channel: track.midiChannel, roleOrder: roleOrder.get(track.role)! };
+  });
+  if ((project.midiExportTrackOrder ?? 'midi-channel') === 'track-role') {
+    for (const role of ARRANGED_PARTS) {
+      const members = orderedTracks.filter(track => track.role === role);
+      for (let index = members.length; index < (project.midiPadding?.[role] ?? 0); index++) {
+        tracks.push({ name: `${role} padding ${index + 1}` });
+      }
     }
-    for (let index = members.length; index < (project.midiPadding?.[role] ?? 0); index++) {
-      tracks.push({ name: `${role} padding ${index + 1}` });
+  } else {
+    if (project.midiExportChannelPadding ?? true) {
+      const audibleChannels = [...new Set(enabled
+        .filter(track => track.role !== 'drums' && track.mix.volumePercent > 0 && (project.masterVolumePercent ?? 100) > 0)
+        .map(track => track.midiChannel))].sort((a, b) => a - b);
+      if (audibleChannels.length > 1) {
+        for (let channel = audibleChannels[0] + 1; channel < audibleChannels.at(-1)!; channel++) {
+          if (channel !== 10 && !audibleChannels.includes(channel)) {
+            tracks.push({ name: `MIDI ch. ${channel} filler`, channel, roleOrder: -1 });
+          }
+        }
+      }
     }
+    tracks.sort((left, right) => {
+      const leftDrum = left.roleOrder === roleOrder.get('drums');
+      const rightDrum = right.roleOrder === roleOrder.get('drums');
+      return Number(leftDrum) - Number(rightDrum)
+        || (left.channel ?? 0) - (right.channel ?? 0)
+        || (left.roleOrder ?? -1) - (right.roleOrder ?? -1);
+    });
   }
   return writeExport(project.name, tracks, timeline.soundingBounds.startBeat, timeline.tempoMap,
     timeline.beatToSeconds, timeline.secondsToBeat, drumMapping, ppq, resolvedDrumSlots(project), routing, project.pitchGlideRanges);

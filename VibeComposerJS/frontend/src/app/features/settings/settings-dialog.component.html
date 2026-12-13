@@ -284,9 +284,20 @@
                 [checked]="behavior().normalizeInstrumentLoudness" (change)="updateBehavior({ normalizeInstrumentLoudness: $any($event.target).checked })" /></div>
             </div>
             @if (isProject && instruments.calibrationStatus()) { <p role="status">{{ instruments.calibrationStatus() }}</p> }
-            <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles."><div class="setting-controls">@for (role of roles; track role) {
-              <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
-            }</div></div>
+            <div class="setting-row" vcSettingRow label="MIDI export track order" scope="ui" description="Choose whether composition MIDI tracks follow their MIDI channel or the existing role order.">
+              <div class="setting-controls"><vc-select aria-label="MIDI export track order" [options]="midiExportTrackOrderOptions"
+                [value]="soundSettings().midiExportTrackOrder ?? 'midi-channel'" (valueChange)="setMidiExportTrackOrder($event)" /></div>
+            </div>
+            @if ((soundSettings().midiExportTrackOrder ?? 'midi-channel') === 'midi-channel') {
+              <div class="setting-row" vcSettingRow label="Use MIDI export channel padding" scope="ui" description="Add empty tracks for missing MIDI channels between audible non-drum tracks.">
+                <div class="setting-controls"><input type="checkbox" aria-label="Use MIDI export channel padding"
+                  [checked]="soundSettings().midiExportChannelPadding ?? true" (change)="setMidiExportChannelPadding($any($event.target).checked)" /></div>
+              </div>
+            } @else {
+              <div class="setting-row" vcSettingRow label="MIDI export track padding" scope="ui" description="Minimum track counts per role (0–32). Adds named empty tracks after each role, including empty roles."><div class="setting-controls">@for (role of roles; track role) {
+                <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
+              }</div></div>
+            }
             <div class="setting-row" vcSettingRow label="Drum pitch mapping" scope="sound" descriptionId="drum-mapping-description" description="Applies to drum pitch labels, MIDI device playback, and MIDI file exports. Chromatic uses {{ maxDrumSounds }} saved slots on notes 36–51. An imported track with grouped percussion uses one slot for its sounds. Auto uses General MIDI with the internal synth and Chromatic with a MIDI device. The internal synth keeps its General MIDI drum sounds.{{ isProject ? ' Currently using ' + (midi.drumMapping() === 'chromatic' ? 'Chromatic (36–51).' : 'General MIDI.') : '' }}">
               <div class="setting-controls"><vc-select [options]="[{ value: 'auto', label: 'Auto' }, { value: 'general-midi', label: 'General MIDI' }, { value: 'chromatic', label: 'Chromatic (starting at note 36)' }]" aria-label="Drum pitch mapping" aria-describedby="drum-mapping-description"
                 [value]="behavior().drumMapping" (valueChange)="changeDrumMapping($event)"></vc-select></div>

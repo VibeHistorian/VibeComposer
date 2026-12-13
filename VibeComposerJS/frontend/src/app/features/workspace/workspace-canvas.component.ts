@@ -302,7 +302,7 @@ export class WorkspaceCanvasComponent {
   readonly drumInstruments = DRUM_INSTRUMENTS;
   readonly sectionTypes = SECTION_TYPES;
   readonly chords = computed(() => getDiatonicChords(BASE_KEY, this.project().scale));
-  readonly midiChannels = Array.from({ length: 16 }, (_, index) => index + 1);
+  readonly midiChannels = Array.from({ length: 16 }, (_, index) => index + 1).filter(channel => channel !== 10);
   readonly roles = ARRANGED_PARTS.map((role) => ({ role, name: ROLE_NAMES[role] }));
   readonly generationAvailable = PART_GENERATION_AVAILABLE;
   protected readonly hasManualPhrase = hasManualPhrase;

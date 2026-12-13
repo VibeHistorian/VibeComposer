@@ -75,7 +75,7 @@ export function decodeProjectBehavior(value: unknown, allowOtherFields = false):
   return Object.fromEntries(keys.map(key => [key, decoded[key]]));
 }
 
-export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'harmonySettings' | 'melodyGlobal'>
+export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'midiExportTrackOrder' | 'midiExportChannelPadding' | 'harmonySettings' | 'melodyGlobal'>
   & { readonly defaultPitchGlideRange?: number };
 
 export const FACTORY_PROJECT_SETTINGS = {
@@ -89,10 +89,12 @@ export const FACTORY_PROJECT_SETTINGS = {
 
 export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const { humanization, midiPadding, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;
+  const { humanization, midiPadding, midiExportTrackOrder, midiExportChannelPadding, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;
   const rawPitchGlideRange = (value as Partial<ProjectSoundSettings>).defaultPitchGlideRange;
   const defaultPitchGlideRange = rawPitchGlideRange === undefined ? DEFAULT_PITCH_GLIDE_RANGE : rawPitchGlideRange;
   if (!validPitchGlideRange(defaultPitchGlideRange)) return undefined;
+  if (midiExportTrackOrder !== undefined && !['midi-channel', 'track-role'].includes(midiExportTrackOrder)
+    || midiExportChannelPadding !== undefined && typeof midiExportChannelPadding !== 'boolean') return undefined;
   if (!validOutputSettings({ humanization, midiPadding })) return undefined;
   const harmony = harmonySettings === undefined ? undefined : decodeHarmonySettings(harmonySettings);
   const melody = melodyGlobal === undefined ? undefined : decodeMelodyGlobal(melodyGlobal);
@@ -100,6 +102,8 @@ export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings
   return {
     ...(humanization ? { humanization: { ...humanization } } : {}),
     ...(midiPadding ? { midiPadding: { ...midiPadding } } : {}),
+    ...(midiExportTrackOrder ? { midiExportTrackOrder } : {}),
+    ...(midiExportChannelPadding !== undefined ? { midiExportChannelPadding } : {}),
     ...(harmony ? { harmonySettings: harmony } : {}),
     ...(melody ? { melodyGlobal: melody } : {}),
     defaultPitchGlideRange,
