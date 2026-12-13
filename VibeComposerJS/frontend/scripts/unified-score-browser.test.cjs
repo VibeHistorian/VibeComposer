@@ -422,11 +422,11 @@ test('unified score keeps the workspace, filters drums and applies contextual ha
       }
       if (nextRow.top<=third.bottom) throw Error('The remaining recording controls must start on a new row in '+mode);
     }
-    if (beatColumn.getAttribute('aria-pressed')!=='false') throw Error('Beat Column must default off');
-    beatColumn.click();await wait(()=>beatColumn.getAttribute('aria-pressed')==='true');
+    if (beatColumn.getAttribute('aria-pressed')!=='true') throw Error('Beat Column must default on');
     beatColumn.click();await wait(()=>beatColumn.getAttribute('aria-pressed')==='false');
+    beatColumn.click();await wait(()=>beatColumn.getAttribute('aria-pressed')==='true');
     await changeControl(recordingMode,originalMode);
-    if (snap.getAttribute('value') !== 'global' || !document.querySelector('.pitch-key.in-scale')) throw Error('Global snapping must start enabled and highlight rows');
+    if (snap.getAttribute('value') !== 'section' || !document.querySelector('.pitch-key.in-scale')) throw Error('Section snapping must start enabled and highlight rows');
     await changeControl(snap,'section');
     await wait(()=>snap.getAttribute('value')==='section');
     const dragPitch=(from,to)=>dragPhraseNote(phraseNotePoint(.5,from),phraseNotePoint(.5,to));

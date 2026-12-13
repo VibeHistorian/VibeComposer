@@ -132,7 +132,10 @@ test('provisional held-note segments grow continuously from their recorded onset
 function recordingFixture(countIn = true) {
  let now=0;const listeners=new Map();const session={phraseBeat:signal(null),countInFlash:signal(false)};
  function signal(value){return Object.assign(()=>value,{set:next=>{value=next;}});}
- const prefs={capturingShortcut:()=>false,matchesShortcut:()=>false,preferences:()=>({recordingCountIn:countIn,recordingTick:false,keyboardNoteInput:true})};
+ let recordingBeatColumn=true;
+ const prefs={capturingShortcut:()=>false,matchesShortcut:()=>false,
+  preferences:()=>({recordingCountIn:countIn,recordingTick:false,keyboardNoteInput:true,recordingBeatColumn}),
+  setRecordingBeatColumn:value=>{recordingBeatColumn=value;}};
  const dependencies={ElementRef:{nativeElement:{}},ProjectService:{project:()=>({tempoBpm:120})},UiPreferencesService:prefs,MidiInputService:{ listen(listener){this.listener=listener;return()=>{this.listener=undefined;};}, ownsInput(listener){return this.listener===listener;} },LiveRecordingService:session};
  const angular={ Component:()=>t=>t,ElementRef:{name:'ElementRef'},input:signal,output:()=>({values:[],emit(v){this.values.push(v);}}),computed:read=>read,ChangeDetectionStrategy:{},signal,
   EventEmitter:class { values=[];emit(v){this.values.push(v);} },inject:token=>dependencies[token?.name] };
@@ -161,7 +164,7 @@ test('four beat count-in gates notes and cursors, and cancelling it leaves no re
 test('Beat Column keeps exact recording positions and note timing across a fractional loop', () => {
   const f = recordingFixture(), c = f.component;
   c.beats.set(3.375);
-  c.beatColumn.set(true);
+  c.preferences.setRecordingBeatColumn(true);
   c.toggle();
   f.advance(2125);
   assert.equal(f.session.phraseBeat(), 0.25);

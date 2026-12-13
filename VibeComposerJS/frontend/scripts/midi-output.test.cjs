@@ -12,7 +12,10 @@ function fixture(request, preferences = { drumMapping: () => 'auto' }, clock = p
     read.asReadonly = () => read;
     return read;
   };
-  const project = { behaviorSettings: () => ({ drumMapping: preferences.drumMapping() }) };
+  const project = {
+    behaviorSettings: () => ({ drumMapping: preferences.drumMapping() }),
+    project: () => ({ pitchGlideRanges: Array(16).fill(2) }),
+  };
   const angular = { signal, computed: read => read, inject: () => project, Injectable: () => type => type };
   const source = fs.readFileSync(path.join(__dirname, '../src/app/core/audio/midi-output.service.ts'), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: {
@@ -33,6 +36,11 @@ function port(id) {
     async open() {}, async close() { this.closed++; }, clear() { this.cleared++; },
     send(data, timestamp) { this.messages.push({ data, timestamp }); },
   };
+}
+
+function midiVelocity(velocity, track) {
+  return velocity <= 0 || track.mix.volumePercent <= 0 ? 0
+    : Math.max(1, Math.min(127, Math.round(velocity * track.mix.volumePercent / 100)));
 }
 
 test('expanded drum identities use project slots for both MIDI messages and follow Auto without editing them', async () => {
@@ -93,11 +101,11 @@ test('shared MIDI channels queue setup before each changed note and keep live vo
   for (const [time, track, pitch] of [[1000, a, 60], [1050, b, 61]]) {
     const messages = output.messages.filter(message => message.timestamp === time).map(message => message.data);
     assert.deepEqual(messages, [
-      [0xc2, track.mix.program], [0xb2, 7, track === a ? 127 : 64], [0xb2, 10, track === a ? 64 : 0], [0x92, pitch, 90],
+      [0xc2, track.mix.program], [0xb2, 7, track === a ? 127 : 64], [0xb2, 10, track === a ? 64 : 0], [0x92, pitch, midiVelocity(90, track)],
     ]);
   }
   assert.ok(output.messages.every(message => message.timestamp !== undefined));
-  assert.deepEqual(output.messages.filter(message => message.timestamp === 1100).map(message => message.data), [[0x92, 62, 90]]);
+  assert.deepEqual(output.messages.filter(message => message.timestamp === 1100).map(message => message.data), [[0x92, 62, midiVelocity(90, b)]]);
   now = 1010;
   service.updateVolume(a, 25);
   assert.deepEqual(output.messages.at(-1), { data: [0xb2, 7, 32], timestamp: undefined });
@@ -140,7 +148,7 @@ test('live mix edits skip idle siblings and rebuild only the affected queued cha
   assert.deepEqual(output.messages.slice(count).filter(message => message.timestamp === undefined).map(message => message.data),
     [[0xb2, 10, 127]]);
   assert.deepEqual(activeQueue.filter(message => message.timestamp === 260 && (message.data[0] & 15) === 2).map(message => message.data),
-    [[0xc2, 73], [0xb2, 7, 64], [0xb2, 10, 0], [0x92, 72, 96]]);
+    [[0xc2, 73], [0xb2, 7, 64], [0xb2, 10, 0], [0x92, 72, midiVelocity(96, { ...next, mix: { ...next.mix, volumePercent: 50 } })]]);
   assert.ok(activeQueue.some(message => message.timestamp === 250 && message.data[0] === 0x82), 'held note keeps its release');
   assert.ok(activeQueue.some(message => message.timestamp === 260 && message.data[0] === 0x94), 'other channels keep queued notes');
 
@@ -188,11 +196,11 @@ test('ports without clear send due packets in order and cancel muted or replaced
   service.updateChannelMix([{ track: muted, audible: false }]);
   service.flushPending();
   assert.deepEqual(output.messages.map(({ data }) => data),
-    [[0xb2, 11, 50], [0xc2, 33], [0xb2, 7, 102], [0xb2, 10, 64], [0x92, 50, 96]]);
+    [[0xb2, 11, 50], [0xc2, 33], [0xb2, 7, 102], [0xb2, 10, 64], [0x92, 50, midiVelocity(96, bass)]]);
   assert.deepEqual(output.messages.map(({ timestamp }) => timestamp), [960, 980, 980, 980, 980]);
   now = 855;
   service.flushPending();
-  assert.deepEqual(output.messages.slice(-2).map(({ data }) => data), [[0x92, 48, 96], [0x82, 50, 0]]);
+  assert.deepEqual(output.messages.slice(-2).map(({ data }) => data), [[0x92, 48, midiVelocity(96, bass)], [0x82, 50, 0]]);
   assert.deepEqual(output.messages.slice(-2).map(({ timestamp }) => timestamp), [1000, 1030]);
   assert.equal(service.selectedOutput(), output);
 
@@ -375,7 +383,7 @@ test('permission is requested on demand without SysEx, ports update, selection o
     { data: [0xc2, 32], timestamp: 1000 },
     { data: [0xb2, 7, 102], timestamp: 1000 },
     { data: [0xb2, 10, 64], timestamp: 1000 },
-    { data: [0x92, 48, 100], timestamp: 1000 },
+    { data: [0x92, 48, midiVelocity(100, track)], timestamp: 1000 },
     { data: [0x82, 48, 0], timestamp: 1500 },
   ]);
   await service.select('two');
@@ -573,7 +581,7 @@ test('held MIDI preview sends note-on immediately and note-off only on release t
  await service.refresh();await service.select(output.id);
  const track={midiChannel:2,role:'bass',mix:{program:32,volumePercent:80,panPercent:0}};
  const release=service.hold(track,61,103);
- assert.deepEqual(output.messages.at(-1).data,[0x91,61,103]);
+ assert.deepEqual(output.messages.at(-1).data,[0x91,61,midiVelocity(103,track)]);
  assert.equal(output.messages.filter(m=>m.data[0]===0x81).length,0);
  release();assert.deepEqual(output.messages.at(-1).data,[0x81,61,0]);service.ngOnDestroy();
 });

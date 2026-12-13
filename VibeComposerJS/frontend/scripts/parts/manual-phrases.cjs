@@ -849,6 +849,7 @@ test('section Mode and transpose reach local and shared manual phrases, editor a
   const Editor = load('features/edit/edit-workspace.component.ts').EditWorkspaceComponent;
   const editor = new Editor(); editor.sectionId.set(section.id); editor.phraseLength.set(4); editor.ngOnInit();
   assert.equal(editor.notes()[0].midi, 68);
+  editor.setHarmonySnapping('global');
   assert.ok(!editor.scalePitchClasses().includes(68 % 12));
   editor.setHarmonySnapping('section');
   assert.ok(editor.scalePitchClasses().includes(68 % 12));
