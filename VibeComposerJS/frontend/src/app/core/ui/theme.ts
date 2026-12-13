@@ -123,12 +123,22 @@ export function themeColorTokens(colors: ThemeColors, scoreRowBrightness = 0, sc
     if (name.startsWith('--parameter-')) tokens[name] = mix(color, text, .3);
   }
   for (const [name, color] of Object.entries(tokens)) {
-    const scale = name.startsWith('--grid-') ? 0.5 * (1 + scoreGridBrightness / 100)
+    const isGrid = name.startsWith('--grid-');
+    const scale = isGrid ? 0.5 * (1 + scoreGridBrightness / 100)
       : name.startsWith('--score-') ? 1 + scoreRowBrightness / 100 : 1;
     if (scale === 1) continue;
     tokens[name] = '#' + [1, 3, 5].map(offset => Math.max(0, Math.min(255,
       Math.round(parseInt(color.slice(offset, offset + 2), 16) * scale)))
       .toString(16).padStart(2, '0')).join('') + color.slice(7);
+  }
+  // Grid colors are blended over score rows. Soften their final contrast on
+  // brighter surfaces; leave dark themes at their established appearance.
+  const luminance = colorLuminance(surface);
+  const softening = .97 * Math.sqrt(Math.max(0, Math.min(1, (luminance - .08) / .55)));
+  if (softening > 0) {
+    for (const name of Object.keys(tokens).filter(name => name.startsWith('--grid-'))) {
+      tokens[name] = mix(surface, tokens[name], 1 - softening);
+    }
   }
   return tokens;
 }
