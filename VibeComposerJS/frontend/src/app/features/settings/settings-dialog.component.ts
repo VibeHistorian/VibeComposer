@@ -120,6 +120,11 @@ export class SettingsDialogComponent {
     else this.preferences.updateProjectSoundDefaults({ midiExportChannelPadding: enabled });
   }
 
+  setMidiCombineDrumTracks(enabled: boolean): void {
+    if (this.isProject) this.projects.updateSettings({ midiCombineDrumTracks: enabled });
+    else this.preferences.updateProjectSoundDefaults({ midiCombineDrumTracks: enabled });
+  }
+
   setDefaultPitchGlideRange(value: string): void {
     const range = Number(value);
     if (validPitchGlideRange(range)) this.preferences.updateProjectSoundDefaults({ defaultPitchGlideRange: range });

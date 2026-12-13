@@ -26,6 +26,7 @@ interface ExportTrack {
   readonly source?: PhraseExportTrack;
   readonly channel?: number;
   readonly roleOrder?: number;
+  readonly drum?: boolean;
 }
 
 export interface MidiExportResult {
@@ -98,7 +99,7 @@ export function exportCompositionMidi(project: CompositionProject,
     const source = exportedIds.has(track.id)
       ? { track: withMasterVolume(track, project.masterVolumePercent), notes, glides: timeline.glidesByTrack[track.id] }
       : undefined;
-    return { name: track.name, source, channel: track.midiChannel, roleOrder: roleOrder.get(track.role)! };
+    return { name: track.name, source, channel: track.midiChannel, roleOrder: roleOrder.get(track.role)!, drum: track.role === 'drums' };
   });
   if ((project.midiExportTrackOrder ?? 'midi-channel') === 'track-role') {
     for (const role of ARRANGED_PARTS) {
@@ -129,13 +130,14 @@ export function exportCompositionMidi(project: CompositionProject,
     });
   }
   return writeExport(project.name, tracks, timeline.soundingBounds.startBeat, timeline.tempoMap,
-    timeline.beatToSeconds, timeline.secondsToBeat, drumMapping, ppq, resolvedDrumSlots(project), routing, project.pitchGlideRanges);
+    timeline.beatToSeconds, timeline.secondsToBeat, drumMapping, ppq, resolvedDrumSlots(project), routing, project.pitchGlideRanges,
+    project.midiCombineDrumTracks ?? true);
 }
 
 function writeExport(name: string, tracks: readonly ExportTrack[], start: number, tempos: readonly { beat: number; bpm: number }[],
   secondsAt: (beat: number) => number, beatAt: (seconds: number) => number,
   drumMapping: DrumMapping, ppq: number, drumSlots: DrumSlots | undefined, routing: MidiExportRouting,
-  pitchGlideRanges?: readonly number[]): MidiExportResult {
+  pitchGlideRanges?: readonly number[], combineDrumTracks = false): MidiExportResult {
   if (!validMidiPpq(ppq)) throw new Error('Unsupported MIDI PPQ');
   const sources = tracks.flatMap(({ source }) => source ? [source] : []);
   for (const { glides } of sources) {
@@ -149,7 +151,22 @@ function writeExport(name: string, tracks: readonly ExportTrack[], start: number
   if (tickAt(tempos[0].beat) > 0) tempoEvent(0, tempos[0].bpm);
   for (const tempo of tempos) tempoEvent(tickAt(tempo.beat), tempo.bpm);
 
-  const events = tracks.map(({ name }) => namedTrack(name));
+  const outputTrackIndices: number[] = [];
+  const outputTracks: { name: string }[] = [];
+  let combinedDrumIndex: number | undefined;
+  for (const track of tracks) {
+    if (combineDrumTracks && track.drum) {
+      if (combinedDrumIndex === undefined) {
+        combinedDrumIndex = outputTracks.length;
+        outputTracks.push({ name: 'Drums' });
+      }
+      outputTrackIndices.push(combinedDrumIndex);
+    } else {
+      outputTrackIndices.push(outputTracks.length);
+      outputTracks.push({ name: track.name });
+    }
+  }
+  const events = outputTracks.map(({ name }) => namedTrack(name));
   const drumTracks = sources.filter(({ track, notes, glides }) => track.role === 'drums'
     && (notes.some(note => note.velocity > 0 && note.durationBeats > 0) || glides?.pitch.length || glides?.volume.length));
   const kitPan = drumChannelPan(drumTracks.map(({ track }) => track));
@@ -193,7 +210,7 @@ function writeExport(name: string, tracks: readonly ExportTrack[], start: number
   for (const [channelNumber, group] of plan.byChannel) {
     const channel = channelNumber - 1;
     midiSetupTransitions(group, (tick, { index, setup }, previous) => {
-      const add = events[index];
+      const add = events[outputTrackIndices[index]];
       if (setup.program !== null) {
         add.push({ tick, event: { type: 'programChange', deltaTime: 0, channel, programNumber: setup.program } });
       }
@@ -205,7 +222,7 @@ function writeExport(name: string, tracks: readonly ExportTrack[], start: number
     });
     for (const route of group) {
       for (const { start, end, pitch, velocity } of notesByTrack.get(route.index)!) {
-        events[route.index].push(
+        events[outputTrackIndices[route.index]].push(
           { tick: start, event: { type: 'noteOn', deltaTime: 0, channel, noteNumber: pitch, velocity } },
           { tick: end, event: { type: 'noteOff', deltaTime: 0, channel, noteNumber: pitch, velocity: 0 } },
         );
@@ -215,7 +232,7 @@ function writeExport(name: string, tracks: readonly ExportTrack[], start: number
 
   const glides = glidesByChannel(routes.map(({ track }) => ({ id: track.id, midiChannel: plan.assignments.get(track.id)! })), glidesByTrack);
   for (const [channel, curves] of glides) {
-    const index = Math.min(...plan.byChannel.get(channel)!.map(route => route.index));
+    const index = Math.min(...plan.byChannel.get(channel)!.map(route => outputTrackIndices[route.index]));
     writeGlides(events[index], channel - 1, curves, tickAt, secondsAt, beatAt,
       pitchGlideRanges?.[channel - 1] ?? DEFAULT_PITCH_GLIDE_RANGE);
   }

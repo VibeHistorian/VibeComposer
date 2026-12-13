@@ -75,7 +75,7 @@ export function decodeProjectBehavior(value: unknown, allowOtherFields = false):
   return Object.fromEntries(keys.map(key => [key, decoded[key]]));
 }
 
-export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'midiExportTrackOrder' | 'midiExportChannelPadding' | 'harmonySettings' | 'melodyGlobal'>
+export type ProjectSoundSettings = Pick<CompositionProject, 'humanization' | 'midiPadding' | 'midiExportTrackOrder' | 'midiExportChannelPadding' | 'midiCombineDrumTracks' | 'harmonySettings' | 'melodyGlobal'>
   & { readonly defaultPitchGlideRange?: number };
 
 export const FACTORY_PROJECT_SETTINGS = {
@@ -89,12 +89,13 @@ export const FACTORY_PROJECT_SETTINGS = {
 
 export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const { humanization, midiPadding, midiExportTrackOrder, midiExportChannelPadding, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;
+  const { humanization, midiPadding, midiExportTrackOrder, midiExportChannelPadding, midiCombineDrumTracks, harmonySettings, melodyGlobal } = value as ProjectSoundSettings;
   const rawPitchGlideRange = (value as Partial<ProjectSoundSettings>).defaultPitchGlideRange;
   const defaultPitchGlideRange = rawPitchGlideRange === undefined ? DEFAULT_PITCH_GLIDE_RANGE : rawPitchGlideRange;
   if (!validPitchGlideRange(defaultPitchGlideRange)) return undefined;
   if (midiExportTrackOrder !== undefined && !['midi-channel', 'track-role'].includes(midiExportTrackOrder)
-    || midiExportChannelPadding !== undefined && typeof midiExportChannelPadding !== 'boolean') return undefined;
+    || midiExportChannelPadding !== undefined && typeof midiExportChannelPadding !== 'boolean'
+    || midiCombineDrumTracks !== undefined && typeof midiCombineDrumTracks !== 'boolean') return undefined;
   if (!validOutputSettings({ humanization, midiPadding })) return undefined;
   const harmony = harmonySettings === undefined ? undefined : decodeHarmonySettings(harmonySettings);
   const melody = melodyGlobal === undefined ? undefined : decodeMelodyGlobal(melodyGlobal);
@@ -104,6 +105,7 @@ export function decodeProjectSoundSettings(value: unknown): ProjectSoundSettings
     ...(midiPadding ? { midiPadding: { ...midiPadding } } : {}),
     ...(midiExportTrackOrder ? { midiExportTrackOrder } : {}),
     ...(midiExportChannelPadding !== undefined ? { midiExportChannelPadding } : {}),
+    ...(midiCombineDrumTracks !== undefined ? { midiCombineDrumTracks } : {}),
     ...(harmony ? { harmonySettings: harmony } : {}),
     ...(melody ? { melodyGlobal: melody } : {}),
     defaultPitchGlideRange,

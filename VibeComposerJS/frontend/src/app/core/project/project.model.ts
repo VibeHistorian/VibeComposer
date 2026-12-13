@@ -14,6 +14,7 @@ export interface CompositionProject {
   readonly midiPadding?: Readonly<Partial<Record<ArrangedPart, number>>>;
   readonly midiExportTrackOrder?: 'midi-channel' | 'track-role';
   readonly midiExportChannelPadding?: boolean;
+  readonly midiCombineDrumTracks?: boolean;
   readonly defaultPitchGlideRange: number;
   readonly pitchGlideRanges: readonly number[];
   readonly harmonySettings?: import('../music/harmony-voicing').HarmonySettings;

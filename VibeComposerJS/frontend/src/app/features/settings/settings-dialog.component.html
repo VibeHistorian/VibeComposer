@@ -298,6 +298,10 @@
                 <label>{{ roleNames[role] }}<input type="number" min="0" max="32" [attr.aria-label]="roleNames[role] + ' MIDI padding'" [value]="soundSettings().midiPadding?.[role] ?? 0" (change)="setPadding(role, +$any($event.target).value)" /></label>
               }</div></div>
             }
+            <div class="setting-row" vcSettingRow label="Combine drum tracks" scope="ui" description="Place all exported drum parts in one MIDI track.">
+              <div class="setting-controls"><input type="checkbox" aria-label="Combine drum tracks"
+                [checked]="soundSettings().midiCombineDrumTracks ?? true" (change)="setMidiCombineDrumTracks($any($event.target).checked)" /></div>
+            </div>
             <div class="setting-row" vcSettingRow label="Drum pitch mapping" scope="sound" descriptionId="drum-mapping-description" description="Applies to drum pitch labels, MIDI device playback, and MIDI file exports. Chromatic uses {{ maxDrumSounds }} saved slots on notes 36–51. An imported track with grouped percussion uses one slot for its sounds. Auto uses General MIDI with the internal synth and Chromatic with a MIDI device. The internal synth keeps its General MIDI drum sounds.{{ isProject ? ' Currently using ' + (midi.drumMapping() === 'chromatic' ? 'Chromatic (36–51).' : 'General MIDI.') : '' }}">
               <div class="setting-controls"><vc-select [options]="[{ value: 'auto', label: 'Auto' }, { value: 'general-midi', label: 'General MIDI' }, { value: 'chromatic', label: 'Chromatic (starting at note 36)' }]" aria-label="Drum pitch mapping" aria-describedby="drum-mapping-description"
                 [value]="behavior().drumMapping" (valueChange)="changeDrumMapping($event)"></vc-select></div>
