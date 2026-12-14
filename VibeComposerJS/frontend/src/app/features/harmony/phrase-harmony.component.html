@@ -3,8 +3,11 @@
   <div class="section-harmony-controls">
     <vc-compact-knob label="Transpose" description="Transpose this section in semitones" [dense]="true" unit=" st"
       [value]="sectionKeyChange()" [minimum]="-24" [maximum]="24" [defaultValue]="0" (valueCommit)="setSectionTranspose($event)" />
-    <label>Scale<vc-menu-select [groups]="scaleMenuGroups" [options]="scaleOptions()"
-      [selectDefault]="project().scale" [value]="section().context?.scale ?? ''" (valueChange)="scaleChanging.emit($event)" /></label>
+    <div class="phrase-scale-field">
+      <label class="field-label" for="phrase-scale">Scale</label>
+      <vc-menu-select [groups]="scaleMenuGroups" [options]="scaleOptions()" id="phrase-scale"
+                      [selectDefault]="project().scale" [value]="section().context?.scale ?? ''" (valueChange)="scaleChanging.emit($event)" />
+    </div>
   </div>
   <vc-chordlet-editor [section]="section()" [draft]="draft()" [draftLimit]="maxSlots()" (draftChange)="$event && setDraft($event)" />
   <p class="beat-total" role="status" [class.invalid]="!validDurations() || !matchesLength()">

@@ -26,26 +26,34 @@
 
   <fieldset class="phrase-timing">
     <legend>Timing</legend>
-    @if (section()) {
-      <vc-compact-knob label="BPM" description="Section tempo" [dense]="true" [value]="sectionTempo()" [unit]="' BPM'"
-        [minimum]="30" [maximum]="300" [defaultValue]="project().tempoBpm" (valueCommit)="setSectionTempo($event)" />
-    }
-    <label class="field-label" for="phrase-grid">Time grid (beats)</label>
-    <vc-select numericWheel [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
-    <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
-    <vc-select numericWheel [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
-    <div class="phrase-timing-controls">
-      <div>
-        <vc-compact-knob label="Swing" description="Offbeat position as a percentage of each pair of grid subdivisions"
-          [dense]="true" [value]="swingPercent()" [minimum]="0" [maximum]="100" [defaultValue]="50"
-          [disabled]="!canApplyTiming()" (valueCommit)="swingPercent.set($event)" />
-        <button type="button" class="vc-button" aria-label="Apply swing" [disabled]="!canApplyTiming()" (click)="applyTiming('swing')">Apply</button>
+    <div class="phrase-timing-row phrase-tempo-row">
+      @if (section()) {
+        <vc-compact-knob label="BPM" description="Section tempo" [dense]="true" [value]="sectionTempo()" [unit]="' BPM'"
+          [minimum]="30" [maximum]="300" [defaultValue]="project().tempoBpm" (valueCommit)="setSectionTempo($event)" />
+      }
+      <div class="phrase-grid-field">
+        <label class="field-label" for="phrase-grid">Snap grid (beats)</label>
+        <vc-select numericWheel [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
       </div>
-      <div>
-        <vc-compact-knob label="Quantize" description="How far to move each selected note toward the grid"
-          [dense]="true" [value]="quantizeStrength()" [minimum]="0" [maximum]="100" [defaultValue]="100"
-          [disabled]="!canApplyTiming()" (valueCommit)="quantizeStrength.set($event)" />
-        <button type="button" class="vc-button" aria-label="Apply quantize" [disabled]="!canApplyTiming()" (click)="applyTiming('quantize')">Apply</button>
+    </div>
+    <div class="phrase-timing-row phrase-edit-timing-row">
+      <div class="phrase-timing-controls">
+        <div>
+          <vc-compact-knob label="Swing" description="Offbeat position as a percentage of each pair of grid subdivisions"
+            [dense]="true" [value]="swingPercent()" [minimum]="0" [maximum]="100" [defaultValue]="50"
+            [disabled]="!canApplyTiming()" (valueCommit)="swingPercent.set($event)" />
+          <button type="button" class="vc-button" aria-label="Apply swing" [disabled]="!canApplyTiming()" (click)="applyTiming('swing')">Apply</button>
+        </div>
+        <div>
+          <vc-compact-knob label="Quantize" description="How far to move each selected note toward the grid"
+            [dense]="true" [value]="quantizeStrength()" [minimum]="0" [maximum]="100" [defaultValue]="100"
+            [disabled]="!canApplyTiming()" (valueCommit)="quantizeStrength.set($event)" />
+          <button type="button" class="vc-button" aria-label="Apply quantize" [disabled]="!canApplyTiming()" (click)="applyTiming('quantize')">Apply</button>
+        </div>
+      </div>
+      <div class="phrase-grid-field">
+        <label class="field-label" for="phrase-timing-grid">Swing / Quantize grid</label>
+        <vc-select numericWheel [options]="timingGridOptions" id="phrase-timing-grid" [value]="timingGrid()" [selectDefault]="0.5" (valueChange)="setTimingGrid($event)"></vc-select>
       </div>
     </div>
   </fieldset>

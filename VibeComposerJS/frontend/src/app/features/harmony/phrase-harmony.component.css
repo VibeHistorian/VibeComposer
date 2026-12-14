@@ -1,8 +1,11 @@
 :host { display: block; grid-column: 1 / -1; min-width: 0; align-self: start; }
 fieldset { min-width: 0; margin: 8px 0 0; padding: 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-small); }
 legend { color: var(--text-muted); font: 11px var(--font-mono); }
-.section-harmony-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
-.section-harmony-controls label { display: grid; gap: 4px; color: var(--text-secondary); font: 10px var(--font-ui); }
+.section-harmony-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.section-harmony-controls vc-menu-select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 30px; padding: 7px; font: 11px var(--font-mono); }
+.phrase-scale-field { flex: 1 1 0; min-width: 0; margin-top: 2px; }
+.phrase-scale-field .field-label { margin-top: 0; }
+.field-label { display: block; margin: 8px 0 5px; color: var(--text-secondary); font: 10px var(--font-ui); }
 p { margin: 6px 0 0; color: var(--text-muted); font: 11px/1.5 var(--font-ui); }
 .beat-total { margin: 4px 0 8px; font-family: var(--font-mono); }
 .invalid { color: var(--color-danger); }

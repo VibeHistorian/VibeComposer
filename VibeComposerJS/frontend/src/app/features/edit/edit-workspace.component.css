@@ -6,7 +6,7 @@
 .eyebrow { margin: 0; color: var(--text-muted); font: 10px var(--font-mono); letter-spacing: .1em; text-align: right; }
 h2 { min-width: 0; flex: 1; display: flex; align-items: center; gap: 7px; margin: 0; color: var(--text-primary); font: 600 14px var(--font-ui); overflow-wrap: anywhere; }
 .edit-mark { flex: 0 0 auto; color: var(--accent-primary); }
-.field-label { display: block; margin: 8px 0 5px; color: var(--text-secondary); font: 11px var(--font-ui); }
+.field-label { display: block; margin: 8px 0 5px; color: var(--text-secondary); font: 10px var(--font-ui); }
 input[type=number] { box-sizing: border-box; width: 100%; padding: 7px; border: 1px solid var(--border-default); border-radius: var(--radius-control); background: var(--surface-input); color: var(--text-primary); font: 11px var(--font-mono); }
 input:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 .vc-button { padding: 6px 9px; font: 11px var(--font-ui); }
@@ -17,9 +17,13 @@ input:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1p
 /* Phrase tools */
 fieldset { min-width: 0; margin: 8px 0 0; padding: 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-small); }
 legend { color: var(--text-muted); font: 11px var(--font-mono); }
-.phrase-timing legend + .field-label { margin-top: 0; }
+.phrase-timing-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.phrase-tempo-row { margin-top: 0; }
+.phrase-edit-timing-row { margin-top: 8px; }
+.phrase-grid-field { flex: 1 1 0; min-width: 0; margin-top: 2px; }
+.phrase-grid-field .field-label { margin-top: 0; }
 .phrase-timing vc-select { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px; font: 11px var(--font-mono); }
-.phrase-timing-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.phrase-timing-controls { display: flex; flex: 0 0 auto; gap: 8px; }
 .phrase-timing-controls > div { display: grid; justify-items: center; gap: 4px; }
 .phrase-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .selected-note-count { margin-top: 8px; }
