@@ -10,6 +10,7 @@ import { LiveRecordingComponent } from '../recording/live-recording.component';
 import { recordedSegments, keyboardLabels, type RecordedSpan, type RecordingPitch } from '../../core/audio/live-recording';
 import { SelectComponent } from '../../shared/select.component';
 import { CompactKnobComponent } from '../../shared/compact-knob.component';
+import { isScaleMode } from '../../core/music/scales';
 import { PhraseHarmonyComponent } from '../harmony/phrase-harmony.component';
 import { afterNextRender, Injector, ChangeDetectionStrategy, Component, HostListener, input, output, computed, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { DOCUMENT, TitleCasePipe } from '@angular/common';
@@ -210,6 +211,31 @@ export class EditWorkspaceComponent {
   readonly inspectorTemplate = viewChild.required<TemplateRef<unknown>>('inspector');
   readonly sectionId = input<string | null>(null);
   readonly section = computed(() => this.project().arrangement.find(section => section.id === this.sectionId()));
+  readonly sectionTempo = computed(() => this.section()?.context?.tempoBpm ?? this.project().tempoBpm);
+
+  setSectionTempo(value: number): void {
+    const section = this.section();
+    if (section && Number.isInteger(value) && value >= 30 && value <= 300)
+      this.projects.updateSectionContext(section.id, { tempoBpm: value });
+  }
+
+  setSectionScale(value: string): void {
+    const section = this.section();
+    if (!section || value !== '' && !isScaleMode(value)) return;
+    const previousScale = section.context?.scale ?? this.project().scale;
+    const nextScale = value === '' ? this.project().scale : value;
+    if (nextScale !== previousScale && this.project().behaviorSettings?.manualPhrasesFollowMode !== false
+      && this.selectedPart() !== 'drums') {
+      const sourceScale = section.manualPhraseMode?.to ?? previousScale;
+      const converted = convertManualPhrase(this.draftNotes(), sourceScale, nextScale);
+      if (converted.some((note, index) => note !== this.draftNotes()[index])) {
+        this.draftNotes.set([...converted]);
+        this.markManual(this.editedTracks().map(track => track.id));
+        this.record();
+      }
+    }
+    this.projects.updateSectionContext(section.id, { scale: value === '' ? null : nextScale });
+  }
   readonly phraseStartBeat = input<number>(0);
   readonly phraseLength = input<number | null>(null);
   readonly initialNoteId = input<string | null>(null);

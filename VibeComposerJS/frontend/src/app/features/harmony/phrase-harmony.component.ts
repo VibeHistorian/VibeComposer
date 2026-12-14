@@ -12,13 +12,17 @@ import type { ArrangementSection } from '../../core/project/arrangement.model';
 import { MAX_ARRANGEMENT_MEASURES, MAX_SECTION_MEASURES } from '../../core/project/project-limits';
 import { ProjectService } from '../../core/project/project.service';
 import type { CompositionTrack } from '../../core/project/track.model';
+import { CompactKnobComponent } from '../../shared/compact-knob.component';
+import { MenuSelectComponent } from '../../shared/menu-select.component';
+import { SCALE_MENU_GROUPS } from './scale-menu-groups';
+import { SCALE_DEFINITIONS, SCALE_MODES } from '../../core/music/scales';
 import { ChordletEditorComponent } from './chordlet-editor.component';
 import { HarmonyInferenceDialogComponent, type HarmonyInferenceDialogData } from './harmony-inference-dialog.component';
 
 @Component({
   selector: 'vc-phrase-harmony',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChordletEditorComponent, DecimalPipe, CdkConnectedOverlay, HarmonyInferenceDialogComponent],
+  imports: [ChordletEditorComponent, DecimalPipe, CdkConnectedOverlay, HarmonyInferenceDialogComponent, CompactKnobComponent, MenuSelectComponent],
   templateUrl: './phrase-harmony.component.html',
   styleUrl: './phrase-harmony.component.css',
 })
@@ -31,8 +35,13 @@ export class PhraseHarmonyComponent {
   readonly phraseStartBeat = input(0);
   readonly recording = input(false);
   readonly inferenceOpening = output<void>();
+  readonly scaleChanging = output<string>();
+  readonly scaleMenuGroups = SCALE_MENU_GROUPS;
+  readonly scaleOptions = computed(() => [{ value: '', label: 'Project scale' },
+    ...SCALE_MODES.map(scale => ({ value: scale, label: SCALE_DEFINITIONS[scale].label }))]);
 
-  private readonly project = this.projects.project;
+  readonly project = this.projects.project;
+  readonly sectionKeyChange = computed(() => this.section().context?.keyChange ?? 0);
   private readonly committedSlots = computed<readonly HarmonySlot[]>(() => sectionHarmonySlots(this.project(), this.section()),
     { equal: sectionValuesEqual });
   readonly draft = linkedSignal(this.committedSlots);
@@ -62,6 +71,12 @@ export class PhraseHarmonyComponent {
     && this.draft().length <= this.maxSlots() && !this.recording());
   readonly hasPitchedNotes = computed(() => this.track().role !== 'drums' && this.notes().some(note => note.velocity > 0));
   readonly error = signal('');
+
+  setSectionTranspose(value: number): void {
+    const section = this.section();
+    if (Number.isInteger(value) && value >= -24 && value <= 24)
+      this.projects.updateSectionContext(section.id, { keyChange: value });
+  }
 
   constructor() {
     effect(() => {

@@ -26,6 +26,10 @@
 
   <fieldset class="phrase-timing">
     <legend>Timing</legend>
+    @if (section()) {
+      <vc-compact-knob label="BPM" description="Section tempo" [dense]="true" [value]="sectionTempo()" [unit]="' BPM'"
+        [minimum]="30" [maximum]="300" [defaultValue]="project().tempoBpm" (valueCommit)="setSectionTempo($event)" />
+    }
     <label class="field-label" for="phrase-grid">Time grid (beats)</label>
     <vc-select numericWheel [options]="gridSelectOptions()" id="phrase-grid" [value]="snapBeats()" (valueChange)="setGrid($event)"></vc-select>
     <label class="field-label" for="phrase-timing-grid">Swing and quantize grid</label>
@@ -73,6 +77,7 @@
   </fieldset>
   @if (section(); as targetSection) {
     <vc-phrase-harmony [section]="targetSection" [track]="selectedTrack()" [notes]="notes()"
-      [phraseStartBeat]="phraseStartBeat()" [recording]="recordingRunning()" (inferenceOpening)="stopLiveInput()" />
+      [phraseStartBeat]="phraseStartBeat()" [recording]="recordingRunning()" (scaleChanging)="setSectionScale($event)"
+      (inferenceOpening)="stopLiveInput()" />
   }
 </ng-template>
