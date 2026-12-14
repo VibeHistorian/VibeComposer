@@ -2,7 +2,7 @@ import { TooltipDirective } from '../../shared/tooltip.directive';
 import { NgTemplateOutlet } from '@angular/common';
 import { SettingsRowComponent } from './settings-row.component';
 import { MidiInputService } from '../../core/audio/midi-input.service';
-import { SCORE_NOTE_SHAPES } from '../../core/ui/ui-preferences';
+import { ARRANGEMENT_ROW_SIZINGS, SCORE_NOTE_SHAPES } from '../../core/ui/ui-preferences';
 import { MIDI_PPQ_CHOICES } from '../../core/music/midi-resolution';
 import { version } from '../../../../package.json';
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
@@ -68,6 +68,7 @@ const PROJECT_CATEGORIES = [
 export class SettingsDialogComponent {
   readonly appVersion = version;
   readonly scoreNoteShapes = SCORE_NOTE_SHAPES;
+  readonly arrangementRowSizings = ARRANGEMENT_ROW_SIZINGS;
   readonly maxDrumSounds = MAX_DRUM_SOUNDS;
   readonly isProject = inject<'project' | null>(DIALOG_DATA) === 'project';
   readonly preferences = inject(UiPreferencesService);

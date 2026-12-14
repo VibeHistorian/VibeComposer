@@ -286,7 +286,8 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
   private width = 0;
   private height = 0;
   private readonly labelWidth = 24;
-  private rowHeight = MIN_ROW_HEIGHT;
+  private rowHeights: number[] = [];
+  private rowTops: number[] = [];
   private pixelsPerBeat = 12;
   private horizontalScale = 1;
   private effectiveHorizontalScale = 1;
@@ -310,6 +311,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
   private readonly preferences = inject(UiPreferencesService);
   private readonly modelEffect = effect(() => {
     this.preferences.appearance();
+    this.preferences.arrangementRowSizing();
     this.sections();
     this.groups();
     this.cellNotes();
@@ -390,27 +392,43 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     const sections = this.sections();
     const groups = this.groups();
     const totalBeats = this.timelineBounds().endBeat - this.timelineBounds().startBeat;
-    const minimumHeight = RULER_HEIGHT + groups.length * MIN_ROW_HEIGHT;
     const trackCount = Math.max(0, ...groups.map((group) => group.tracks.length));
     const buttonSize = trackCount < 10 ? 14 : 16;
     const buttonHalf = buttonSize / 2;
     const buttonGap = 3;
     const buttonPitch = buttonSize + buttonGap;
+    const sizing = this.preferences.arrangementRowSizing();
     const buttonInset = 1;
     const buttonRightSpace = buttonSize === 16 ? buttonGap : 0;
     const buttonHorizontalSpace = buttonInset * 2 + buttonRightSpace;
     const togglesPerRow = (width: number): number =>
       Math.max(1, Math.floor((width - buttonHorizontalSpace + buttonGap + 1e-7) / buttonPitch));
-    const previewHeightForRows = (rows: number): number => {
-      const buttonStack = Math.max(1, rows) * buttonPitch - buttonGap + buttonInset;
-      return this.rowHeight - PREVIEW_TOP_INSET - PREVIEW_BUTTON_GAP - buttonStack;
-    };
-    const previewNoteY = (note: PreviewNote, rowY: number, height: number): number =>
-      rowY + PREVIEW_TOP_INSET + note.pitchPosition * (height - PREVIEW_NOTE_HEIGHT);
     const minimumCellWidth = trackCount > 0
       ? buttonPitch * Math.ceil(trackCount / MAX_TRACK_BUTTON_ROWS) - buttonGap + buttonHorizontalSpace : 0;
     const fullSectionBeats = sections.map(item => sectionDurationBeats(this.project(), item.section)).filter(beats => beats >= 4);
     const minimumPixelsPerBeat = fullSectionBeats.length ? minimumCellWidth / Math.min(...fullSectionBeats) : 0;
+    const projectedTimelineWidth = Math.max(1, Math.floor(Math.min(host.clientWidth, size.width)) - this.labelWidth);
+    const projectedPixelsPerBeat = projectedTimelineWidth / Math.max(1, totalBeats)
+      * Math.max(this.horizontalScale, minimumPixelsPerBeat * totalBeats / projectedTimelineWidth);
+    this.rowHeights = groups.map(group => {
+      if (sizing === 'expanded') return MIN_ROW_HEIGHT;
+      const rows = sections.reduce((maximum, item) => {
+        const visibleTracks = this.overviewTracks(item.section, group);
+        const width = sectionDurationBeats(this.project(), item.section) * projectedPixelsPerBeat;
+        return Math.max(maximum, Math.ceil(visibleTracks.length / togglesPerRow(width)));
+      }, 0);
+      return (sizing === 'compressed' ? 7 : 12) + rows * buttonPitch;
+    });
+    this.rowTops = this.rowHeights.map((_, index) => RULER_HEIGHT + this.rowHeights.slice(0, index).reduce((sum, height) => sum + height, 0));
+    const minimumHeight = RULER_HEIGHT + this.rowHeights.reduce((sum, height) => sum + height, 0);
+    const previewHeightForRows = (rows: number, rowHeight = MIN_ROW_HEIGHT): number => {
+      if (sizing === 'adaptive') return 10;
+      if (sizing === 'compressed') return 5;
+      const buttonStack = Math.max(1, rows) * buttonPitch - buttonGap + buttonInset;
+      return rowHeight - PREVIEW_TOP_INSET - PREVIEW_BUTTON_GAP - buttonStack;
+    };
+    const previewNoteY = (note: PreviewNote, rowY: number, height: number): number =>
+      rowY + PREVIEW_TOP_INSET + note.pitchPosition * (height - PREVIEW_NOTE_HEIGHT);
     const needsHorizontalScroll = (): boolean => totalBeats > 0 && (this.horizontalScale > 1
       || minimumPixelsPerBeat * totalBeats > Math.max(1,
         Math.floor(Math.min(host.clientWidth, size.width)) - this.labelWidth) + 1e-7);
@@ -445,7 +463,6 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     this.effectiveHorizontalScale = Math.max(this.horizontalScale,
       minimumPixelsPerBeat * totalBeats / timelineWidth);
     this.pixelsPerBeat = timelineWidth / Math.max(1, totalBeats) * this.effectiveHorizontalScale;
-    this.rowHeight = MIN_ROW_HEIGHT;
     const content = this.scrollContent().nativeElement;
     // Use viewport dimensions directly when fitting. Reconstructing them from
     // fractional beat/row sizes can overflow by a rounding error and add scrollbars.
@@ -527,8 +544,9 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     context.beginPath(); context.rect(this.labelWidth, RULER_HEIGHT, Math.max(0, this.width - this.labelWidth), Math.max(0, this.height - RULER_HEIGHT)); context.clip();
     for (let row = 0; row < groups.length; row++) {
       const group = groups[row];
-      const y = RULER_HEIGHT + row * this.rowHeight - this.offsetY;
-      if (y + this.rowHeight <= RULER_HEIGHT || y >= this.height) continue;
+      const rowHeight = this.rowHeights[row];
+      const y = this.rowTops[row] - this.offsetY;
+      if (y + rowHeight <= RULER_HEIGHT || y >= this.height) continue;
       const role = ROLE_COLORS[group.role];
       const noteColor = color(group.role === 'drums' ? '--role-drums' : `--role-${role}-strong`);
       const noteColors = group.tracks.map((_, index) => brighten(
@@ -551,20 +569,20 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
         context.save();
         context.fillStyle = brighten(this.hoveredKey === `cell:${item.section.id}:${group.role}`
           ? `color-mix(in srgb, ${cellSurface} 85%, ${color('--text-primary')})` : cellSurface, cellBrightness);
-        context.fillRect(x, y, width, this.rowHeight);
+        context.fillRect(x, y, width, rowHeight);
         context.restore();
-        fill(x, y, 1, this.rowHeight, '--surface-base');
-        fill(x, y + this.rowHeight - 1, width, 1, '--border-subtle');
+        fill(x, y, 1, rowHeight, '--surface-base');
+        fill(x, y + rowHeight - 1, width, 1, '--border-subtle');
         const target = this.settingsTarget();
         const customized = Object.keys(item.section.rolePartOverrides?.[group.role] ?? {}).length > 0
           || group.tracks.some((track) => Object.keys(item.section.trackPartOverrides?.[track.id] ?? {}).length > 0);
         const cellSelected = target?.kind === 'section-role' && target.sectionId === item.section.id && target.role === group.role;
         if (cellSelected) {
           context.strokeStyle = this.accent;
-          context.strokeRect(x + 0.5, y + 0.5, width - 1, this.rowHeight - 1);
+          context.strokeRect(x + 0.5, y + 0.5, width - 1, rowHeight - 1);
         }
         const roleCell = { sectionId: item.section.id, role: group.role };
-        hit({ roleCell, copySource: roleCell, key: `cell:${item.section.id}:${group.role}`, x, y, width, height: this.rowHeight,
+        hit({ roleCell, copySource: roleCell, key: `cell:${item.section.id}:${group.role}`, x, y, width, height: rowHeight,
           label: `Select ${group.name} settings in ${this.sectionLabel(item.section.type)}, bars ${this.measureLabel(item)}. ${customized ? 'Customized' : 'Inherited'}. Right-click for presets. Presence controls: Settings > Shortcuts.`,
           activate: () => this.cellSelected.emit(roleCell),
           togglePresence: () => this.groupPresenceToggled.emit({ sectionId: item.section.id, role: group.role }),
@@ -573,7 +591,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
         const visibleTracks = this.overviewTracks(item.section, group);
         const perRow = togglesPerRow(width);
         const toggleRows = Math.ceil(visibleTracks.length / perRow);
-        const previewHeight = previewHeightForRows(toggleRows);
+        const previewHeight = previewHeightForRows(toggleRows, rowHeight);
         context.save();
         context.beginPath(); context.rect(x, y + PREVIEW_TOP_INSET, width, previewHeight); context.clip();
         const durations = sectionChordDurations(this.project(), item.section);
@@ -592,7 +610,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
         }
         context.globalAlpha = 1;
         context.restore();
-        context.save(); context.beginPath(); context.rect(x, y, width, this.rowHeight); context.clip();
+        context.save(); context.beginPath(); context.rect(x, y, width, rowHeight); context.clip();
         for (let index = 0; index < visibleTracks.length; index++) {
           const track = visibleTracks[index];
           const trackNumber = group.tracks.indexOf(track) + 1;
@@ -601,7 +619,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
             : trackColor(group.role, trackNumber - 1, group.tracks.length, color);
           const toggleRow = Math.floor(index / perRow);
           const centerX = x + buttonInset + index % perRow * buttonPitch + buttonHalf;
-          const centerY = y + this.rowHeight - (toggleRows - toggleRow - 1) * buttonPitch - buttonHalf - buttonInset;
+          const centerY = y + rowHeight - (toggleRows - toggleRow - 1) * buttonPitch - buttonHalf - buttonInset;
           const present = this.trackPresent(item.section, track);
           const hovered = this.hoveredKey === `toggle:${item.section.id}:${track.id}`;
           context.globalAlpha = hovered ? 1 : present ? 0.6 : 0.48;
@@ -639,7 +657,7 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
             .map(choice => VARIATION_DEFINITIONS[choice.kind].label);
           hit({ copySource: present ? { sectionId: item.section.id, trackId: track.id } : undefined,
             copyTarget: { sectionId: item.section.id, trackId: track.id }, key: `toggle:${item.section.id}:${track.id}`, x: buttonLeft, y: Math.max(y, centerY - hitRadius),
-            width: buttonRight - buttonLeft, height: Math.min(y + this.rowHeight, centerY + hitRadius) - Math.max(y, centerY - hitRadius),
+            width: buttonRight - buttonLeft, height: Math.min(y + rowHeight, centerY + hitRadius) - Math.max(y, centerY - hitRadius),
             label: `Select ${trackName} in ${this.sectionLabel(item.section.type)}. ${present ? 'Present' : 'Absent'}. ${manualNotes ? 'Manual notes override part settings.' : trackCustomized ? 'Customized track part.' : ''} ${variation ? `Saved variation ${variation.enabled ? 'enabled' : 'disabled'}; inspect Variations in the selection inspector.` : ''} Presence controls: Settings > Shortcuts.`,
             summary: [trackName, manualNotes ? 'Manual notes' : trackCustomized ? 'Customized settings' : '',
               ...enabledVariationNames].filter(Boolean).join('\n'),
@@ -654,9 +672,10 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     // Paint spillovers after cell backgrounds so neighbouring cells cannot erase them.
     for (let row = 0; row < groups.length; row++) {
       const group = groups[row];
-      const y = RULER_HEIGHT + row * this.rowHeight - this.offsetY;
+      const rowHeight = this.rowHeights[row];
+      const y = this.rowTops[row] - this.offsetY;
       context.save();
-      context.beginPath(); context.rect(this.labelWidth, y + PREVIEW_TOP_INSET, this.width - this.labelWidth, previewHeightForRows(1)); context.clip();
+      context.beginPath(); context.rect(this.labelWidth, y + PREVIEW_TOP_INSET, this.width - this.labelWidth, previewHeightForRows(1, rowHeight)); context.clip();
       context.fillStyle = brighten(color(group.role === 'drums' ? '--role-drums' : `--role-${ROLE_COLORS[group.role]}-strong`), noteBrightness);
       context.shadowColor = context.fillStyle;
       context.shadowBlur = 6;
@@ -752,16 +771,17 @@ export class ArrangementOverviewComponent implements AfterViewInit, OnDestroy {
     context.save(); context.beginPath(); context.rect(0, RULER_HEIGHT, this.labelWidth, Math.max(0, this.height - RULER_HEIGHT)); context.clip();
     for (let row = 0; row < groups.length; row++) {
       const group = groups[row];
-      const y = RULER_HEIGHT + row * this.rowHeight - this.offsetY;
-      if (y + this.rowHeight <= RULER_HEIGHT || y >= this.height) continue;
+      const rowHeight = this.rowHeights[row];
+      const y = this.rowTops[row] - this.offsetY;
+      if (y + rowHeight <= RULER_HEIGHT || y >= this.height) continue;
       const hovered = this.hoveredKey === `group:${group.role}`;
-      fill(0, y, this.labelWidth, this.rowHeight, this.isGroupSelected(group)
+      fill(0, y, this.labelWidth, rowHeight, this.isGroupSelected(group)
         ? hovered ? '--surface-accent-hover' : '--surface-accent'
         : hovered ? '--surface-hover' : '--surface-low');
-      fill(0, y + this.rowHeight - 1, this.labelWidth, 1, '--border-subtle');
+      fill(0, y + rowHeight - 1, this.labelWidth, 1, '--border-subtle');
       context.fillStyle = color(group.role === 'drums' ? '--role-drums' : `--role-${ROLE_COLORS[group.role]}`);
-      context.beginPath(); context.arc(this.labelWidth / 2, y + this.rowHeight / 2, 5, 0, Math.PI * 2); context.fill();
-      hit({ key: `group:${group.role}`, x: 0, y, width: this.labelWidth, height: this.rowHeight,
+      context.beginPath(); context.arc(this.labelWidth / 2, y + rowHeight / 2, group.tracks.length ? 5 : 2.5, 0, Math.PI * 2); context.fill();
+      hit({ key: `group:${group.role}`, x: 0, y, width: this.labelWidth, height: rowHeight,
         label: `Select ${group.name} group`, activate: () => this.groupSelected.emit(group.role) }, 0, RULER_HEIGHT);
     }
     context.restore();

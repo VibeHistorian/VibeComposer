@@ -85,6 +85,10 @@ export class UiPreferencesService {
   setScoreNoteShape(value: string): void {
     if (SCORE_NOTE_SHAPES.some(choice => choice.value === value)) this.commit({ ...this.state(), scoreNoteShape: value as ScoreNoteShape });
   }
+  readonly arrangementRowSizing = computed(() => this.state().arrangementRowSizing);
+  setArrangementRowSizing(value: string): void {
+    if (['expanded', 'adaptive', 'compressed'].includes(value)) this.commit({ ...this.state(), arrangementRowSizing: value as 'expanded' | 'adaptive' | 'compressed' });
+  }
   readonly scoreGhostNotes = computed(() => this.state().scoreGhostNotes);
   readonly shrinkPianoRollToVisibleNotes = computed(() => this.state().shrinkPianoRollToVisibleNotes);
   readonly restartPlaybackOnCompose = computed(() => this.state().restartPlaybackOnCompose);

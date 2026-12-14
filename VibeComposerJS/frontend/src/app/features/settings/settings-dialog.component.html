@@ -222,6 +222,10 @@
         @case ('arrangement-appearance') {
           <section aria-labelledby="arrangement-appearance-title">
             <h2 id="arrangement-appearance-title">Arrangement</h2>
+            <div class="setting-row" vcSettingRow label="Row Sizing" description="Choose how much vertical space each role row uses in the arrangement overview.">
+              <div class="setting-controls"><vc-select aria-label="Row Sizing" [options]="arrangementRowSizings" [value]="preferences.arrangementRowSizing()"
+                (valueChange)="preferences.setArrangementRowSizing($event)" /></div>
+            </div>
             <div class="setting-row" vcSettingRow label="Cell Brightness" description="Adjust arrangement cell backgrounds relative to the default brightness.">
               <div class="setting-controls"><vc-compact-knob label="Cell Brightness" [value]="preferences.appearance().arrangementCellBrightness" [minimum]="-50" [maximum]="50" [defaultValue]="0" unit="%" [dense]="true" [showValueBelow]="true" (valueCommit)="preferences.setArrangementBrightness('arrangementCellBrightness', $event)" /></div>
             </div>
