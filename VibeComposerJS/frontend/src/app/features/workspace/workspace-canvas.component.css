@@ -37,6 +37,8 @@
 .track-policy-header:has(vc-track-generation-policy:empty):not(:has([role="status"])) { display: none; }
 .add-track-button, .collapse-group-button { width: 22px; height: 22px; padding: 0; flex: 0 0 auto; }
 .add-track-button { display: grid; place-items: center; line-height: 1; }
+.add-track-button.has-context-actions { position: relative; }
+.add-track-button.has-context-actions::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; pointer-events: none; }
 .collapse-group-button { font-size: 14px; line-height: 1; }
 /* Header policy toggles */
 .group-policy-toggles { flex: 1 0 auto; display: flex; justify-content: center; align-items: center; gap: 3px; }

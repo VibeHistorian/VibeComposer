@@ -48,6 +48,8 @@
 .mode-controls { width: 100%; min-width: 0; display: grid; grid-template-columns: var(--harmony-compose-width) minmax(0, 170px) 24px; gap: 4px; place-items: center; text-align: left; }
 .mode-controls > vc-menu-select { width: 100%; height: 24px; padding: 0 5px; font: 10px var(--font-mono); }
 .project-settings-button { width: 24px; height: 24px; padding: 0; border-radius: var(--radius-control); font-size: 15px; line-height: 1; }
+.project-settings-button.has-context-actions { position: relative; }
+.project-settings-button.has-context-actions::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; pointer-events: none; }
 
 /* Global harmony controls */
 .global-harmony { flex: 0 1 auto; width: max-content; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 4px; }

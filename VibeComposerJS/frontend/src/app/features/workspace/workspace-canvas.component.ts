@@ -224,6 +224,9 @@ export class WorkspaceCanvasComponent {
   });
   readonly instrumentSelectOptions = computed(() => Object.fromEntries(Object.entries(this.trackInstrumentOptions()).map(([id, options]) => [id, options.map(instrument => ({ value: instrument.program, label: `${instrument.name} · ${instrument.program + 1}` }))])));
   readonly channelSelectOptions = computed(() => this.midiChannels.map(channel => ({ value: channel, label: 'CH ' + channel.toString().padStart(2, '0') })));
+  channelOptionsFor(track: CompositionTrack) { return track.role === 'drums'
+    ? [{ value: 10, label: 'CH 10' }]
+    : this.channelSelectOptions(); }
   readonly sectionSelectOptions = computed(() => this.sectionTypes.map(type => ({ value: type, label: this.sectionLabel(type) })));
 
   readonly partSettingsInInspector = signal(this.isPartSettingsHeightLimited());

@@ -47,7 +47,7 @@
               [attr.aria-label]="'Add ' + group.name + ' track'" [vcTooltip]="'Add ' + group.name + ' track'">＋</button>
               <button type="button" class="add-track-button vc-button" [attr.aria-label]="'Reroll ' + group.name + ' tracks'" [vcTooltip]="'Reroll unlocked ' + group.name + ' track settings'"
                 [disabled]="editing() || !canRerollRole(group.role)" (click)="rerollRole(group.role)">↻</button>
-            <vc-context-menu [items]="rolePresetItems()[group.role]" (action)="loadQuickPreset(group.role, $event)"><button type="button" class="add-track-button vc-button" [disabled]="editing()" [attr.aria-label]="group.name + ' preset manager'" (contextmenu)="refreshQuickPresets($event)" vcTooltip="Manage track presets · Right-click for quick presets · Shift+right-click to invert Replace" aria-haspopup="dialog" (click)="openTrackPresets(group.role)">☰</button></vc-context-menu>
+            <vc-context-menu [items]="rolePresetItems()[group.role]" (action)="loadQuickPreset(group.role, $event)"><button type="button" class="add-track-button vc-button has-context-actions" [disabled]="editing()" [attr.aria-label]="group.name + ' preset manager'" (contextmenu)="refreshQuickPresets($event)" vcTooltip="Manage track presets · Right-click for quick presets · Shift+right-click to invert Replace" aria-haspopup="dialog" (click)="openTrackPresets(group.role)">☰</button></vc-context-menu>
             <button type="button" class="collapse-group-button vc-button" [disabled]="editing()" [attr.aria-expanded]="!isGroupCollapsed(group.role)"
               [attr.aria-label]="(isGroupCollapsed(group.role) ? 'Expand ' : 'Collapse ') + group.name + ' randomization settings'"
               [vcTooltip]="(isGroupCollapsed(group.role) ? 'Expand ' : 'Collapse ') + group.name + ' randomization settings'"
@@ -97,7 +97,7 @@
                   @let glides = channelGlides().get(track.midiChannel);
                   @let pitchGlide = !!glides?.pitch?.length;
                   @let volumeGlide = !!glides?.volume?.length;
-                  <vc-select numericWheel [options]="channelSelectOptions()" class="track-inline-select track-channel" [aria-label]="'MIDI channel ' + track.name"
+                  <vc-select numericWheel [options]="channelOptionsFor(track)" class="track-inline-select track-channel" [aria-label]="'MIDI channel ' + track.name"
                     [selectDefault]="defaultChannel(track)" [value]="track.midiChannel" [disabled]="editing() || track.role === 'drums'"
                     [class.has-pitch-glide]="pitchGlide" [class.has-volume-glide]="volumeGlide"
                     [vcTooltip]="channelTooltip(track, pitchGlide, volumeGlide)"
@@ -173,7 +173,7 @@
           vcTooltip="Reroll unlocked instruments in roles with Randomize instruments enabled · Shift+click: all roles"
           [disabled]="editing() || !canRerollAll()" (click)="rerollAll(true, $event.shiftKey)">♪</button>
         <vc-context-menu [items]="rolePresetItems()['all']" (action)="loadQuickPreset('all', $event)">
-          <button type="button" class="add-track-button vc-button" [disabled]="editing()" aria-label="All roles preset manager"
+          <button type="button" class="add-track-button vc-button has-context-actions" [disabled]="editing()" aria-label="All roles preset manager"
             (contextmenu)="refreshQuickPresets($event)" vcTooltip="Manage multi-role presets · Right-click for quick presets · Shift+right-click to invert Replace"
             aria-haspopup="dialog" (click)="openTrackPresets('all')">☰</button>
         </vc-context-menu>

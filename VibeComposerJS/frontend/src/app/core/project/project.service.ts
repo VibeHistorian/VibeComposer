@@ -13,7 +13,7 @@ import { DEFAULT_VARIATION_POLICY, pruneVariations, validVariationPolicy } from 
 import type { VariationPolicy } from '../music/arrangement-variation.model';
 import type { VariationDraft, VariationDraftOptions } from './arrangement-variation-draft';
 import { loadSectionRolePreset, loadTrackPreset } from './track-presets';
-import { assignTrackMidiChannel } from './track-midi-channel';
+import { assignTrackMidiChannel, reassignTrackMidiChannels, type MidiChannelAssignmentMode } from './track-midi-channel';
 import { decodeMelody, decodeBass, decodeChords, decodeArpeggio, decodeDrums } from './project-part-decoder';
 import { isPhrase, isPhraseRangeEdits } from './project-track-decoder';
 import { appendPhraseRangeEdit, hasManualPhrase, type PhraseRangeEdit } from '../music/phrase-range-edit';
@@ -1522,6 +1522,13 @@ export class ProjectService {
       return;
     }
     this.commit({ ...current, tracks }, controlKey);
+  }
+
+  reassignMidiChannels(mode: MidiChannelAssignmentMode): void {
+    const current = this.state();
+    const channels = reassignTrackMidiChannels(current.tracks, mode);
+    const tracks = current.tracks.map(track => ({ ...track, midiChannel: channels.get(track.id)! }));
+    this.commit({ ...current, tracks });
   }
 
   updateTrackInstrumentTone(trackId: string, program: number, soundbankName: string, key: InstrumentToneKey,

@@ -16,10 +16,11 @@ import { CompactKnobComponent } from '../../shared/compact-knob.component';
 import { ChordletEditorComponent } from '../harmony/chordlet-editor.component';
 import { Dialog } from '@angular/cdk/dialog';
 import { SettingsDialogComponent } from '../settings/settings-dialog.component';
+import { ContextMenuComponent, type ContextMenuAction } from '../../shared/context-menu.component';
 
 @Component({
   selector: 'vc-transport-dock',
-  imports: [TooltipDirective, MenuSelectComponent, CompactKnobComponent, ChordletEditorComponent],
+  imports: [TooltipDirective, MenuSelectComponent, CompactKnobComponent, ChordletEditorComponent, ContextMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './transport-dock.component.html',
   styleUrl: './transport-dock.component.css',
@@ -60,6 +61,17 @@ export class TransportDockComponent {
 
   openProjectSettings(): void {
     this.dialogs.open(SettingsDialogComponent, { data: 'project', ariaLabelledBy: 'settings-title' });
+  }
+
+  readonly projectSettingsMenu = [{ id: 'reassign-midi', label: 'Reassign MIDI channels', children: [
+    { id: 'track-order-rotate', label: 'Track order (rotate)' },
+    { id: 'track-order-stretch', label: 'Track order (stretch)' },
+    { id: 'legacy', label: 'Legacy (role rotate)' },
+  ] }];
+  projectSettingsAction(action: ContextMenuAction): void {
+    if (action.id === 'track-order-rotate' || action.id === 'track-order-stretch' || action.id === 'legacy') {
+      this.projects.reassignMidiChannels(action.id);
+    }
   }
 
   toggleComposeRandomization(field: 'randomizeTempoOnCompose' | 'randomizeTransposeOnCompose' | 'randomizeModeOnCompose' | 'randomizeHarmonyOnCompose'): void {
